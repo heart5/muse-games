@@ -129,10 +129,24 @@ export class Room {
     this.status = 'finished';
   }
 
+  // 通关后重开一局：保留房间与座位，两队级数清零回到 2
+  restartMatch(seed) {
+    if (this.status === 'playing') return { ok: false, error: '牌局进行中' };
+    this.teamLevels = ['2', '2'];
+    this.level = '2';
+    this.levelBefore = undefined;
+    this.roundNo = 0;
+    this.lastResult = null;
+    this.lastWinTeam = null;
+    this.passed = false;
+    this.status = 'waiting';
+    return this.start(seed);
+  }
+
   // 开下一局：保留座位，按新级数发牌
   nextRound(seed) {
     if (this.status !== 'finished') return { ok: false, error: '当前不能开下一局' };
-    if (this.passed) return { ok: false, error: '已通关，请另开新房间' };
+    if (this.passed) return { ok: false, error: '已通关，需要重新开始一局' };
     this.status = 'waiting';
     const r = this.start(seed);
     return r;

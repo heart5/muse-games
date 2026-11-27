@@ -691,10 +691,11 @@ function showResult(room) {
   if (passed) {
     mask.innerHTML = `<div class="result-card">
       <h2>🏆 通关！</h2>
-      <div class="rsub">${myTeam === winTeam ? '你们' : '对方'}打过 A 了</div>
+      <div class="rsub">${myTeam === winTeam ? '你们' : '对方'}打过 A 了，这把到此为止</div>
       ${rows}
       ${teamLine}
-      <button class="result-close">返回房间</button>
+      <button class="result-next">再来一局（重新从 2 打起）</button>
+      <button class="result-close ghost-link">先看看牌桌</button>
     </div>`;
   } else {
     mask.innerHTML = `<div class="result-card">
@@ -710,18 +711,18 @@ function showResult(room) {
   mask.querySelector('.result-close').onclick = () => mask.remove();
   const nextBtn = mask.querySelector('.result-next');
   if (nextBtn) {
+    const retryText = passed ? '重试：再来一局' : '重试：开始下一局';
     nextBtn.onclick = () => {
       const rid = roomState?.id || currentRoomId;
       if (!rid) return toast('房间信息丢失，请重进');
       nextBtn.disabled = true;
       nextBtn.textContent = '正在发牌…';
-      _nextPending = { btn: nextBtn, label: nextBtn.textContent };
-      sendWS({ type: 'next_game', roomId: rid });
-      // 5 秒没响应就恢复，避免卡在「正在发牌」
+      _nextPending = { btn: nextBtn };
+      sendWS({ type: passed ? 'restart_match' : 'next_game', roomId: rid });
       setTimeout(() => {
         if (nextBtn.isConnected && nextBtn.disabled) {
           nextBtn.disabled = false;
-          nextBtn.textContent = '重试：开始下一局';
+          nextBtn.textContent = retryText;
         }
       }, 5000);
     };

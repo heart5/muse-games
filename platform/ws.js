@@ -154,6 +154,20 @@ function handleMessage(ws, msg) {
       }
 
 
+      case 'restart_match': {
+        const room = lobby.get(msg.roomId);
+        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
+        if (room.seatOf(ws.userId) < 0) {
+          return send(ws, { type: 'error', message: '你不在这个房间' });
+        }
+        const res = room.restartMatch(msg.seed);
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        broadcast(room, { type: 'game_started' });
+        broadcastRoomList();
+        scheduleAI(room);
+        break;
+      }
+
       case 'next_game': {
         const room = lobby.get(msg.roomId);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
