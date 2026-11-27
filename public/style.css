@@ -87,27 +87,7 @@ button.big { padding: 15px; font-size: 16px; }
 .match-item .grow { flex: 1; }
 .match-item .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-/* 牌桌 */
-#view-table { background: radial-gradient(circle at 50% 40%, #22654a, #0e1f18 75%); }
-.table-wrap { flex: 1; position: relative; min-height: 0; }
-.seats { position: absolute; inset: 0; }
-.seat { position: absolute; text-align: center; width: 88px; }
-.seat .avatar {
-  width: 44px; height: 44px; border-radius: 50%; background: #2a4034;
-  margin: 0 auto 5px; display: flex; align-items: center; justify-content: center;
-  font-size: 16px; color: var(--gold); border: 2px solid transparent;
-}
-.seat.active .avatar { border-color: var(--gold); box-shadow: 0 0 12px rgba(232,184,75,.6); }
-.seat .pname { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seat .pcount { font-size: 11px; color: var(--muted); margin-top: 2px; }
-.seat-north { top: 12px; left: 50%; transform: translateX(-50%); }
-.seat-south { bottom: 8px; left: 50%; transform: translateX(-50%); }
-.seat-west { left: 12px; top: 50%; transform: translateY(-50%); }
-.seat-east { right: 12px; top: 50%; transform: translateY(-50%); }
-
-.center { position: absolute; inset: 90px 100px; display: flex; align-items: center; justify-content: center; }
-.last-play { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; max-width: 100%; }
-.last-play .label { width: 100%; text-align: center; font-size: 12px; color: var(--gold); margin-bottom: 6px; }
+/* 牌桌布局见 table.css（避免重复定义冲突） */
 
 /* 牌 */
 .card {
@@ -162,30 +142,4 @@ button.big { padding: 15px; font-size: 16px; }
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-/* 选座 */
-.pick-wrap {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  width: 100%;
-  max-width: 300px;
-  margin: 0 auto;
-}
-.seat-pick {
-  background: #17251f;
-  border: 1px solid #2a4034;
-  border-radius: 10px;
-  padding: 11px 8px;
-  text-align: center;
-  cursor: pointer;
-  transition: all .15s;
-}
-.seat-pick .sp-nm { font-size: 14px; color: var(--text); }
-.seat-pick .sp-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
-.seat-pick.empty { border-style: dashed; }
-.seat-pick.empty .sp-nm { color: var(--muted); }
-.seat-pick.mine { border-color: var(--gold); background: #23331f; }
-.seat-pick.mine .sp-nm { color: var(--gold); font-weight: 600; }
-.seat-pick.partner { border-color: #3d7a5c; }
-.seat-pick.partner .sp-nm { color: #7fd4a8; }
-.seat-pick.taken { opacity: .75; cursor: default; }
+/* 选座与牌桌样式统一在 table.css */

@@ -58,6 +58,7 @@ export function createGame({ seed, level = '2', dealerSeat = 0, players, lastRes
     finishRank: {},         // seat -> 名次 1..4
     history: [],            // 全部动作，用于复盘
     seatPlays: {},          // seat -> {cards, info} | {passed:true}，本圈每人的动作
+    responders: new Set(),  // 当前 lastPlay 已响应过的座位
     phase: PHASE.TRIBUTE,
     tribute: [],
     players: players.map((p) => ({
@@ -142,6 +143,8 @@ export function play(game, seat, cards, action = 'play') {
     }
     game.seatPlays = game.seatPlays || {};
     game.seatPlays[seat] = { passed: true };
+    game.responders = game.responders || new Set();
+    game.responders.add(seat);
     game.history.push({ seat, action: 'pass', seq: game.history.length });
     advanceSeat(game);
     return { ok: true };
@@ -165,6 +168,7 @@ export function play(game, seat, cards, action = 'play') {
   game.seatPlays[seat] = { cards, info };
   game.lastPlay = { seat, cards, info };
   game.lastPlaySeat = seat;
+  game.responders = new Set(); // 新牌型，重新计响应
   game.history.push({ seat, action: 'play', cards, info, seq: game.history.length });
 
   if (game.hands[seat].length === 0 && !game.finishRank[seat]) {
@@ -201,22 +205,29 @@ function advanceSeat(game, fromSeat) {
     if (!game.finishRank[next]) break;
   }
 
-  // 一圈过完：转回出牌者本人，说明其他人都过了
-  if (game.lastPlay && next === game.lastPlaySeat) {
+  // 判断一圈是否走完：所有仍在局中、且不是最后出牌者的座位，都已响应
+  if (game.lastPlay) {
     const playSeat = game.lastPlaySeat;
-    game.lastPlay = null;
-    game.lastPlaySeat = null;
-    game.seatPlays = {}; // 新一圈重新计
-    // 接风：出牌者已出完，队友接风继续出
-    if (game.finishRank[playSeat]) {
-      const partner = (playSeat + 2) % 4;
-      if (!game.finishRank[partner]) {
-        game.currentSeat = partner;
-        return;
+    const active = [0, 1, 2, 3].filter((s) => !game.finishRank[s]);
+    const others = active.filter((s) => s !== playSeat);
+    const responders = game.responders || new Set();
+    const allResponded = others.every((s) => responders.has(s));
+
+    if (allResponded) {
+      game.lastPlay = null;
+      game.lastPlaySeat = null;
+      game.seatPlays = {};
+      game.responders = new Set();
+      // 出牌者已出完 → 队友接风；否则本人重新领出
+      let leader = playSeat;
+      if (game.finishRank[playSeat]) {
+        const partner = (playSeat + 2) % 4;
+        if (!game.finishRank[partner]) leader = partner;
+        else leader = next;
       }
+      game.currentSeat = leader;
+      return;
     }
-    game.currentSeat = next;
-    return;
   }
 
   game.currentSeat = next;

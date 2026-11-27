@@ -604,42 +604,54 @@ function showResult(room) {
   if (!room) room = roomState;
   if (!room) return;
   const g = room;
-  const mySeat = g.mySeat;
   const ranks = g.finishRank || {};
   const res = g.result || {};
+  const mySeat = g.mySeat !== undefined && g.mySeat !== null ? Number(g.mySeat) : undefined;
 
-  // 判断我是赢是输：头游所在阵营（头游 + 对家）
-  const firstSeat = res.winnerSeat;
-  const myRank = ranks[mySeat];
-  const iWin = firstSeat !== undefined && mySeat !== undefined && (mySeat === firstSeat || (mySeat + 2) % 4 === firstSeat);
+  // 归一化为数字
+  const rankOf = {};
+  for (const k of Object.keys(ranks)) rankOf[Number(k)] = Number(ranks[k]);
+  const firstSeat = res.winnerSeat !== undefined ? Number(res.winnerSeat) : Object.keys(rankOf).find((k) => rankOf[k] === 1);
+  const first = firstSeat !== undefined ? Number(firstSeat) : undefined;
 
-  const title = iWin ? '🎉 你们赢了' : '本局失利';
-  const order = [1, 2, 3, 4];
+  // 阵营：头游 + 其对家
+  const isMyTeam = (seat) =>
+    first !== undefined && (seat === first || (seat + 2) % 4 === first);
+  const iWin = mySeat !== undefined && isMyTeam(mySeat);
+  const myRank = mySeat !== undefined ? rankOf[mySeat] : undefined;
   const rankName = { 1: '头游', 2: '二游', 3: '三游', 4: '末游' };
 
-  const rows = order
+  // 标题：区分「队伍赢」与「个人名次」
+  let title, sub;
+  if (iWin) {
+    title = myRank === 1 ? '🎉 头游！你们赢了' : '🎉 你们赢了';
+    sub = myRank === 1 ? `你拿了头游，本局升 ${res.up || 1} 级` : `队友拿了头游，你在 ${rankName[myRank] || ''}，本局升 ${res.up || 1} 级`;
+  } else {
+    title = '本局失利';
+    sub = `对方拿了头游，你在 ${rankName[myRank] || ''}`;
+  }
+
+  const rows = [1, 2, 3, 4]
     .map((rk) => {
-      const seat = Object.keys(ranks).find((s) => ranks[s] === rk);
+      const seat = Object.keys(rankOf).find((k) => rankOf[k] === rk);
       if (seat === undefined) return '';
-      const s = Number(seat);
-      const name = g.seats.find((x) => x.seat === s)?.name || `座位${s}`;
-      const isMe = s === mySeat;
-      const isWin = s === firstSeat || (s + 2) % 4 === firstSeat;
-      return `<div class="result-row ${isWin ? 'win' : ''}">
+      const sNum = Number(seat);
+      const name = g.seats.find((x) => x.seat === sNum)?.name || '座位' + sNum;
+      const isMe = sNum === mySeat;
+      const win = isMyTeam(sNum);
+      return `<div class="result-row ${win ? 'win' : ''}">
         <span class="rk">${rk}</span>
-        <span class="rn">${name}${isMe ? '（你）' : ''}</span>
+        <span class="rn">${name}${isMe ? '（你）' : ''}${win ? ' 🏅' : ''}</span>
         <span class="rt">${rankName[rk] || ''}</span>
       </div>`;
     })
     .join('');
 
-  const upText = res.up ? `本局升 ${res.up} 级` : '';
-
   const mask = document.createElement('div');
   mask.className = 'result-mask';
   mask.innerHTML = `<div class="result-card">
     <h2>${title}</h2>
-    <div class="rsub">${upText}</div>
+    <div class="rsub">${sub}</div>
     ${rows}
     <button class="result-close">知道了</button>
   </div>`;
