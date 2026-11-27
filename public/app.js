@@ -179,6 +179,23 @@ $('#btn-refresh').onclick = () => {
   loadRankings();
 };
 
+// 结束态：牌桌上的「下一局」按钮（关掉战果面板后仍可继续）
+$('#btn-next').onclick = () => {
+  const rid = roomState?.id || currentRoomId;
+  if (!rid) return toast('房间信息丢失，请重进');
+  const passed = !!roomState?.passed;
+  const btn = $('#btn-next');
+  btn.disabled = true;
+  btn.textContent = '正在发牌…';
+  sendWS({ type: passed ? 'restart_match' : 'next_game', roomId: rid });
+  setTimeout(() => {
+    if (btn.isConnected && btn.disabled) {
+      btn.disabled = false;
+      btn.textContent = passed ? '重试：再来一局' : '重试：开始下一局';
+    }
+  }, 5000);
+};
+
 function renderRooms(rooms) {
   const el = $('#room-list');
   if (!rooms.length) {
@@ -268,18 +285,33 @@ function setButtons(mode, opts = {}) {
   const hint = $('#btn-hint');
   if (!start || !play || !pass || !hint) return;
 
+  const next = $('#btn-next');
+
   if (mode === 'waiting') {
     start.style.display = '';
     start.disabled = false;
     play.style.display = 'none';
     pass.style.display = 'none';
     hint.style.display = 'none';
+    if (next) next.style.display = 'none';
+  } else if (mode === 'finished') {
+    // 本局已结束：只留「下一局」，避免点了没反应的死按钮
+    start.style.display = 'none';
+    play.style.display = 'none';
+    pass.style.display = 'none';
+    hint.style.display = 'none';
+    if (next) {
+      next.style.display = '';
+      next.disabled = false;
+      next.textContent = opts.label || '开始下一局';
+    }
   } else {
     // 对局中：出牌/不要/提示始终显示
     start.style.display = 'none';
     play.style.display = '';
     pass.style.display = '';
     hint.style.display = '';
+    if (next) next.style.display = 'none';
     play.disabled = !opts.isMyTurn;
     pass.disabled = !(opts.isMyTurn && opts.hasLastPlay);
     hint.disabled = !opts.isMyTurn;
@@ -314,6 +346,15 @@ function renderTable() {
   // 桌面上的牌
   renderLastPlay(g.lastPlay);
   renderMyHand(g.myHand || []);
+
+  if (roomState.status === 'finished') {
+    const passed = !!g.passed;
+    $('#table-status').textContent = passed ? '已通关' : '本局结束';
+    setButtons('finished', {
+      label: passed ? '再来一局（重新从 2 打起）' : `开始下一局 · 打 ${g.nextLevel || g.level}`,
+    });
+    return;
+  }
 
   const isMyTurn = g.mySeat >= 0 && g.currentSeat === g.mySeat;
   setButtons('playing', { isMyTurn, hasLastPlay: !!g.lastPlay });
@@ -596,11 +637,11 @@ function renderReplay() {
   el.scrollTop = el.scrollHeight;
 }
 
-$('#btn-prev').onclick = () => {
+$('#btn-replay-prev').onclick = () => {
   if (replayStep > 0) replayStep--;
   renderReplay();
 };
-$('#btn-next').onclick = () => {
+$('#btn-replay-next').onclick = () => {
   if (replayData && replayStep < replayData.actions.length) replayStep++;
   renderReplay();
 };

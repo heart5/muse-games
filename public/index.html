@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
 <link rel="stylesheet" href="/style.css?v=1795814884">
-<link rel="stylesheet" href="/table.css?v=1795816831">
+<link rel="stylesheet" href="/table.css?v=1795818091">
 </head>
 <body>
 <div id="app">
@@ -79,6 +79,7 @@
       <div class="myhand" id="myhand"></div>
       <div class="actions-row" id="actions-row">
         <button id="btn-start" class="primary" style="display:none">开始（AI 补满）</button>
+        <button id="btn-next" class="primary" style="display:none">下一局</button>
         <button id="btn-play" class="primary">出牌</button>
         <button id="btn-pass" class="ghost">不要</button>
         <button id="btn-hint" class="ghost">提示</button>
@@ -94,9 +95,9 @@
     </header>
     <div class="replay-body">
       <div id="replay-controls" class="replay-controls">
-        <button id="btn-prev" class="ghost">上一步</button>
+        <button id="btn-replay-prev" class="ghost">上一步</button>
         <span id="replay-progress"></span>
-        <button id="btn-next" class="ghost">下一步</button>
+        <button id="btn-replay-next" class="ghost">下一步</button>
       </div>
       <div id="replay-feed" class="replay-feed"></div>
     </div>
@@ -104,6 +105,6 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1795817242"></script>
+<script src="/app.js?v=1795818091"></script>
 </body>
 </html>
