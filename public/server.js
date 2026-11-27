@@ -1,0 +1,107 @@
+import express from 'express';
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import authRouter, { verifyToken } from './auth.js';
+import { attachWebSocket } from './ws.js';
+import db from './db.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+const PORT = process.env.PORT || 7001;
+
+app.use(express.json({ limit: '256kb' }));
+
+// 反代时拿到真实 IP
+app.set('trust proxy', true);
+
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, service: 'muse-games', time: new Date().toISOString() });
+});
+
+app.use('/api/auth', authRouter);
+
+// 排行榜
+app.get('/api/rankings', (req, res) => {
+  const game = req.query.game || 'guandan';
+  const rows = db.prepare(
+    `SELECT r.game, r.wins, r.losses, r.score, u.nickname, u.username
+     FROM rankings r JOIN users u ON u.id = r.user_id
+     WHERE r.game = ? ORDER BY r.score DESC, r.wins DESC LIMIT 50`
+  ).all(game);
+  res.json({ rankings: rows });
+});
+
+// 我的历史对局
+app.get('/api/matches', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
+  const payload = token ? verifyToken(token) : null;
+  if (!payload) return res.status(401).json({ error: '未登录' });
+
+  const rows = db.prepare(
+    `SELECT m.id, m.started_at, m.ended_at, m.result, mp.finish_rank, mp.seat
+     FROM matches m JOIN match_players mp ON mp.match_id = m.id
+     WHERE mp.user_id = ? ORDER BY m.id DESC LIMIT 30`
+  ).all(payload.uid);
+  res.json({ matches: rows });
+});
+
+// 复盘：取单局全部动作
+app.get('/api/matches/:id', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
+  const payload = token ? verifyToken(token) : null;
+  if (!payload) return res.status(401).json({ error: '未登录' });
+
+  const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(req.params.id);
+  if (!match) return res.status(404).json({ error: '对局不存在' });
+  const players = db.prepare('SELECT * FROM match_players WHERE match_id = ? ORDER BY seat').all(match.id);
+  const isMine = players.some((p) => p.user_id === payload.uid);
+  if (!isMine) return res.status(403).json({ error: '无权查看' });
+  const actions = db.prepare('SELECT * FROM match_actions WHERE match_id = ? ORDER BY seq').all(match.id);
+  res.json({ match, players, actions });
+});
+
+// 静态前端
+const publicDir = path.join(__dirname, '..', 'public');
+if (fs.existsSync(publicDir)) {
+  app.use(
+    express.static(publicDir, {
+      index: 'index.html',
+      setHeaders: (res, filePath) => {
+        // HTML 一律不缓存，保证拿到最新入口
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        } else {
+          // 其他静态资源带 ?v= 版本号，可长缓存
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+        }
+      },
+    })
+  );
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(publicDir, 'index.html'));
+  });
+}
+
+const server = http.createServer(app);
+attachWebSocket(server);
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`[muse-games] listening on 127.0.0.1:${PORT}`);
+});
+
+process.on('SIGTERM', () => server.close(() => process.exit(0)));
+process.on('SIGINT', () => server.close(() => process.exit(0)));
+
+// 兜底：单次请求异常不拖垮整个服务
+process.on('uncaughtException', (err) => {
+  console.error('[uncaughtException]', err);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('[unhandledRejection]', err);
+});

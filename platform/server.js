@@ -67,9 +67,23 @@ app.get('/api/matches/:id', (req, res) => {
 // 静态前端
 const publicDir = path.join(__dirname, '..', 'public');
 if (fs.existsSync(publicDir)) {
-  app.use(express.static(publicDir, { index: 'index.html' }));
+  app.use(
+    express.static(publicDir, {
+      index: 'index.html',
+      setHeaders: (res, filePath) => {
+        // HTML 一律不缓存，保证拿到最新入口
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        } else {
+          // 其他静态资源带 ?v= 版本号，可长缓存
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+        }
+      },
+    })
+  );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.sendFile(path.join(publicDir, 'index.html'));
   });
 }

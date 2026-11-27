@@ -1,66 +1,113 @@
-/* 牌桌布局：自己永远在正下方，牌桌中央显示出的牌 */
-#view-table { background: radial-gradient(circle at 50% 40%, #22654a, #0e1f18 75%); }
+/* 牌桌布局 v2：不用绝对定位盖层，避免遮挡点击 */
+#view-table {
+  background: radial-gradient(circle at 50% 40%, #22654a, #0e1f18 75%);
+}
+
+/* 顶栏必须最上层，任何情况都可点 */
+#view-table .topbar {
+  position: relative;
+  z-index: 100;
+  flex-shrink: 0;
+}
+
+/* 牌桌主体：flex 纵向，不重叠 */
 .table-wrap {
   flex: 1;
-  position: relative;
   min-height: 0;
-  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  position: relative;
+  z-index: 1;
 }
-.seats { position: absolute; inset: 0; pointer-events: none; }
+
+/* 三家对手：一行三等分，不用绝对定位 */
+.seats {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-shrink: 0;
+  pointer-events: none;
+}
 .seat {
-  position: absolute;
   text-align: center;
-  width: 84px;
-  pointer-events: auto;
+  width: 33%;
+  pointer-events: none;
 }
 .seat .avatar {
-  width: 42px; height: 42px; border-radius: 50%; background: #2a4034;
-  margin: 0 auto 4px; display: flex; align-items: center; justify-content: center;
-  font-size: 16px; color: var(--gold); border: 2px solid transparent;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: #2a4034;
+  margin: 0 auto 4px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; color: var(--gold);
+  border: 2px solid transparent;
 }
-.seat.active .avatar { border-color: var(--gold); box-shadow: 0 0 12px rgba(232,184,75,.6); }
+.seat.active .avatar {
+  border-color: var(--gold);
+  box-shadow: 0 0 12px rgba(232,184,75,.6);
+}
 .seat .pname {
   font-size: 12px; color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .seat .pcount { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.seat.me .pname { color: var(--gold); font-weight: 600; }
+.seat.partner .pname { color: #7fd4a8; }
 
-/* 三个对手固定在上/左/右 */
-.seat-top    { top: 6px;    left: 50%; transform: translateX(-50%); }
-.seat-left   { left: 8px;   top: 46%;  transform: translateY(-50%); }
-.seat-right  { right: 8px;  top: 46%;  transform: translateY(-50%); }
-/* 自己在正下方 */
-.seat-bottom { bottom: 6px; left: 50%; transform: translateX(-50%); }
-
-/* 中央出牌区 */
+/* 中央出牌区：占据中间剩余空间 */
 .center {
-  position: absolute;
-  inset: 72px 100px;
+  flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
 }
-.last-play { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; max-width: 100%; }
-.last-play .label { width: 100%; text-align: center; font-size: 12px; color: var(--gold); margin-bottom: 6px; }
+.last-play {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  justify-content: center; max-width: 100%;
+}
+.last-play .label {
+  width: 100%; text-align: center;
+  font-size: 12px; color: var(--gold); margin-bottom: 6px;
+}
 
-/* 操作区必须永远可点，层级高于牌桌 */
-.myhand, .actions-row {
+/* 底部：自己 + 手牌 + 按钮，全部正常文档流 */
+.self-area {
+  flex-shrink: 0;
   position: relative;
-  z-index: 20;
+  z-index: 50;
+}
+.actions-row {
+  display: flex; gap: 9px;
+  padding: 8px 14px 16px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 60;
 }
 .actions-row button {
+  flex: 1; padding: 13px;
+  cursor: pointer;
   position: relative;
-  z-index: 21;
+  z-index: 61;
 }
-.seats { z-index: 5; }
-.center { z-index: 6; pointer-events: none; }
-.analysis { position: relative; z-index: 20; }
+.actions-row .primary { flex: 2; }
+.actions-row button:disabled { opacity: .4; cursor: default; }
 
-/* 手机小屏：确保操作区始终在视口内 */
-#view-table { overflow: hidden; }
 @media (max-height: 700px) {
-  .myhand { max-height: 22vh; }
-  .center { inset: 64px 90px; }
-  .seat .avatar { width: 36px; height: 36px; font-size: 14px; }
-  .seat { width: 72px; }
+  .myhand { max-height: 20vh; }
+  .seat .avatar { width: 34px; height: 34px; font-size: 13px; }
+}
+
+/* 等待页：选座面板居中显示在牌桌区域 */
+#last-play {
+  width: 100%;
+  max-width: 340px;
+}
+.pick-wrap {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
 }
