@@ -1,0 +1,448 @@
+// Muse Games 前端
+const API = '';
+let TOKEN = localStorage.getItem('muse_token') || '';
+let USER = JSON.parse(localStorage.getItem('muse_user') || 'null');
+let ws = null;
+let currentRoomId = null;
+let roomState = null;
+let selected = new Set();
+let authMode = 'login';
+let replayData = null;
+let replayStep = 0;
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+function showView(id) {
+  $$('.view').forEach((v) => v.classList.remove('active'));
+  $(`#view-${id}`).classList.add('active');
+}
+
+function toast(msg, ms = 2000) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+function api(path, opts = {}) {
+  return fetch(API + path, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {}),
+      ...(opts.headers || {}),
+    },
+  }).then(async (r) => {
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    return data;
+  });
+}
+
+/* ---------- 登录 ---------- */
+$$('.tab').forEach((t) => {
+  if (!t.dataset.tab) return;
+  t.onclick = () => {
+    authMode = t.dataset.tab;
+    $$('.tabs .tab').forEach((x) => x.classList.toggle('active', x === t));
+    $('#nickname').style.display = authMode === 'register' ? 'block' : 'none';
+    $('#btn-auth').textContent = authMode === 'login' ? '登录' : '注册';
+    $('#auth-error').textContent = '';
+  };
+});
+
+$('#btn-auth').onclick = async () => {
+  const username = $('#username').value.trim();
+  const password = $('#password').value;
+  const nickname = $('#nickname').value.trim();
+  if (!username || !password) return ($('#auth-error').textContent = '请填写用户名和密码');
+  $('#btn-auth').disabled = true;
+  try {
+    const data = await api(`/api/auth/${authMode}`, {
+      method: 'POST',
+      body: JSON.stringify({ username, password, nickname }),
+    });
+    TOKEN = data.token;
+    USER = data.user;
+    localStorage.setItem('muse_token', TOKEN);
+    localStorage.setItem('muse_user', JSON.stringify(USER));
+    enterLobby();
+  } catch (e) {
+    $('#auth-error').textContent = e.message;
+  } finally {
+    $('#btn-auth').disabled = false;
+  }
+};
+
+$('#btn-logout').onclick = () => {
+  TOKEN = '';
+  USER = null;
+  localStorage.removeItem('muse_token');
+  localStorage.removeItem('muse_user');
+  if (ws) ws.close();
+  showView('login');
+};
+
+/* ---------- 大厅 ---------- */
+function enterLobby() {
+  showView('lobby');
+  $('#user-name').textContent = USER.nickname || USER.username;
+  connectWS();
+  loadRankings();
+  loadMyMatches();
+}
+
+function connectWS() {
+  if (!TOKEN) return;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const url = `${proto}//${location.host}/ws?token=${encodeURIComponent(TOKEN)}`;
+  ws = new WebSocket(url);
+
+  ws.onopen = () => {
+    sendWS({ type: 'list_rooms' });
+  };
+
+  ws.onmessage = (ev) => {
+    let msg;
+    try {
+      msg = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    handleWS(msg);
+  };
+
+  ws.onclose = () => {
+    setTimeout(() => {
+      if (TOKEN) connectWS();
+    }, 2500);
+  };
+
+  ws.onerror = () => {};
+}
+
+function sendWS(obj) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+setInterval(() => {
+  if (ws && ws.readyState === 1) sendWS({ type: 'ping' });
+}, 30000);
+
+function handleWS(msg) {
+  // 任何携带 room 状态的消息都刷新牌桌
+  if (msg.room) {
+    roomState = msg.room;
+    renderTable();
+  }
+  switch (msg.type) {
+    case 'hello':
+      break;
+    case 'rooms':
+      renderRooms(msg.rooms);
+      break;
+    case 'room_created':
+      currentRoomId = msg.roomId;
+      break;
+    case 'game_started':
+      toast('牌局开始');
+      break;
+    case 'game_finished':
+      toast('本局结束');
+      break;
+    case 'analysis':
+      renderAnalysis(msg.data);
+      break;
+    case 'error':
+      toast(msg.message, 2500);
+      break;
+  }
+}
+
+$('#btn-create').onclick = () => {
+  sendWS({ type: 'create_room', level: '2' });
+};
+
+$('#btn-refresh').onclick = () => {
+  sendWS({ type: 'list_rooms' });
+  loadRankings();
+};
+
+function renderRooms(rooms) {
+  const el = $('#room-list');
+  if (!rooms.length) {
+    el.innerHTML = '<div class="empty">还没有房间，点上面「创建房间」开一桌</div>';
+    return;
+  }
+  el.innerHTML = rooms
+    .map(
+      (r) => `
+    <div class="room-item">
+      <div class="info">
+        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level}</div>
+        <div class="meta">${r.status === 'playing' ? '进行中' : '等待中'} · 在座 ${r.players}/4 人（真人 ${r.humans}）</div>
+      </div>
+      <button data-join="${r.id}">加入</button>
+    </div>`
+    )
+    .join('');
+  el.querySelectorAll('[data-join]').forEach((b) => {
+    b.onclick = () => {
+      currentRoomId = b.dataset.join;
+      sendWS({ type: 'join_room', roomId: currentRoomId });
+    };
+  });
+}
+
+function loadRankings() {
+  api('/api/rankings?game=guandan')
+    .then((d) => {
+      const el = $('#rank-list');
+      if (!d.rankings.length) return (el.innerHTML = '<div class="empty">还没有战绩</div>');
+      el.innerHTML = d.rankings
+        .map(
+          (r, i) => `
+        <div class="rank-item">
+          <span class="idx ${i === 0 ? 'top1' : ''}">${i + 1}</span>
+          <span class="nm">${r.nickname}</span>
+          <span class="sc">${r.score}</span>
+        </div>`
+        )
+        .join('');
+    })
+    .catch(() => {});
+}
+
+$$('.panel')[0];
+$$('.tab').forEach((t) => {
+  if (!t.dataset.panel) return;
+  t.onclick = () => {
+    $$('.tabs .tab').forEach((x) => x.classList.toggle('active', x === t));
+    $$('.panel').forEach((p) => p.classList.remove('active'));
+    $(`#panel-${t.dataset.panel}`).classList.add('active');
+  };
+});
+
+function loadMyMatches() {
+  api('/api/matches')
+    .then((d) => {
+      const el = $('#match-list');
+      if (!d.matches.length) return (el.innerHTML = '<div class="empty">还没有对局记录</div>');
+      el.innerHTML = d.matches
+        .map((m) => {
+          const rank = m.finish_rank;
+          const res = rank === 1 ? '头游' : rank === 2 ? '二游' : rank === 3 ? '三游' : '末游';
+          return `<div class="match-item" data-mid="${m.id}">
+            <div class="grow">
+              <div>第 ${m.id} 局 · ${res}</div>
+              <div class="sub">${(m.started_at || '').slice(0, 16)}</div>
+            </div>
+            <span style="color:var(--gold);font-size:13px">复盘 ›</span>
+          </div>`;
+        })
+        .join('');
+      el.querySelectorAll('[data-mid]').forEach((n) => {
+        n.onclick = () => openReplay(n.dataset.mid);
+      });
+    })
+    .catch(() => {});
+}
+
+/* ---------- 牌桌 ---------- */
+function renderTable() {
+  if (!roomState) return;
+  if (roomState.status === 'waiting') {
+    showView('table');
+    $('#table-status').textContent = '等待开始';
+    const occupied = roomState.seats.filter((s) => s.occupied).length;
+    renderWaiting(occupied);
+    return;
+  }
+  showView('table');
+  const g = roomState;
+  $('#table-level').textContent = g.level;
+  $('#table-status').textContent =
+    g.mySeat >= 0 && g.currentSeat === g.mySeat ? '轮到你出' : '等待他人';
+
+  // 座位
+  for (const s of g.seats) {
+    const el = document.querySelector(`.seat[data-seat="${s.seat}"] .avatar`);
+    const pn = document.querySelector(`.seat[data-seat="${s.seat}"] .pname`);
+    const pc = document.querySelector(`.seat[data-seat="${s.seat}"] .pcount`);
+    if (!el) continue;
+    el.textContent = (s.name || '空').slice(0, 1);
+    pn.textContent = (s.name || '空位') + (s.isAI ? ' 🤖' : '');
+    const rank = g.finishRank?.[s.seat];
+    pc.textContent = rank ? `第 ${rank} 名` : s.occupied ? `剩 ${s.cardCount ?? '-'} 张` : '空位';
+    document.querySelector(`.seat[data-seat="${s.seat}"]`).classList.toggle('active', g.currentSeat === s.seat);
+  }
+
+  // 桌面上的牌
+  renderLastPlay(g.lastPlay);
+  renderMyHand(g.myHand || []);
+  $('#btn-pass').disabled = !(g.mySeat >= 0 && g.currentSeat === g.mySeat && g.lastPlay);
+  $('#btn-play').disabled = !(g.mySeat >= 0 && g.currentSeat === g.mySeat);
+}
+
+function renderWaiting(occupied) {
+  const el = $('#last-play');
+  el.innerHTML = `<div class="label">房间 ${roomState.id.replace('room_', '')}</div>
+    <div style="color:#8ba99b;font-size:13px;text-align:center">
+      在座 ${occupied}/4 人<br>点下面「开始」会补齐 AI 开局
+    </div>`;
+  $('#myhand').innerHTML = '';
+  const actions = document.querySelector('.actions-row');
+  actions.innerHTML = `<button id="btn-start" class="primary">开始（AI 补满）</button>`;
+  $('#btn-start').onclick = () => {
+    sendWS({ type: 'start_game', roomId: roomState.id });
+  };
+}
+
+function cardHTML(c, idx, clickable) {
+  const isRed = c.suit === '♥' || c.suit === '♦';
+  if (c.isJoker) {
+    return `<div class="card joker ${c.isBig ? 'red' : ''}" data-idx="${idx}">${c.rank}<br>王</div>`;
+  }
+  return `<div class="card ${isRed ? 'red' : ''}" data-idx="${idx}">
+    <div>${c.rank}</div><div class="suit">${c.suit}</div>
+  </div>`;
+}
+
+function renderMyHand(hand) {
+  const el = $('#myhand');
+  if (!hand) return (el.innerHTML = '');
+  const sorted = [...hand].sort((a, b) => cardSortVal(b) - cardSortVal(a));
+  el.innerHTML = sorted.map((c, i) => cardHTML(c, i, true)).join('');
+  el.querySelectorAll('.card').forEach((node, i) => {
+    node.onclick = () => {
+      const key = sorted[i].id;
+      if (selected.has(key)) selected.delete(key);
+      else selected.add(key);
+      node.classList.toggle('selected');
+    };
+  });
+}
+
+function cardSortVal(c) {
+  if (c.isJoker) return c.isBig ? 1000 : 900;
+  if (c.rank === roomState?.level) return 800;
+  return '23456789'.indexOf(c.rank) >= 0 ? +c.rank : ['10','J','Q','K','A'].indexOf(c.rank) + 10;
+}
+
+function renderLastPlay(lp) {
+  const el = $('#last-play');
+  if (!lp) {
+    el.innerHTML = '<div class="label">无人出牌</div>';
+    return;
+  }
+  const seatName = roomState?.seats?.find((s) => s.seat === lp.seat)?.name || '';
+  el.innerHTML = `<div class="label">${seatName}：${lp.info?.label || ''}</div>` + lp.cards.map((c) => cardHTML(c, -1)).join('');
+}
+
+$('#btn-play').onclick = () => {
+  if (!roomState || !roomState.myHand) return;
+  const cards = roomState.myHand.filter((c) => selected.has(c.id));
+  if (!cards.length) return toast('先选牌');
+  sendWS({ type: 'play_cards', roomId: roomState.id, cards });
+  selected.clear();
+};
+
+$('#btn-pass').onclick = () => {
+  if (!roomState) return;
+  sendWS({ type: 'pass', roomId: roomState.id });
+  selected.clear();
+};
+
+$('#btn-hint').onclick = () => {
+  if (!roomState) return;
+  sendWS({ type: 'analysis', roomId: roomState.id });
+};
+
+$('#btn-analyze').onclick = () => {
+  if (!roomState) return;
+  sendWS({ type: 'analysis', roomId: roomState.id });
+};
+
+$('#btn-leave').onclick = () => {
+  if (roomState) sendWS({ type: 'leave_room', roomId: roomState.id });
+  roomState = null;
+  currentRoomId = null;
+  showView('lobby');
+};
+
+function renderAnalysis(d) {
+  const el = $('#analysis-body');
+  const counts = d.counts.map((c, i) => `${['东','北','西','南'][i]}${c}`).join(' · ');
+  let html = `剩余牌数：${counts}<br>`;
+  if (d.isLead) {
+    html += `<span class="tag">你现在是领出方</span>，可以自由出任何牌型。<br>`;
+  } else if (d.prevInfo) {
+    html += `上家出了【${d.prevInfo.label}】，你需要更大的同类型牌或炸弹。<br>`;
+  }
+  if (d.suggestion && d.suggestion.length) {
+    html += `<span class="tag">建议：</span>出 ${d.suggestion.map((c) => (c.isJoker ? c.rank + '王' : c.suit + c.rank)).join(' ')}`;
+  } else {
+    html += '<span class="tag">建议：</span>这手要不起，建议「不要」';
+  }
+  el.innerHTML = html;
+}
+
+/* ---------- 复盘 ---------- */
+async function openReplay(matchId) {
+  try {
+    replayData = await api(`/api/matches/${matchId}`);
+    replayStep = replayData.actions.length;
+    showView('replay');
+    renderReplay();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function renderReplay() {
+  if (!replayData) return;
+  const actions = replayData.actions.slice(0, replayStep);
+  const el = $('#replay-feed');
+  const seatNames = {};
+  replayData.players.forEach((p) => (seatNames[p.seat] = p.display_name));
+  el.innerHTML = actions
+    .map((a) => {
+      const nm = seatNames[a.seat] || `座${a.seat}`;
+      let text = '';
+      const payload = JSON.parse(a.payload || '{}');
+      if (a.action === 'play') text = `出牌 ${(payload.cards || []).map((id) => id.split('_')[0]).join(' ')}`;
+      else if (a.action === 'pass') text = '不要';
+      else if (a.action === 'finish') text = `出完 · 第 ${payload.rank ?? ''} 名`;
+      return `<div class="replay-line"><span class="seatname">${nm}</span>：${text}</div>`;
+    })
+    .join('');
+  $('#replay-progress').textContent = `${replayStep} / ${replayData.actions.length}`;
+  el.scrollTop = el.scrollHeight;
+}
+
+$('#btn-prev').onclick = () => {
+  if (replayStep > 0) replayStep--;
+  renderReplay();
+};
+$('#btn-next').onclick = () => {
+  if (replayData && replayStep < replayData.actions.length) replayStep++;
+  renderReplay();
+};
+$('#btn-back').onclick = () => showView('lobby');
+
+/* ---------- 启动 ---------- */
+(async function init() {
+  if (TOKEN) {
+    try {
+      const d = await api('/api/auth/me');
+      USER = d.user;
+      enterLobby();
+      return;
+    } catch {
+      TOKEN = '';
+    }
+  }
+  showView('login');
+})();

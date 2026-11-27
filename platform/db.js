@@ -1,0 +1,97 @@
+// 数据层：使用 Node 内置 node:sqlite（免编译、零依赖）
+import { DatabaseSync } from 'node:sqlite';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+
+const dbPath = process.env.DB_PATH || path.join(dataDir, 'muse.db');
+const db = new DatabaseSync(dbPath);
+
+db.exec(`PRAGMA journal_mode = WAL`);
+db.exec(`PRAGMA foreign_keys = ON`);
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  nickname TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_login TEXT
+);
+
+CREATE TABLE IF NOT EXISTS matches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  game TEXT NOT NULL,
+  room_id TEXT,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  seed INTEGER NOT NULL,
+  level_start INTEGER NOT NULL DEFAULT 2,
+  result TEXT
+);
+
+CREATE TABLE IF NOT EXISTS match_players (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  seat INTEGER NOT NULL,
+  user_id INTEGER,
+  ai_style TEXT,
+  display_name TEXT NOT NULL,
+  is_winner INTEGER DEFAULT 0,
+  finish_rank INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS match_actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,
+  seat INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  payload TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_actions_match ON match_actions(match_id, seq);
+
+CREATE TABLE IF NOT EXISTS rankings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  game TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  wins INTEGER NOT NULL DEFAULT 0,
+  losses INTEGER NOT NULL DEFAULT 0,
+  score INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(game, user_id)
+);
+`);
+
+/**
+ * 兼容层：把 better-sqlite3 风格的 API 映射到 node:sqlite
+ * 支持 db.prepare(sql).get(...) / .all(...) / .run(...)
+ */
+const wrapper = {
+  prepare(sql) {
+    const stmt = db.prepare(sql);
+    return {
+      get: (...args) => stmt.get(...args),
+      all: (...args) => stmt.all(...args),
+      run: (...args) => {
+        const info = stmt.run(...args);
+        return {
+          lastInsertRowid: info.lastInsertRowid,
+          changes: info.changes,
+        };
+      },
+    };
+  },
+  exec(sql) {
+    return db.exec(sql);
+  },
+  raw: db,
+};
+
+export default wrapper;

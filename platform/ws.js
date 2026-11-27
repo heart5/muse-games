@@ -1,0 +1,269 @@
+// WebSocket 实时对战
+import { WebSocketServer } from 'ws';
+import { verifyToken } from './auth.js';
+import { Lobby } from './lobby.js';
+import { play, PHASE } from '../games/guandan/game.js';
+import { decide } from '../games/guandan/ai.js';
+import db from './db.js';
+
+const lobby = new Lobby();
+// userId -> Set(ws)
+const userSockets = new Map();
+
+export function attachWebSocket(server) {
+  const wss = new WebSocketServer({ server, path: '/ws' });
+
+  wss.on('connection', (ws, req) => {
+    const url = new URL(req.url, 'http://localhost');
+    const token = url.searchParams.get('token');
+    const payload = token ? verifyToken(token) : null;
+    if (!payload) {
+      ws.send(JSON.stringify({ type: 'error', message: '认证失败' }));
+      ws.close();
+      return;
+    }
+
+    const userId = payload.uid;
+    const user = db.prepare('SELECT id, username, nickname FROM users WHERE id = ?').get(userId);
+    if (!user) {
+      ws.send(JSON.stringify({ type: 'error', message: '用户不存在' }));
+      ws.close();
+      return;
+    }
+    ws.userId = userId;
+    ws.user = user;
+
+    if (!userSockets.has(userId)) userSockets.set(userId, new Set());
+    userSockets.get(userId).add(ws);
+
+    send(ws, { type: 'hello', user: { id: user.id, username: user.username, nickname: user.nickname } });
+    send(ws, { type: 'rooms', rooms: lobby.list() });
+
+    ws.on('message', (raw) => {
+      let msg;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      handleMessage(ws, msg);
+    });
+
+    ws.on('close', () => {
+      const set = userSockets.get(userId);
+      if (set) {
+        set.delete(ws);
+        if (set.size === 0) userSockets.delete(userId);
+      }
+    });
+
+    // 心跳
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+  });
+
+  // 25 秒心跳（绕开 Cloudflare 100 秒超时）
+  const interval = setInterval(() => {
+    wss.clients.forEach((ws) => {
+      if (ws.isAlive === false) return ws.terminate();
+      ws.isAlive = false;
+      ws.ping();
+    });
+  }, 25000);
+  wss.on('close', () => clearInterval(interval));
+
+  return wss;
+}
+
+function send(ws, obj) {
+  if (ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+function broadcast(room, obj, filter = null) {
+  for (const seat of room.seats) {
+    if (!seat?.userId) continue;
+    const set = userSockets.get(seat.userId);
+    if (!set) continue;
+    for (const ws of set) {
+      if (filter && !filter(ws, seat)) continue;
+      const state = room.publicState(seat.userId);
+      send(ws, { ...obj, room: state });
+    }
+  }
+}
+
+function sendRoom(room, userId) {
+  const set = userSockets.get(userId);
+  if (!set) return;
+  const state = room.publicState(userId);
+  for (const ws of set) send(ws, { type: 'room', room: state });
+}
+
+function handleMessage(ws, msg) {
+  const { type } = msg;
+  try {
+    switch (type) {
+      case 'list_rooms':
+        send(ws, { type: 'rooms', rooms: lobby.list() });
+        break;
+
+      case 'create_room': {
+        const room = lobby.create({ host: ws.user, level: msg.level || '2' });
+        room.seats[0] = { userId: ws.userId, name: ws.user.nickname, isAI: false, connected: true };
+        send(ws, { type: 'room_created', roomId: room.id });
+        sendRoom(room, ws.userId);
+        broadcastRoomList();
+        break;
+      }
+
+      case 'join_room': {
+        const room = lobby.get(msg.roomId);
+        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
+        const res = room.sit(ws.userId, ws.user.nickname, msg.seat);
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        broadcast(room, { type: 'room_update' });
+        broadcastRoomList();
+        break;
+      }
+
+      case 'leave_room': {
+        const room = lobby.get(msg.roomId);
+        if (!room) return;
+        room.leave(ws.userId);
+        broadcast(room, { type: 'room_update' });
+        broadcastRoomList();
+        break;
+      }
+
+      case 'start_game': {
+        const room = lobby.get(msg.roomId);
+        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
+        if (!room.seatOf(ws.userId) || room.seatOf(ws.userId) !== 0) {
+          // 非房主也可开始（简化）
+        }
+        const res = room.start(msg.seed);
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        broadcast(room, { type: 'game_started' });
+        broadcastRoomList();
+        scheduleAI(room);
+        break;
+      }
+
+      case 'play_cards': {
+        const room = lobby.get(msg.roomId);
+        if (!room || !room.game) return;
+        const seat = room.seatOf(ws.userId);
+        if (seat < 0) return send(ws, { type: 'error', message: '你不在桌上' });
+        const res = play(room.game, seat, msg.cards, 'play');
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        afterAction(room, res);
+        break;
+      }
+
+      case 'pass': {
+        const room = lobby.get(msg.roomId);
+        if (!room || !room.game) return;
+        const seat = room.seatOf(ws.userId);
+        if (seat < 0) return;
+        const res = play(room.game, seat, null, 'pass');
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        afterAction(room, res);
+        break;
+      }
+
+      case 'analysis': {
+        const room = lobby.get(msg.roomId);
+        if (!room || !room.game) return;
+        const seat = room.seatOf(ws.userId);
+        if (seat < 0) return;
+        send(ws, { type: 'analysis', data: analyzeFor(room.game, seat, msg.style || 'balanced') });
+        break;
+      }
+
+      default:
+        send(ws, { type: 'error', message: `未知指令 ${type}` });
+    }
+  } catch (err) {
+    console.error('[ws error]', err);
+    send(ws, { type: 'error', message: '服务器内部错误' });
+  }
+}
+
+function afterAction(room, res) {
+  if (res.finished) {
+    room.status = 'finished';
+    recordMatch(room);
+    broadcast(room, { type: 'game_finished' });
+    broadcastRoomList();
+    return;
+  }
+  broadcast(room, { type: 'action_done' });
+  scheduleAI(room);
+}
+
+// AI 自动行动
+function scheduleAI(room) {
+  if (!room.game || room.game.phase !== PHASE.PLAYING) return;
+  const g = room.game;
+  const seat = g.currentSeat;
+  const p = room.seats[seat];
+  if (!p || !p.isAI) return;
+  setTimeout(() => {
+    if (!room.game || room.game.phase !== PHASE.PLAYING) return;
+    if (room.game.currentSeat !== seat) return;
+    const mv = decide(room.game, seat, p.style || 'balanced');
+    const res = play(room.game, seat, mv.cards, mv.action);
+    if (res.ok) {
+      afterAction(room, res);
+    }
+  }, 600 + Math.random() * 600);
+}
+
+// 给指定座位生成建议
+export function analyzeFor(game, seat, style = 'balanced') {
+  const hand = game.hands[seat];
+  const prev = game.lastPlay ? game.lastPlay.info : null;
+  const suggestion = decide(game, seat, style);
+  const counts = [0, 1, 2, 3].map((s) => game.hands[s].length);
+  return {
+    seat,
+    handCount: hand.length,
+    counts,
+    canPlay: suggestion.action === 'play',
+    suggestion: suggestion.cards || [],
+    suggestionInfo: suggestion.cards ? 'ok' : null,
+    isLead: !prev,
+    prevInfo: prev,
+  };
+}
+
+function recordMatch(room) {
+  const g = room.game;
+  const info = db.prepare(
+    'INSERT INTO matches (game, room_id, started_at, seed, level_start, result) VALUES (?,?,?,?,?,?)'
+  ).run('guandan', room.id, g.startedAt, g.seed, Number(g.level), JSON.stringify(g.result || {}));
+  const matchId = info.lastInsertRowid;
+
+  const insPlayer = db.prepare(
+    'INSERT INTO match_players (match_id, seat, user_id, ai_style, display_name, is_winner, finish_rank) VALUES (?,?,?,?,?,?,?)'
+  );
+  for (const p of room.seats) {
+    const rank = g.finishRank[p.seat] ?? null;
+    insPlayer.run(matchId, p.seat, p.userId, p.style || null, p.name, rank === 1 ? 1 : 0, rank);
+  }
+  const insAction = db.prepare(
+    'INSERT INTO match_actions (match_id, seq, seat, action, payload) VALUES (?,?,?,?,?)'
+  );
+  g.history.forEach((h) => {
+    insAction.run(matchId, h.seq, h.seat, h.action, JSON.stringify({ cards: h.cards?.map((c) => c.id), info: h.info }));
+  });
+}
+
+function broadcastRoomList() {
+  const rooms = lobby.list();
+  for (const set of userSockets.values()) {
+    for (const ws of set) send(ws, { type: 'rooms', rooms });
+  }
+}
+
+export { lobby };

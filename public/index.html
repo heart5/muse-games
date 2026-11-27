@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Muse Games · 掼蛋</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <!-- 登录页 -->
+  <section id="view-login" class="view active">
+    <div class="login-box">
+      <h1>Muse Games</h1>
+      <p class="sub">掼蛋 · 三风格 AI 陪练</p>
+      <div class="tabs">
+        <button class="tab active" data-tab="login">登录</button>
+        <button class="tab" data-tab="register">注册</button>
+      </div>
+      <input id="username" placeholder="用户名" autocomplete="username">
+      <input id="password" type="password" placeholder="密码" autocomplete="current-password">
+      <input id="nickname" placeholder="昵称（可选）" style="display:none">
+      <button id="btn-auth" class="primary">登录</button>
+      <p id="auth-error" class="error"></p>
+    </div>
+  </section>
+
+  <!-- 大厅 -->
+  <section id="view-lobby" class="view">
+    <header class="topbar">
+      <span class="brand">Muse Games</span>
+      <span id="user-name" class="user"></span>
+      <button id="btn-logout" class="ghost small">退出</button>
+    </header>
+    <div class="lobby-body">
+      <div class="lobby-actions">
+        <button id="btn-create" class="primary big">创建房间</button>
+        <button id="btn-refresh" class="ghost">刷新</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-panel="rooms">房间</button>
+        <button class="tab" data-panel="rankings">排行榜</button>
+        <button class="tab" data-panel="matches">我的战绩</button>
+      </div>
+      <div id="panel-rooms" class="panel active">
+        <div id="room-list" class="room-list"></div>
+      </div>
+      <div id="panel-rankings" class="panel">
+        <div id="rank-list" class="rank-list"></div>
+      </div>
+      <div id="panel-matches" class="panel">
+        <div id="match-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 牌桌 -->
+  <section id="view-table" class="view">
+    <header class="topbar">
+      <span class="brand">掼蛋 · <span id="table-level">2</span></span>
+      <span id="table-status" class="status"></span>
+      <button id="btn-leave" class="ghost small">离开</button>
+    </header>
+    <div class="table-wrap">
+      <div class="seats">
+        <div class="seat seat-north" data-seat="1"><div class="avatar"></div><div class="pname"></div><div class="pcount"></div></div>
+        <div class="seat seat-west" data-seat="2"><div class="avatar"></div><div class="pname"></div><div class="pcount"></div></div>
+        <div class="seat seat-east" data-seat="0"><div class="avatar"></div><div class="pname"></div><div class="pcount"></div></div>
+        <div class="seat seat-south" data-seat="3"><div class="avatar"></div><div class="pname"></div><div class="pcount"></div></div>
+      </div>
+      <div class="center">
+        <div id="last-play" class="last-play"></div>
+      </div>
+    </div>
+    <div class="analysis" id="analysis">
+      <div class="analysis-head">
+        <span>牌局分析</span>
+        <button id="btn-analyze" class="ghost small">分析</button>
+      </div>
+      <div id="analysis-body" class="analysis-body">点「分析」看当前局面与建议</div>
+    </div>
+    <div class="myhand" id="myhand"></div>
+    <div class="actions-row">
+      <button id="btn-play" class="primary">出牌</button>
+      <button id="btn-pass" class="ghost">不要</button>
+      <button id="btn-hint" class="ghost">提示</button>
+    </div>
+  </section>
+
+  <!-- 复盘 -->
+  <section id="view-replay" class="view">
+    <header class="topbar">
+      <span class="brand">复盘</span>
+      <button id="btn-back" class="ghost small">返回</button>
+    </header>
+    <div class="replay-body">
+      <div id="replay-controls" class="replay-controls">
+        <button id="btn-prev" class="ghost">上一步</button>
+        <span id="replay-progress"></span>
+        <button id="btn-next" class="ghost">下一步</button>
+      </div>
+      <div id="replay-feed" class="replay-feed"></div>
+    </div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
