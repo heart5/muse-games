@@ -119,6 +119,7 @@ export class Room {
       })),
       currentSeat: g.currentSeat,
       lastPlay: g.lastPlay ? { seat: g.lastPlay.seat, cards: g.lastPlay.cards, info: g.lastPlay.info } : null,
+      seatPlays: g.seatPlays || {},
       mySeat,
       myHand: mySeat >= 0 ? g.hands[mySeat] : null,
       finishRank: g.finishRank,

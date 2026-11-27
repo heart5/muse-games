@@ -57,6 +57,7 @@ export function createGame({ seed, level = '2', dealerSeat = 0, players, lastRes
     finished: [],           // 出完的先后顺序，[seat,...]
     finishRank: {},         // seat -> 名次 1..4
     history: [],            // 全部动作，用于复盘
+    seatPlays: {},          // seat -> {cards, info} | {passed:true}，本圈每人的动作
     phase: PHASE.TRIBUTE,
     tribute: [],
     players: players.map((p) => ({
@@ -139,8 +140,8 @@ export function play(game, seat, cards, action = 'play') {
     if (!game.lastPlay || game.lastPlaySeat === seat) {
       return { ok: false, error: '你是领出方，不能过' };
     }
-    game.lastPlay = null; // 用 passCount 处理
-    game.records = game.records || [];
+    game.seatPlays = game.seatPlays || {};
+    game.seatPlays[seat] = { passed: true };
     game.history.push({ seat, action: 'pass', seq: game.history.length });
     advanceSeat(game);
     return { ok: true };
@@ -160,6 +161,8 @@ export function play(game, seat, cards, action = 'play') {
 
   // 执行
   game.hands[seat] = game.hands[seat].filter((c) => !cards.some((x) => x.id === c.id));
+  game.seatPlays = game.seatPlays || {};
+  game.seatPlays[seat] = { cards, info };
   game.lastPlay = { seat, cards, info };
   game.lastPlaySeat = seat;
   game.history.push({ seat, action: 'play', cards, info, seq: game.history.length });
@@ -203,6 +206,7 @@ function advanceSeat(game, fromSeat) {
     const playSeat = game.lastPlaySeat;
     game.lastPlay = null;
     game.lastPlaySeat = null;
+    game.seatPlays = {}; // 新一圈重新计
     // 接风：出牌者已出完，队友接风继续出
     if (game.finishRank[playSeat]) {
       const partner = (playSeat + 2) % 4;

@@ -152,7 +152,7 @@ function handleWS(msg) {
       toast('牌局开始');
       break;
     case 'game_finished':
-      toast('本局结束');
+      showResult(msg.room);
       break;
     case 'analysis':
       renderAnalysis(msg.data);
@@ -322,36 +322,51 @@ function renderSeats(g) {
   const box = document.querySelector('.seats');
   if (!box) return;
   const me = g.mySeat;
-  const names = ['东', '北', '西', '南'];
-  // 相对位置：0=自己(下) 1=右边 2=对面(上) 3=左边
-  const POS = ['seat-bottom', 'seat-right', 'seat-top', 'seat-left'];
+  const relOf = (seat) => (me >= 0 ? ((seat - me + 4) % 4) : seat);
 
+  // 顶部三个对手：对面(2) | 上家(3) | 下家(1)
+  const order = [2, 3, 1];
   let html = '';
-  for (const s of g.seats) {
-    // 计算相对位置：以我为 0，逆时针 seat+1 是下家
-    let rel;
-    if (me >= 0) rel = ((s.seat - me) % 4 + 4) % 4;
-    else rel = s.seat; // 观战视角，按绝对座位摆
-    const posCls = POS[rel];
-    const isMe = s.seat === me;
-    const isPartner = me >= 0 && ((s.seat - me + 4) % 4) === 2;
-    const rank = g.finishRank?.[s.seat];
-    const active = g.currentSeat === s.seat ? ' active' : '';
-
-    let sub;
-    if (rank) sub = `第 ${rank} 名`;
-    else if (s.occupied) sub = `剩 ${s.cardCount ?? '-'} 张`;
-    else sub = '空位';
-
-    const tag = isMe ? '（你）' : isPartner ? '（队友）' : '';
-
-    html += `<div class="seat ${posCls}${active}" data-seat="${s.seat}">
-      <div class="avatar">${(s.name || '?').slice(0, 1)}</div>
-      <div class="pname">${s.name || '空位'}${s.isAI ? ' 🤖' : ''}${tag}</div>
-      <div class="pcount">${sub}</div>
-    </div>`;
+  for (const rel of order) {
+    const s = g.seats.find((x) => relOf(x.seat) === rel);
+    if (!s) { html += '<div class="seat"></div>'; continue; }
+    html += seatBlock(s, g, rel);
   }
   box.innerHTML = html;
+}
+
+function seatBlock(s, g, rel) {
+  const rank = g.finishRank?.[s.seat];
+  const active = g.currentSeat === s.seat ? ' active' : '';
+  const isPartner = rel === 2;
+  const cls = ['seat', isPartner ? 'partner' : ''].filter(Boolean).join(' ');
+
+  let sub;
+  if (rank) sub = `第 ${rank} 名`;
+  else if (s.occupied) sub = `剩 ${s.cardCount ?? '-'} 张`;
+  else sub = '空位';
+
+  // 自己的出牌不在这里重复（手牌区已体现），只显示对手
+  const played = (s.seat === (g.mySeat ?? -1)) ? null : g.seatPlays?.[s.seat];
+  let playHtml = '<div class="seat-play"></div>';
+  if (played && played.cards && played.cards.length) {
+    playHtml = `<div class="seat-play">${played.cards.map(miniCard).join('')}</div>`;
+  } else if (played && played.passed) {
+    playHtml = '<div class="seat-play"><span class="tag">不要</span></div>';
+  }
+
+  return `<div class="${cls}${active}" data-seat="${s.seat}">
+    <div class="avatar">${(s.name || '?').slice(0, 1)}</div>
+    <div class="pname">${s.name || '空位'}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
+    <div class="pcount">${sub}</div>
+    ${playHtml}
+  </div>`;
+}
+
+function miniCard(c) {
+  if (c.isJoker) return `<div class="mini ${c.isBig ? 'red' : ''}">${c.rank}<span>王</span></div>`;
+  const red = (c.suit === '♥' || c.suit === '♦') ? ' red' : '';
+  return `<div class="mini${red}">${c.rank}<span>${c.suit}</span></div>`;
 }
 
 function renderWaiting(occupied) {
@@ -390,12 +405,16 @@ function renderWaiting(occupied) {
     </div>`;
 
   el.querySelectorAll('[data-pick]').forEach((n) => {
-    n.onclick = () => {
+    n.onclick = (ev) => {
+      ev.stopPropagation();
       const seat = Number(n.dataset.pick);
       const target = seats[seat];
       if (target?.occupied && seat !== mySeat) return toast('这里有人了');
       if (seat === mySeat) return toast('你已经坐这里');
-      sendWS({ type: 'join_room', roomId: roomState.id, seat });
+      const rid = roomState?.id || currentRoomId;
+      if (!rid) return toast('房间信息丢失，请重进');
+      sendWS({ type: 'join_room', roomId: rid, seat });
+      toast('正在换到 ' + ['东', '北', '西', '南'][seat] + ' 位');
     };
   });
 
@@ -579,3 +598,51 @@ $('#btn-back').onclick = () => showView('lobby');
   }
   showView('login');
 })();
+
+/* ---------- 终局结算 ---------- */
+function showResult(room) {
+  if (!room) room = roomState;
+  if (!room) return;
+  const g = room;
+  const mySeat = g.mySeat;
+  const ranks = g.finishRank || {};
+  const res = g.result || {};
+
+  // 判断我是赢是输：头游所在阵营（头游 + 对家）
+  const firstSeat = res.winnerSeat;
+  const myRank = ranks[mySeat];
+  const iWin = firstSeat !== undefined && mySeat !== undefined && (mySeat === firstSeat || (mySeat + 2) % 4 === firstSeat);
+
+  const title = iWin ? '🎉 你们赢了' : '本局失利';
+  const order = [1, 2, 3, 4];
+  const rankName = { 1: '头游', 2: '二游', 3: '三游', 4: '末游' };
+
+  const rows = order
+    .map((rk) => {
+      const seat = Object.keys(ranks).find((s) => ranks[s] === rk);
+      if (seat === undefined) return '';
+      const s = Number(seat);
+      const name = g.seats.find((x) => x.seat === s)?.name || `座位${s}`;
+      const isMe = s === mySeat;
+      const isWin = s === firstSeat || (s + 2) % 4 === firstSeat;
+      return `<div class="result-row ${isWin ? 'win' : ''}">
+        <span class="rk">${rk}</span>
+        <span class="rn">${name}${isMe ? '（你）' : ''}</span>
+        <span class="rt">${rankName[rk] || ''}</span>
+      </div>`;
+    })
+    .join('');
+
+  const upText = res.up ? `本局升 ${res.up} 级` : '';
+
+  const mask = document.createElement('div');
+  mask.className = 'result-mask';
+  mask.innerHTML = `<div class="result-card">
+    <h2>${title}</h2>
+    <div class="rsub">${upText}</div>
+    ${rows}
+    <button class="result-close">知道了</button>
+  </div>`;
+  mask.querySelector('.result-close').onclick = () => mask.remove();
+  document.body.appendChild(mask);
+}

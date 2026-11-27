@@ -1,60 +1,110 @@
-/* 牌桌布局 v2：不用绝对定位盖层，避免遮挡点击 */
+/* ============ 牌桌布局 v3：CSS Grid 精确分区，无绝对定位叠加 ============ */
+
 #view-table {
-  background: radial-gradient(circle at 50% 40%, #22654a, #0e1f18 75%);
+  background: radial-gradient(circle at 50% 38%, #22654a, #0e1f18 72%);
+  overflow: hidden;
 }
 
-/* 顶栏必须最上层，任何情况都可点 */
+/* 顶栏固定可点 */
 #view-table .topbar {
   position: relative;
   z-index: 100;
   flex-shrink: 0;
 }
 
-/* 牌桌主体：flex 纵向，不重叠 */
+/* 牌桌主体：三行 = 对手区 / 中央区 / 自己区 */
 .table-wrap {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 8px 12px;
+  padding: 8px 10px 0;
   position: relative;
   z-index: 1;
 }
 
-/* 三家对手：一行三等分，不用绝对定位 */
+/* ── 对手区：三列网格，绝不重叠 ── */
 .seats {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: start;
+  gap: 4px;
   flex-shrink: 0;
-  pointer-events: none;
+  width: 100%;
 }
 .seat {
   text-align: center;
-  width: 33%;
-  pointer-events: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .seat .avatar {
-  width: 40px; height: 40px; border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   background: #2a4034;
-  margin: 0 auto 4px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 15px; color: var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  color: var(--gold);
   border: 2px solid transparent;
+  flex-shrink: 0;
 }
 .seat.active .avatar {
   border-color: var(--gold);
-  box-shadow: 0 0 12px rgba(232,184,75,.6);
+  box-shadow: 0 0 12px rgba(232,184,75,.65);
 }
 .seat .pname {
-  font-size: 12px; color: var(--text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  margin-top: 4px;
 }
-.seat .pcount { font-size: 11px; color: var(--muted); margin-top: 2px; }
-.seat.me .pname { color: var(--gold); font-weight: 600; }
+.seat .pcount {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  white-space: nowrap;
+}
 .seat.partner .pname { color: #7fd4a8; }
 
-/* 中央出牌区：占据中间剩余空间 */
+/* 每位玩家打出的牌，显示在其座位下方 */
+.seat-play {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  justify-content: center;
+  min-height: 22px;
+}
+.seat-play .mini {
+  width: 20px;
+  height: 28px;
+  background: #fdfcf8;
+  border-radius: 3px;
+  color: #1a1a1a;
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  box-shadow: 0 1px 2px rgba(0,0,0,.4);
+}
+.seat-play .mini.red { color: #c0392b; }
+.seat-play .tag {
+  font-size: 10px;
+  color: var(--muted);
+  padding: 2px 0;
+}
+
+/* ── 中央区：最近一手大牌展示 ── */
 .center {
   flex: 1;
   min-height: 0;
@@ -62,52 +112,133 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  pointer-events: none;
 }
 .last-play {
-  display: flex; flex-wrap: wrap; gap: 4px;
-  justify-content: center; max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+  align-items: center;
+  max-width: 100%;
 }
 .last-play .label {
-  width: 100%; text-align: center;
-  font-size: 12px; color: var(--gold); margin-bottom: 6px;
+  width: 100%;
+  text-align: center;
+  font-size: 12px;
+  color: var(--gold);
+  margin-bottom: 4px;
 }
 
-/* 底部：自己 + 手牌 + 按钮，全部正常文档流 */
+/* ── 自己区域：手牌 + 按钮 ── */
 .self-area {
   flex-shrink: 0;
   position: relative;
   z-index: 50;
+  padding-bottom: 4px;
 }
 .actions-row {
-  display: flex; gap: 9px;
-  padding: 8px 14px 16px;
+  display: flex;
+  gap: 9px;
+  padding: 8px 4px 14px;
   flex-shrink: 0;
-  position: relative;
-  z-index: 60;
 }
 .actions-row button {
-  flex: 1; padding: 13px;
+  flex: 1;
+  padding: 13px;
   cursor: pointer;
-  position: relative;
-  z-index: 61;
 }
 .actions-row .primary { flex: 2; }
 .actions-row button:disabled { opacity: .4; cursor: default; }
 
-@media (max-height: 700px) {
-  .myhand { max-height: 20vh; }
-  .seat .avatar { width: 34px; height: 34px; font-size: 13px; }
-}
-
-/* 等待页：选座面板居中显示在牌桌区域 */
-#last-play {
-  width: 100%;
-  max-width: 340px;
-}
+/* 等待页选座 */
 .pick-wrap {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+.seat-pick {
+  background: #17251f;
+  border: 1px solid #2a4034;
+  border-radius: 10px;
+  padding: 12px 8px;
+  text-align: center;
+  cursor: pointer;
+}
+.seat-pick .sp-nm { font-size: 14px; color: var(--text); }
+.seat-pick .sp-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.seat-pick.empty { border-style: dashed; }
+.seat-pick.empty .sp-nm { color: var(--muted); }
+.seat-pick.mine { border-color: var(--gold); background: #23331f; }
+.seat-pick.mine .sp-nm { color: var(--gold); font-weight: 600; }
+.seat-pick.partner { border-color: #3d7a5c; }
+.seat-pick.partner .sp-nm { color: #7fd4a8; }
+.seat-pick.taken { opacity: .72; cursor: default; }
+
+/* 终局结算面板 */
+.result-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 24px;
+}
+.result-card {
+  background: #16302a;
+  border: 1px solid #2f5548;
+  border-radius: 16px;
+  padding: 22px 20px;
+  width: 100%;
+  max-width: 340px;
+  text-align: center;
+}
+.result-card h2 {
+  font-size: 20px;
+  color: var(--gold);
+  margin-bottom: 4px;
+}
+.result-card .rsub {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.result-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #1c3a32;
+  border-radius: 9px;
+  margin-bottom: 7px;
+  font-size: 14px;
+}
+.result-row.win { background: #1f4630; border: 1px solid #3d7a5c; }
+.result-row .rk {
+  width: 22px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.result-row.win .rk { color: var(--gold); }
+.result-row .rn { flex: 1; text-align: left; }
+.result-row .rt { font-size: 12px; color: var(--muted); }
+.result-close {
+  margin-top: 14px;
+  width: 100%;
+  padding: 12px;
+  background: var(--green);
+  color: #fff;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+@media (max-height: 700px) {
+  .myhand { max-height: 19vh; }
+  .seat .avatar { width: 34px; height: 34px; font-size: 13px; }
+  .seat-play .mini { width: 17px; height: 24px; font-size: 8px; }
 }
