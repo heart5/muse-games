@@ -149,6 +149,8 @@ function handleWS(msg) {
       currentRoomId = msg.roomId;
       break;
     case 'game_started':
+      document.querySelectorAll('.result-mask').forEach((n) => n.remove());
+      _nextPending = null;
       toast('牌局开始');
       break;
     case 'game_finished':
@@ -158,7 +160,12 @@ function handleWS(msg) {
       renderAnalysis(msg.data);
       break;
     case 'error':
-      toast(msg.message, 2500);
+      toast(msg.message, 2800);
+      if (_nextPending?.btn?.isConnected) {
+        _nextPending.btn.disabled = false;
+        _nextPending.btn.textContent = '重试：开始下一局';
+      }
+      _nextPending = null;
       break;
   }
 }
@@ -291,7 +298,13 @@ function renderTable() {
     return;
   }
   const g = roomState;
-  $('#table-level').textContent = g.level;
+  // 顶栏：级数 + 局数 + 两队进度
+  const tl = g.teamLevels || [];
+  const lvText = g.roundNo ? `打${g.level} · 第${g.roundNo}局` : `打${g.level}`;
+  $('#table-level').textContent = lvText;
+  if (tl.length === 2) {
+    $('#table-level').title = `东西 ${tl[0]} / 南北 ${tl[1]}`;
+  }
   $('#table-status').textContent =
     g.mySeat >= 0 && g.currentSeat === g.mySeat ? '轮到你出' : '等待他人';
 
@@ -609,6 +622,7 @@ $('#btn-back').onclick = () => showView('lobby');
 })();
 
 /* ---------- 终局结算 ---------- */
+let _nextPending = null;
 function showResult(room) {
   if (!room) room = roomState;
   if (!room) return;
@@ -656,14 +670,61 @@ function showResult(room) {
     })
     .join('');
 
+  // 队伍级数与下一局
+  const tl = g.teamLevels || [];
+  const myTeam = mySeat !== undefined ? mySeat % 2 : -1;
+  const winTeam = g.lastWinTeam;
+  const nextLv = g.nextLevel || '';
+  const passed = !!g.passed;
+
+  const teamLine =
+    tl.length === 2
+      ? `<div class="result-teams">
+           <span class="${winTeam === 0 ? 'tw' : ''}">东西 ${tl[0]}</span>
+           <span class="${winTeam === 1 ? 'tw' : ''}">南北 ${tl[1]}</span>
+           <span class="rmy">你在 ${myTeam === 0 ? '东西' : '南北'}</span>
+         </div>`
+      : '';
+
   const mask = document.createElement('div');
   mask.className = 'result-mask';
-  mask.innerHTML = `<div class="result-card">
-    <h2>${title}</h2>
-    <div class="rsub">${sub}</div>
-    ${rows}
-    <button class="result-close">知道了</button>
-  </div>`;
+  if (passed) {
+    mask.innerHTML = `<div class="result-card">
+      <h2>🏆 通关！</h2>
+      <div class="rsub">${myTeam === winTeam ? '你们' : '对方'}打过 A 了</div>
+      ${rows}
+      ${teamLine}
+      <button class="result-close">返回房间</button>
+    </div>`;
+  } else {
+    mask.innerHTML = `<div class="result-card">
+      <h2>${title}</h2>
+      <div class="rsub">${sub}</div>
+      ${rows}
+      ${teamLine}
+      <button class="result-next">开始下一局 · 打 ${nextLv}</button>
+      <button class="result-close ghost-link">先看看牌桌</button>
+    </div>`;
+  }
+
   mask.querySelector('.result-close').onclick = () => mask.remove();
+  const nextBtn = mask.querySelector('.result-next');
+  if (nextBtn) {
+    nextBtn.onclick = () => {
+      const rid = roomState?.id || currentRoomId;
+      if (!rid) return toast('房间信息丢失，请重进');
+      nextBtn.disabled = true;
+      nextBtn.textContent = '正在发牌…';
+      _nextPending = { btn: nextBtn, label: nextBtn.textContent };
+      sendWS({ type: 'next_game', roomId: rid });
+      // 5 秒没响应就恢复，避免卡在「正在发牌」
+      setTimeout(() => {
+        if (nextBtn.isConnected && nextBtn.disabled) {
+          nextBtn.disabled = false;
+          nextBtn.textContent = '重试：开始下一局';
+        }
+      }, 5000);
+    };
+  }
   document.body.appendChild(mask);
 }

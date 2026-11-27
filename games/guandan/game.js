@@ -1,5 +1,5 @@
 // 掼蛋对局状态机
-import { buildDeck, RANKS } from './rules.js';
+import { buildDeck, RANKS, naturalValue } from './rules.js';
 import { identify, canBeat } from './identify.js';
 
 // mulberry32 可复现随机
@@ -87,33 +87,70 @@ function applyTribute(game, lastResult) {
   game.tribute = [];
   game.phase = PHASE.TRIBUTE;
 
-  // 抗贡判定：败方两家合计两张大王，则抗贡成功
-  const losers = [1, 2, 3, 4].map((r) => Number(Object.keys(lastResult.ranks).find((s) => lastResult.ranks[s] === r)))
-    .filter((_, i) => i > 0); // 2~4 名
-  const loserBigKings = losers.reduce((acc, seat) => {
-    return acc + game.hands[seat].filter((c) => c.isJoker && c.isBig).length;
-  }, 0);
-  if (loserBigKings >= 2) {
+  const ranks = lastResult.ranks || {};
+  const byRank = {};
+  for (const k of Object.keys(ranks)) byRank[Number(ranks[k])] = Number(k);
+  const first = byRank[1];
+  const second = byRank[2];
+  const third = byRank[3];
+  const last = byRank[4];
+  if (first === undefined || last === undefined) {
     game.phase = PHASE.PLAYING;
-    game.tribute = [{ type: 'anti_tribute', seats: losers, message: '抗贡成功，头游先出' }];
-    const first = Number(Object.keys(lastResult.ranks).find((s) => lastResult.ranks[s] === 1));
+    return;
+  }
+
+  // 双下：头游与二游是队友（包揽前两名）
+  const isDoubleDown = second !== undefined && second === (first + 2) % 4;
+  const givers = isDoubleDown && third !== undefined ? [last, third] : [last];
+
+  // 抗贡：进贡方合计两张大王
+  const bigKings = givers.reduce(
+    (acc, seat) => acc + (game.hands[seat] || []).filter((c) => c.isJoker && c.isBig).length,
+    0
+  );
+  if (bigKings >= 2) {
+    game.phase = PHASE.PLAYING;
+    game.tribute = [{ type: 'anti_tribute', seats: givers, message: '抗贡成功，头游先出' }];
     game.currentSeat = first;
     return;
   }
 
-  // 单下：只有末游进贡给头游
-  const first = Number(Object.keys(lastResult.ranks).find((s) => lastResult.ranks[s] === 1));
-  const last = Number(Object.keys(lastResult.ranks).find((s) => lastResult.ranks[s] === 4));
-  if (last !== undefined && first !== undefined) {
-    const card = pickTributeCard(game.hands[last], game.level);
-    if (card) {
-      game.hands[last] = game.hands[last].filter((c) => c.id !== card.id);
-      game.hands[first].push(card);
-      game.tribute.push({ type: 'tribute', from: last, to: first, card });
-      game.currentSeat = last; // 末游先出（进贡后）
+  // 进贡 → 还贡
+  const pairs = isDoubleDown && third !== undefined
+    ? [[last, first], [third, second]]
+    : [[last, first]];
+
+  for (const [from, to] of pairs) {
+    if (from === undefined || to === undefined) continue;
+
+    const give = pickTributeCard(game.hands[from], game.level);
+    if (give) {
+      game.hands[from] = game.hands[from].filter((c) => c.id !== give.id);
+      game.hands[to].push(give);
+      game.tribute.push({ type: 'tribute', from, to, card: give });
+    }
+
+    // 还贡：受贡方还一张不大于 10 的牌（不含级牌、不含王）
+    const back = pickReturnCard(game.hands[to], game.level);
+    if (back) {
+      game.hands[to] = game.hands[to].filter((c) => c.id !== back.id);
+      game.hands[from].push(back);
+      game.tribute.push({ type: 'return', from: to, to: from, card: back });
     }
   }
+
   game.phase = PHASE.PLAYING;
+  game.currentSeat = last; // 进贡方先出
+}
+
+// 还贡：优先还给最小的、不大于10的牌
+function pickReturnCard(hand, level) {
+  const eligible = hand.filter(
+    (c) => !c.isJoker && String(c.rank) !== String(level) && naturalValue(c) <= 10
+  );
+  const pool = eligible.length ? eligible : hand.filter((c) => !c.isJoker);
+  if (!pool.length) return null;
+  return pool.slice().sort((a, b) => naturalValue(a) - naturalValue(b))[0];
 }
 
 // 找最大的进贡牌（红桃级牌除外）

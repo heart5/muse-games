@@ -153,6 +153,21 @@ function handleMessage(ws, msg) {
         break;
       }
 
+
+      case 'next_game': {
+        const room = lobby.get(msg.roomId);
+        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
+        if (room.seatOf(ws.userId) < 0) {
+          return send(ws, { type: 'error', message: '你不在这个房间' });
+        }
+        const res = room.nextRound(msg.seed);
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        broadcast(room, { type: 'game_started' });
+        broadcastRoomList();
+        scheduleAI(room);
+        break;
+      }
+
       case 'play_cards': {
         const room = lobby.get(msg.roomId);
         if (!room || !room.game) return;
@@ -202,7 +217,12 @@ function handleMessage(ws, msg) {
 
 function afterAction(room, res) {
   if (res.finished) {
-    room.status = 'finished';
+    try {
+      room.finishRound();
+    } catch (err) {
+      console.error('[finishRound error]', err);
+      room.status = 'finished';
+    }
     try {
       recordMatch(room);
     } catch (err) {

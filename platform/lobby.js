@@ -9,13 +9,29 @@ const AI_NAMES = {
   balanced: ['中流砥柱', '权衡', '不动如山'],
 };
 
+// 掼蛋级数序列
+export const LEVEL_SEQ = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+export function levelIndex(lv) {
+  const i = LEVEL_SEQ.indexOf(String(lv));
+  return i < 0 ? 0 : i;
+}
+export function advanceLevel(lv, n) {
+  const i = Math.min(levelIndex(lv) + (n || 1), LEVEL_SEQ.length - 1);
+  return LEVEL_SEQ[i];
+}
+
 let roomSeq = 1;
 
 export class Room {
   constructor({ host, level = '2' }) {
     this.id = `room_${roomSeq++}`;
     this.hostId = host.id;
-    this.level = level;      // 当前打的级数
+    this.level = level;            // 本局打的级数
+    this.teamLevels = [level, level]; // 两队级数：0=东/西(偶数位) 1=南/北(奇数位)
+    this.roundNo = 0;              // 已打局数
+    this.lastResult = null;        // 上局结果，用于进贡
+    this.lastWinTeam = null;
+    this.passed = false;           // 是否已通关
     this.seats = [null, null, null, null];
     this.game = null;
     this.status = 'waiting'; // waiting | playing | finished
@@ -82,9 +98,44 @@ export class Room {
       level: this.level,
       dealerSeat: 0,
       players,
+      lastResult: this.lastResult,
     });
+    this.roundNo += 1;
     this.status = 'playing';
     return { ok: true };
+  }
+
+  // 一局结束：升级、记录进贡依据
+  finishRound() {
+    const g = this.game;
+    const r = g && g.result;
+    if (!r) {
+      this.status = 'finished';
+      return;
+    }
+    const winTeam = Number(r.winnerSeat) % 2;
+    const up = Number(r.up) || 1;
+    const before = this.teamLevels[winTeam] || this.level;
+    const after = advanceLevel(before, up);
+
+    // 过 A：打 A 时头游且队友不是末游（up>=2）即通关
+    this.passed = String(before) === 'A' && up >= 2;
+
+    this.teamLevels[winTeam] = after;
+    this.lastWinTeam = winTeam;
+    this.levelBefore = before;
+    this.level = after;                      // 下局打赢家队的新级数
+    this.lastResult = { ranks: r.ranks, level: g.level };
+    this.status = 'finished';
+  }
+
+  // 开下一局：保留座位，按新级数发牌
+  nextRound(seed) {
+    if (this.status !== 'finished') return { ok: false, error: '当前不能开下一局' };
+    if (this.passed) return { ok: false, error: '已通关，请另开新房间' };
+    this.status = 'waiting';
+    const r = this.start(seed);
+    return r;
   }
 
   publicState(forUserId = null) {
@@ -101,6 +152,10 @@ export class Room {
         })),
         hostId: this.hostId,
         mySeat: this.seatOf(forUserId),
+        teamLevels: this.teamLevels,
+        roundNo: this.roundNo,
+        passed: !!this.passed,
+        lastWinTeam: this.lastWinTeam,
       };
     }
     const g = this.game;
@@ -127,6 +182,11 @@ export class Room {
       result: g.result || null,
       tribute: g.tribute,
       phase: g.phase,
+      teamLevels: this.teamLevels,
+      roundNo: this.roundNo,
+      nextLevel: this.level,
+      passed: !!this.passed,
+      lastWinTeam: this.lastWinTeam,
     };
   }
 }
