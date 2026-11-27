@@ -376,34 +376,41 @@ function renderWaiting(occupied) {
   const seats = roomState.seats || [];
   const mySeat = roomState.mySeat ?? -1;
   const names = ['东', '南', '西', '北'];
-  // 队友提示：我的对家是 (mySeat+2)%4
   const partnerSeat = mySeat >= 0 ? (mySeat + 2) % 4 : -1;
 
-  const seatBtns = seats
-    .map((s) => {
-      const isMine = s.seat === mySeat;
-      const isPartner = s.seat === partnerSeat;
-      let label = names[s.seat];
-      let cls = 'seat-pick';
-      if (s.occupied) {
-        label += ` ${s.name || ''}${s.isAI ? '🤖' : ''}`;
-        cls += isMine ? ' mine' : isPartner ? ' partner' : ' taken';
-      } else {
-        cls += ' empty';
-      }
-      const sub = s.seat === 0 ? '先出' : isPartner && mySeat >= 0 ? '队友' : '';
-      return `<div class="${cls}" data-pick="${s.seat}">
-        <div class="sp-nm">${label}</div>
-        <div class="sp-sub">${s.occupied ? (isMine ? '你' : isPartner ? '队友' : '对手') : (sub || '空位')}</div>
-      </div>`;
-    })
-    .join('');
+  // 按牌桌方位摆放：0东=下、1南=右、2西=上、3北=左
+  const POS = { 0: 'pos-bottom', 1: 'pos-right', 2: 'pos-top', 3: 'pos-left' };
+
+  const card = (s) => {
+    const isMine = s.seat === mySeat;
+    const isPartner = s.seat === partnerSeat;
+    let cls = 'seat-pick ' + (POS[s.seat] || '');
+    let label = names[s.seat];
+    if (s.occupied) {
+      label += ` ${s.name || ''}${s.isAI ? '🤖' : ''}`;
+      cls += isMine ? ' mine' : isPartner ? ' partner' : ' taken';
+    } else {
+      cls += ' empty';
+    }
+    let sub;
+    if (isMine) sub = '你';
+    else if (isPartner && mySeat >= 0) sub = '队友';
+    else if (s.occupied) sub = '对手';
+    else if (s.seat === 0) sub = '先出';
+    else sub = '空位';
+    return `<div class="${cls}" data-pick="${s.seat}">
+      <div class="sp-nm">${label}</div>
+      <div class="sp-sub">${sub}</div>
+    </div>`;
+  };
+
+  const seatBtns = seats.map(card).join('');
 
   el.innerHTML = `<div class="label">房间 ${roomState.id.replace('room_', '')}</div>
-    <div class="pick-wrap">${seatBtns}</div>
-    <div style="color:#8ba99b;font-size:12.5px;margin-top:8px;text-align:center">
+    <div class="pick-table">${seatBtns}<div class="pick-mid pos-mid">牌桌</div></div>
+    <div class="pick-hint">
       ${mySeat < 0 ? '点一个空位入座' : '在座 ' + occupied + '/4，点空位可换座'}<br>
-      东↔西、北↔南 为队友；点「开始」会补齐 AI 开局
+      对家是队友 · 东位先出 · 点「开始」补齐 AI
     </div>`;
 
   el.querySelectorAll('[data-pick]').forEach((n) => {
@@ -416,7 +423,7 @@ function renderWaiting(occupied) {
       const rid = roomState?.id || currentRoomId;
       if (!rid) return toast('房间信息丢失，请重进');
       sendWS({ type: 'join_room', roomId: rid, seat });
-      toast('正在换到 ' + ['东', '南', '西', '北'][seat] + ' 位');
+      toast('正在换到 ' + names[seat] + ' 位');
     };
   });
 
