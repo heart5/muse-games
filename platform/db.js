@@ -72,15 +72,18 @@ CREATE TABLE IF NOT EXISTS rankings (
 /**
  * 兼容层：把 better-sqlite3 风格的 API 映射到 node:sqlite
  * 支持 db.prepare(sql).get(...) / .all(...) / .run(...)
+ * 注意：node:sqlite 严格拒绝 undefined，统一转为 null
  */
+const toSafe = (args) => args.map((v) => (v === undefined ? null : v));
+
 const wrapper = {
   prepare(sql) {
     const stmt = db.prepare(sql);
     return {
-      get: (...args) => stmt.get(...args),
-      all: (...args) => stmt.all(...args),
+      get: (...args) => stmt.get(...toSafe(args)),
+      all: (...args) => stmt.all(...toSafe(args)),
       run: (...args) => {
-        const info = stmt.run(...args);
+        const info = stmt.run(...toSafe(args));
         return {
           lastInsertRowid: info.lastInsertRowid,
           changes: info.changes,

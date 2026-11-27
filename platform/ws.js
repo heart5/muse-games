@@ -103,6 +103,10 @@ function handleMessage(ws, msg) {
   const { type } = msg;
   try {
     switch (type) {
+      case 'ping':
+        send(ws, { type: 'pong' });
+        break;
+
       case 'list_rooms':
         send(ws, { type: 'rooms', rooms: lobby.list() });
         break;
@@ -192,7 +196,11 @@ function handleMessage(ws, msg) {
 function afterAction(room, res) {
   if (res.finished) {
     room.status = 'finished';
-    recordMatch(room);
+    try {
+      recordMatch(room);
+    } catch (err) {
+      console.error('[recordMatch error]', err);
+    }
     broadcast(room, { type: 'game_finished' });
     broadcastRoomList();
     return;
@@ -239,24 +247,61 @@ export function analyzeFor(game, seat, style = 'balanced') {
 
 function recordMatch(room) {
   const g = room.game;
+  // node:sqlite 不接受 undefined，统一转 null
+  const N = (v) => (v === undefined || v === null ? null : v);
+
   const info = db.prepare(
     'INSERT INTO matches (game, room_id, started_at, seed, level_start, result) VALUES (?,?,?,?,?,?)'
-  ).run('guandan', room.id, g.startedAt, g.seed, Number(g.level), JSON.stringify(g.result || {}));
+  ).run('guandan', N(room.id), N(g.startedAt), N(g.seed), Number(g.level) || 2, JSON.stringify(g.result || {}));
   const matchId = info.lastInsertRowid;
 
   const insPlayer = db.prepare(
     'INSERT INTO match_players (match_id, seat, user_id, ai_style, display_name, is_winner, finish_rank) VALUES (?,?,?,?,?,?,?)'
   );
-  for (const p of room.seats) {
-    const rank = g.finishRank[p.seat] ?? null;
-    insPlayer.run(matchId, p.seat, p.userId, p.style || null, p.name, rank === 1 ? 1 : 0, rank);
+  for (let seatIdx = 0; seatIdx < room.seats.length; seatIdx++) {
+    const p = room.seats[seatIdx];
+    if (!p) continue;
+    const rank = g.finishRank[seatIdx] ?? null;
+    insPlayer.run(matchId, seatIdx, N(p.userId), N(p.style), N(p.name) || '未知', rank === 1 ? 1 : 0, N(rank));
   }
   const insAction = db.prepare(
     'INSERT INTO match_actions (match_id, seq, seat, action, payload) VALUES (?,?,?,?,?)'
   );
+  let seq = 0;
   g.history.forEach((h) => {
-    insAction.run(matchId, h.seq, h.seat, h.action, JSON.stringify({ cards: h.cards?.map((c) => c.id), info: h.info }));
+    insAction.run(
+      matchId,
+      N(h.seq ?? seq++),
+      N(h.seat),
+      N(h.action) || 'unknown',
+      JSON.stringify({ cards: h.cards?.map((c) => c.id) || null, info: h.info || null })
+    );
   });
+
+  // 更新排行榜（只统计真人）
+  const firstSeat = g.result?.winnerSeat;
+  const partnerSeat = firstSeat !== undefined ? (firstSeat + 2) % 4 : null;
+  const winners = [firstSeat, partnerSeat].filter((s) => s !== null && s !== undefined);
+  const upsert = db.prepare(`
+    INSERT INTO rankings (game, user_id, wins, losses, score, updated_at)
+    VALUES (?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(game, user_id) DO UPDATE SET
+      wins = wins + excluded.wins,
+      losses = losses + excluded.losses,
+      score = score + excluded.score,
+      updated_at = datetime('now')
+  `);
+  for (let seatIdx = 0; seatIdx < room.seats.length; seatIdx++) {
+    const p = room.seats[seatIdx];
+    if (!p || !p.userId) continue; // 跳过 AI 和无主座位
+    const isWin = winners.includes(seatIdx);
+    let delta = 0;
+    if (seatIdx === firstSeat) delta = 3;
+    else if (isWin) delta = 2;
+    else if (g.finishRank[seatIdx] === 2) delta = -1;
+    else delta = -2;
+    upsert.run('guandan', p.userId, isWin ? 1 : 0, isWin ? 0 : 1, delta);
+  }
 }
 
 function broadcastRoomList() {

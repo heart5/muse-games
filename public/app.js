@@ -282,8 +282,16 @@ function renderTable() {
   // 桌面上的牌
   renderLastPlay(g.lastPlay);
   renderMyHand(g.myHand || []);
-  $('#btn-pass').disabled = !(g.mySeat >= 0 && g.currentSeat === g.mySeat && g.lastPlay);
-  $('#btn-play').disabled = !(g.mySeat >= 0 && g.currentSeat === g.mySeat);
+
+  // 开局后恢复操作按钮
+  $('#btn-start').style.display = 'none';
+  $('#btn-play').style.display = '';
+  $('#btn-pass').style.display = '';
+  $('#btn-hint').style.display = '';
+
+  const isMyTurn = g.mySeat >= 0 && g.currentSeat === g.mySeat;
+  $('#btn-pass').disabled = !(isMyTurn && g.lastPlay);
+  $('#btn-play').disabled = !isMyTurn;
 }
 
 function renderWaiting(occupied) {
@@ -293,11 +301,11 @@ function renderWaiting(occupied) {
       在座 ${occupied}/4 人<br>点下面「开始」会补齐 AI 开局
     </div>`;
   $('#myhand').innerHTML = '';
-  const actions = document.querySelector('.actions-row');
-  actions.innerHTML = `<button id="btn-start" class="primary">开始（AI 补满）</button>`;
-  $('#btn-start').onclick = () => {
-    sendWS({ type: 'start_game', roomId: roomState.id });
-  };
+  // 只切换按钮显示，不重建 DOM（避免事件绑定丢失）
+  $('#btn-start').style.display = 'block';
+  $('#btn-play').style.display = 'none';
+  $('#btn-pass').style.display = 'none';
+  $('#btn-hint').style.display = 'none';
 }
 
 function cardHTML(c, idx, clickable) {
@@ -340,6 +348,11 @@ function renderLastPlay(lp) {
   const seatName = roomState?.seats?.find((s) => s.seat === lp.seat)?.name || '';
   el.innerHTML = `<div class="label">${seatName}：${lp.info?.label || ''}</div>` + lp.cards.map((c) => cardHTML(c, -1)).join('');
 }
+
+$('#btn-start').onclick = () => {
+  if (!roomState) return;
+  sendWS({ type: 'start_game', roomId: roomState.id });
+};
 
 $('#btn-play').onclick = () => {
   if (!roomState || !roomState.myHand) return;
