@@ -9,6 +9,8 @@ let selected = new Set();
 let authMode = 'login';
 let replayData = null;
 let replayStep = 0;
+let _lastAnalyzedHand = null;
+let _analysisShown = false;
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
@@ -292,6 +294,20 @@ function renderTable() {
   const isMyTurn = g.mySeat >= 0 && g.currentSeat === g.mySeat;
   $('#btn-pass').disabled = !(isMyTurn && g.lastPlay);
   $('#btn-play').disabled = !isMyTurn;
+  // 提示按钮只在自己回合可用
+  $('#btn-hint').disabled = !isMyTurn;
+
+  // 换手或牌面变化后自动收起分析，避免残留上一手建议
+  if (!isMyTurn) closeAnalysis();
+  else if (_lastAnalyzedHand && _lastAnalyzedHand !== g.myHand?.length) closeAnalysis();
+  _lastAnalyzedHand = g.myHand?.length ?? null;
+}
+
+function closeAnalysis() {
+  if (_analysisShown) {
+    $('#analysis').style.display = 'none';
+    _analysisShown = false;
+  }
 }
 
 function renderWaiting(occupied) {
@@ -360,22 +376,24 @@ $('#btn-play').onclick = () => {
   if (!cards.length) return toast('先选牌');
   sendWS({ type: 'play_cards', roomId: roomState.id, cards });
   selected.clear();
+  closeAnalysis();
 };
 
 $('#btn-pass').onclick = () => {
   if (!roomState) return;
   sendWS({ type: 'pass', roomId: roomState.id });
   selected.clear();
+  closeAnalysis();
 };
 
 $('#btn-hint').onclick = () => {
   if (!roomState) return;
+  if (roomState.currentSeat !== roomState.mySeat) return toast('只能在你自己的回合分析');
   sendWS({ type: 'analysis', roomId: roomState.id });
 };
 
-$('#btn-analyze').onclick = () => {
-  if (!roomState) return;
-  sendWS({ type: 'analysis', roomId: roomState.id });
+$('#btn-analyze-close').onclick = () => {
+  $('#analysis').style.display = 'none';
 };
 
 $('#btn-leave').onclick = () => {
@@ -400,6 +418,8 @@ function renderAnalysis(d) {
     html += '<span class="tag">建议：</span>这手要不起，建议「不要」';
   }
   el.innerHTML = html;
+  $('#analysis').style.display = 'block';
+  _analysisShown = true;
 }
 
 /* ---------- 复盘 ---------- */

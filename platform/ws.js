@@ -180,6 +180,13 @@ function handleMessage(ws, msg) {
         if (!room || !room.game) return;
         const seat = room.seatOf(ws.userId);
         if (seat < 0) return;
+        // 只在本人回合提供建议，避免替别人算牌
+        if (room.game.currentSeat !== seat) {
+          return send(ws, { type: 'error', message: '只能在你自己的回合分析' });
+        }
+        if (room.game.phase !== PHASE.PLAYING) {
+          return send(ws, { type: 'error', message: '牌局未在进行中' });
+        }
         send(ws, { type: 'analysis', data: analyzeFor(room.game, seat, msg.style || 'balanced') });
         break;
       }
