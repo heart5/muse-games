@@ -253,16 +253,43 @@ function loadMyMatches() {
 }
 
 /* ---------- 牌桌 ---------- */
+// 统一控制底部按钮区，避免多处切换导致按钮丢失
+function setButtons(mode, opts = {}) {
+  const start = $('#btn-start');
+  const play = $('#btn-play');
+  const pass = $('#btn-pass');
+  const hint = $('#btn-hint');
+  if (!start || !play || !pass || !hint) return;
+
+  if (mode === 'waiting') {
+    start.style.display = '';
+    start.disabled = false;
+    play.style.display = 'none';
+    pass.style.display = 'none';
+    hint.style.display = 'none';
+  } else {
+    // 对局中：出牌/不要/提示始终显示
+    start.style.display = 'none';
+    play.style.display = '';
+    pass.style.display = '';
+    hint.style.display = '';
+    play.disabled = !opts.isMyTurn;
+    pass.disabled = !(opts.isMyTurn && opts.hasLastPlay);
+    hint.disabled = !opts.isMyTurn;
+  }
+}
+
 function renderTable() {
   if (!roomState) return;
+  showView('table');
+
   if (roomState.status === 'waiting') {
-    showView('table');
     $('#table-status').textContent = '等待开始';
     const occupied = roomState.seats.filter((s) => s.occupied).length;
     renderWaiting(occupied);
+    setButtons('waiting');
     return;
   }
-  showView('table');
   const g = roomState;
   $('#table-level').textContent = g.level;
   $('#table-status').textContent =
@@ -275,17 +302,8 @@ function renderTable() {
   renderLastPlay(g.lastPlay);
   renderMyHand(g.myHand || []);
 
-  // 开局后恢复操作按钮
-  $('#btn-start').style.display = 'none';
-  $('#btn-play').style.display = '';
-  $('#btn-pass').style.display = '';
-  $('#btn-hint').style.display = '';
-
   const isMyTurn = g.mySeat >= 0 && g.currentSeat === g.mySeat;
-  $('#btn-pass').disabled = !(isMyTurn && g.lastPlay);
-  $('#btn-play').disabled = !isMyTurn;
-  // 提示按钮只在自己回合可用
-  $('#btn-hint').disabled = !isMyTurn;
+  setButtons('playing', { isMyTurn, hasLastPlay: !!g.lastPlay });
 
   // 换手或牌面变化后自动收起分析，避免残留上一手建议
   if (!isMyTurn) closeAnalysis();
@@ -382,11 +400,6 @@ function renderWaiting(occupied) {
   });
 
   $('#myhand').innerHTML = '';
-  // 只切换按钮显示，不重建 DOM（避免事件绑定丢失）
-  $('#btn-start').style.display = 'block';
-  $('#btn-play').style.display = 'none';
-  $('#btn-pass').style.display = 'none';
-  $('#btn-hint').style.display = 'none';
 }
 
 function cardHTML(c, idx, clickable) {
