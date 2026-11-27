@@ -268,18 +268,8 @@ function renderTable() {
   $('#table-status').textContent =
     g.mySeat >= 0 && g.currentSeat === g.mySeat ? '轮到你出' : '等待他人';
 
-  // 座位
-  for (const s of g.seats) {
-    const el = document.querySelector(`.seat[data-seat="${s.seat}"] .avatar`);
-    const pn = document.querySelector(`.seat[data-seat="${s.seat}"] .pname`);
-    const pc = document.querySelector(`.seat[data-seat="${s.seat}"] .pcount`);
-    if (!el) continue;
-    el.textContent = (s.name || '空').slice(0, 1);
-    pn.textContent = (s.name || '空位') + (s.isAI ? ' 🤖' : '');
-    const rank = g.finishRank?.[s.seat];
-    pc.textContent = rank ? `第 ${rank} 名` : s.occupied ? `剩 ${s.cardCount ?? '-'} 张` : '空位';
-    document.querySelector(`.seat[data-seat="${s.seat}"]`).classList.toggle('active', g.currentSeat === s.seat);
-  }
+  // 座位：以「我」为基准重新排布
+  renderSeats(g);
 
   // 桌面上的牌
   renderLastPlay(g.lastPlay);
@@ -308,6 +298,42 @@ function closeAnalysis() {
     $('#analysis').style.display = 'none';
     _analysisShown = false;
   }
+}
+
+function renderSeats(g) {
+  const box = document.querySelector('.seats');
+  if (!box) return;
+  const me = g.mySeat;
+  const names = ['东', '北', '西', '南'];
+  // 相对位置：0=自己(下) 1=右边 2=对面(上) 3=左边
+  const POS = ['seat-bottom', 'seat-right', 'seat-top', 'seat-left'];
+
+  let html = '';
+  for (const s of g.seats) {
+    // 计算相对位置：以我为 0，逆时针 seat+1 是下家
+    let rel;
+    if (me >= 0) rel = ((s.seat - me) % 4 + 4) % 4;
+    else rel = s.seat; // 观战视角，按绝对座位摆
+    const posCls = POS[rel];
+    const isMe = s.seat === me;
+    const isPartner = me >= 0 && ((s.seat - me + 4) % 4) === 2;
+    const rank = g.finishRank?.[s.seat];
+    const active = g.currentSeat === s.seat ? ' active' : '';
+
+    let sub;
+    if (rank) sub = `第 ${rank} 名`;
+    else if (s.occupied) sub = `剩 ${s.cardCount ?? '-'} 张`;
+    else sub = '空位';
+
+    const tag = isMe ? '（你）' : isPartner ? '（队友）' : '';
+
+    html += `<div class="seat ${posCls}${active}" data-seat="${s.seat}">
+      <div class="avatar">${(s.name || '?').slice(0, 1)}</div>
+      <div class="pname">${s.name || '空位'}${s.isAI ? ' 🤖' : ''}${tag}</div>
+      <div class="pcount">${sub}</div>
+    </div>`;
+  }
+  box.innerHTML = html;
 }
 
 function renderWaiting(occupied) {
@@ -373,17 +399,39 @@ function cardHTML(c, idx, clickable) {
   </div>`;
 }
 
+
 function renderMyHand(hand) {
   const el = $('#myhand');
   if (!hand) return (el.innerHTML = '');
   const sorted = [...hand].sort((a, b) => cardSortVal(b) - cardSortVal(a));
+
+  // 清理已不在手牌里的选中项
+  const ids = new Set(sorted.map((c) => c.id));
+  for (const k of [...selected]) if (!ids.has(k)) selected.delete(k);
+
+  // 手牌没变就不重绘，避免点击状态被 AI 走牌刷掉
+  const sig = sorted.map((c) => c.id).join(',');
+  if (el.dataset.sig === sig) {
+    // 只同步高亮
+    el.querySelectorAll('.card').forEach((node, i) => {
+      node.classList.toggle('selected', selected.has(sorted[i].id));
+    });
+    return;
+  }
+  el.dataset.sig = sig;
+
   el.innerHTML = sorted.map((c, i) => cardHTML(c, i, true)).join('');
   el.querySelectorAll('.card').forEach((node, i) => {
+    const card = sorted[i];
+    node.classList.toggle('selected', selected.has(card.id));
     node.onclick = () => {
-      const key = sorted[i].id;
-      if (selected.has(key)) selected.delete(key);
-      else selected.add(key);
-      node.classList.toggle('selected');
+      if (selected.has(card.id)) {
+        selected.delete(card.id);
+        node.classList.remove('selected');
+      } else {
+        selected.add(card.id);
+        node.classList.add('selected');
+      }
     };
   });
 }

@@ -1,0 +1,66 @@
+/* 牌桌布局：自己永远在正下方，牌桌中央显示出的牌 */
+#view-table { background: radial-gradient(circle at 50% 40%, #22654a, #0e1f18 75%); }
+.table-wrap {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  padding: 10px 12px;
+}
+.seats { position: absolute; inset: 0; pointer-events: none; }
+.seat {
+  position: absolute;
+  text-align: center;
+  width: 84px;
+  pointer-events: auto;
+}
+.seat .avatar {
+  width: 42px; height: 42px; border-radius: 50%; background: #2a4034;
+  margin: 0 auto 4px; display: flex; align-items: center; justify-content: center;
+  font-size: 16px; color: var(--gold); border: 2px solid transparent;
+}
+.seat.active .avatar { border-color: var(--gold); box-shadow: 0 0 12px rgba(232,184,75,.6); }
+.seat .pname {
+  font-size: 12px; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.seat .pcount { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* 三个对手固定在上/左/右 */
+.seat-top    { top: 6px;    left: 50%; transform: translateX(-50%); }
+.seat-left   { left: 8px;   top: 46%;  transform: translateY(-50%); }
+.seat-right  { right: 8px;  top: 46%;  transform: translateY(-50%); }
+/* 自己在正下方 */
+.seat-bottom { bottom: 6px; left: 50%; transform: translateX(-50%); }
+
+/* 中央出牌区 */
+.center {
+  position: absolute;
+  inset: 72px 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.last-play { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; max-width: 100%; }
+.last-play .label { width: 100%; text-align: center; font-size: 12px; color: var(--gold); margin-bottom: 6px; }
+
+/* 操作区必须永远可点，层级高于牌桌 */
+.myhand, .actions-row {
+  position: relative;
+  z-index: 20;
+}
+.actions-row button {
+  position: relative;
+  z-index: 21;
+}
+.seats { z-index: 5; }
+.center { z-index: 6; pointer-events: none; }
+.analysis { position: relative; z-index: 20; }
+
+/* 手机小屏：确保操作区始终在视口内 */
+#view-table { overflow: hidden; }
+@media (max-height: 700px) {
+  .myhand { max-height: 22vh; }
+  .center { inset: 64px 90px; }
+  .seat .avatar { width: 36px; height: 36px; font-size: 14px; }
+  .seat { width: 72px; }
+}
