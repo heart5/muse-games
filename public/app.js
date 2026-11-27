@@ -312,10 +312,49 @@ function closeAnalysis() {
 
 function renderWaiting(occupied) {
   const el = $('#last-play');
+  const seats = roomState.seats || [];
+  const mySeat = roomState.mySeat ?? -1;
+  const names = ['东', '北', '西', '南'];
+  // 队友提示：我的对家是 (mySeat+2)%4
+  const partnerSeat = mySeat >= 0 ? (mySeat + 2) % 4 : -1;
+
+  const seatBtns = seats
+    .map((s) => {
+      const isMine = s.seat === mySeat;
+      const isPartner = s.seat === partnerSeat;
+      let label = names[s.seat];
+      let cls = 'seat-pick';
+      if (s.occupied) {
+        label += ` ${s.name || ''}${s.isAI ? '🤖' : ''}`;
+        cls += isMine ? ' mine' : isPartner ? ' partner' : ' taken';
+      } else {
+        cls += ' empty';
+      }
+      const sub = s.seat === 0 ? '先出' : isPartner && mySeat >= 0 ? '队友' : '';
+      return `<div class="${cls}" data-pick="${s.seat}">
+        <div class="sp-nm">${label}</div>
+        <div class="sp-sub">${s.occupied ? (isMine ? '你' : isPartner ? '队友' : '对手') : (sub || '空位')}</div>
+      </div>`;
+    })
+    .join('');
+
   el.innerHTML = `<div class="label">房间 ${roomState.id.replace('room_', '')}</div>
-    <div style="color:#8ba99b;font-size:13px;text-align:center">
-      在座 ${occupied}/4 人<br>点下面「开始」会补齐 AI 开局
+    <div class="pick-wrap">${seatBtns}</div>
+    <div style="color:#8ba99b;font-size:12.5px;margin-top:8px;text-align:center">
+      ${mySeat < 0 ? '点一个空位入座' : '在座 ' + occupied + '/4，点空位可换座'}<br>
+      东↔西、北↔南 为队友；点「开始」会补齐 AI 开局
     </div>`;
+
+  el.querySelectorAll('[data-pick]').forEach((n) => {
+    n.onclick = () => {
+      const seat = Number(n.dataset.pick);
+      const target = seats[seat];
+      if (target?.occupied && seat !== mySeat) return toast('这里有人了');
+      if (seat === mySeat) return toast('你已经坐这里');
+      sendWS({ type: 'join_room', roomId: roomState.id, seat });
+    };
+  });
+
   $('#myhand').innerHTML = '';
   // 只切换按钮显示，不重建 DOM（避免事件绑定丢失）
   $('#btn-start').style.display = 'block';

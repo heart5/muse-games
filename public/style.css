@@ -161,3 +161,31 @@ button.big { padding: 15px; font-size: 16px; }
   transition: all .22s; pointer-events: none; z-index: 99; max-width: 84vw; text-align: center;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* 选座 */
+.pick-wrap {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto;
+}
+.seat-pick {
+  background: #17251f;
+  border: 1px solid #2a4034;
+  border-radius: 10px;
+  padding: 11px 8px;
+  text-align: center;
+  cursor: pointer;
+  transition: all .15s;
+}
+.seat-pick .sp-nm { font-size: 14px; color: var(--text); }
+.seat-pick .sp-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.seat-pick.empty { border-style: dashed; }
+.seat-pick.empty .sp-nm { color: var(--muted); }
+.seat-pick.mine { border-color: var(--gold); background: #23331f; }
+.seat-pick.mine .sp-nm { color: var(--gold); font-weight: 600; }
+.seat-pick.partner { border-color: #3d7a5c; }
+.seat-pick.partner .sp-nm { color: #7fd4a8; }
+.seat-pick.taken { opacity: .75; cursor: default; }

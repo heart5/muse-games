@@ -30,10 +30,18 @@ export class Room {
 
   sit(userId, name, seat) {
     if (this.status === 'playing') return { ok: false, error: '牌局进行中' };
+    const current = this.seatOf(userId);
     const target = seat ?? this.seats.findIndex((s) => s === null);
     if (target < 0 || target > 3) return { ok: false, error: '没有空位' };
-    if (this.seats[target]) return { ok: false, error: '座位已被占' };
-    if (this.seatOf(userId) >= 0) return { ok: false, error: '你已经在这桌了' };
+    if (this.seats[target] && target !== current) return { ok: false, error: '座位已被占' };
+
+    // 已在座且选的是同一座位：无操作
+    if (current === target) return { ok: true, seat: target };
+
+    // 换座：先腾出原座位
+    if (current >= 0) this.seats[current] = null;
+
+    // 若目标座位上只有 AI，把 AI 赶走
     this.seats[target] = { userId, name, isAI: false, connected: true };
     return { ok: true, seat: target };
   }
@@ -92,6 +100,7 @@ export class Room {
           occupied: !!s,
         })),
         hostId: this.hostId,
+        mySeat: this.seatOf(forUserId),
       };
     }
     const g = this.game;
