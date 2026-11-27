@@ -325,7 +325,9 @@ function renderSeats(g) {
   const relOf = (seat) => (me >= 0 ? ((seat - me + 4) % 4) : seat);
 
   // 顶部三个对手：对面(2) | 上家(3) | 下家(1)
-  const order = [2, 3, 1];
+  // 顶部三列（从左到右）：上家(3) | 队友/对面(2) | 下家(1)
+  // 逆时针出牌：我(下) → 右 → 上 → 左 → 我
+  const order = [3, 2, 1];
   let html = '';
   for (const rel of order) {
     const s = g.seats.find((x) => relOf(x.seat) === rel);
@@ -373,7 +375,7 @@ function renderWaiting(occupied) {
   const el = $('#last-play');
   const seats = roomState.seats || [];
   const mySeat = roomState.mySeat ?? -1;
-  const names = ['东', '北', '西', '南'];
+  const names = ['东', '南', '西', '北'];
   // 队友提示：我的对家是 (mySeat+2)%4
   const partnerSeat = mySeat >= 0 ? (mySeat + 2) % 4 : -1;
 
@@ -414,7 +416,7 @@ function renderWaiting(occupied) {
       const rid = roomState?.id || currentRoomId;
       if (!rid) return toast('房间信息丢失，请重进');
       sendWS({ type: 'join_room', roomId: rid, seat });
-      toast('正在换到 ' + ['东', '北', '西', '南'][seat] + ' 位');
+      toast('正在换到 ' + ['东', '南', '西', '北'][seat] + ' 位');
     };
   });
 
@@ -524,7 +526,7 @@ $('#btn-leave').onclick = () => {
 
 function renderAnalysis(d) {
   const el = $('#analysis-body');
-  const counts = d.counts.map((c, i) => `${['东','北','西','南'][i]}${c}`).join(' · ');
+  const counts = d.counts.map((c, i) => `${['东','南','西','北'][i]}${c}`).join(' · ');
   let html = `剩余牌数：${counts}<br>`;
   if (d.isLead) {
     html += `<span class="tag">你现在是领出方</span>，可以自由出任何牌型。<br>`;

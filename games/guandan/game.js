@@ -29,7 +29,7 @@ export const PHASE = {
   FINISHED: 'finished',
 };
 
-const SEAT_NAMES = ['东', '北', '西', '南'];
+const SEAT_NAMES = ['东', '南', '西', '北'];
 
 /**
  * 创建一局
