@@ -330,3 +330,44 @@
   font-size: 13.5px;
   cursor: pointer;
 }
+
+/* 已出完牌：名次标识 */
+.seat.done .avatar {
+  background: #23331f;
+  border-color: #4a6b55;
+  color: var(--gold);
+  position: relative;
+}
+.seat.done .pname { color: #9fb5a8; }
+
+/* 头像右上角的名次序号 */
+.rank-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #14301f;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,.5);
+}
+
+/* 名次文字标签 */
+.rank-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .5px;
+}
+.rank-tag.r1 { background: var(--gold); color: #14301f; }
+.rank-tag.r2 { background: #7fd4a8; color: #14301f; }
+.rank-tag.r3 { background: #5b8a76; color: #eef7f1; }
+.rank-tag.r4 { background: #3a4f45; color: #9fb5a8; }

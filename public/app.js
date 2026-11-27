@@ -391,28 +391,39 @@ function renderSeats(g) {
   box.innerHTML = html;
 }
 
+const RANK_LABEL = { 1: '头游', 2: '二游', 3: '三游', 4: '末游' };
+
 function seatBlock(s, g, rel) {
-  const rank = g.finishRank?.[s.seat];
+  const rawRank = g.finishRank?.[s.seat];
+  const rank = rawRank ? Number(rawRank) : 0;
   const active = g.currentSeat === s.seat ? ' active' : '';
   const isPartner = rel === 2;
-  const cls = ['seat', isPartner ? 'partner' : ''].filter(Boolean).join(' ');
+  const done = rank > 0;
+  const cls = ['seat', isPartner ? 'partner' : '', done ? 'done' : '']
+    .filter(Boolean)
+    .join(' ');
 
+  // 名次标识：头游/二游/三游/末游
   let sub;
-  if (rank) sub = `第 ${rank} 名`;
-  else if (s.occupied) sub = `剩 ${s.cardCount ?? '-'} 张`;
-  else sub = '空位';
+  if (done) {
+    sub = `<span class="rank-tag r${rank}">${RANK_LABEL[rank] || '第' + rank + '名'}</span>`;
+  } else if (s.occupied) {
+    sub = `剩 ${s.cardCount ?? '-'} 张`;
+  } else {
+    sub = '空位';
+  }
 
   // 自己的出牌不在这里重复（手牌区已体现），只显示对手
-  const played = (s.seat === (g.mySeat ?? -1)) ? null : g.seatPlays?.[s.seat];
+  const played = s.seat === (g.mySeat ?? -1) ? null : g.seatPlays?.[s.seat];
   let playHtml = '<div class="seat-play"></div>';
-  if (played && played.cards && played.cards.length) {
+  if (!done && played && played.cards && played.cards.length) {
     playHtml = `<div class="seat-play">${played.cards.map(miniCard).join('')}</div>`;
-  } else if (played && played.passed) {
+  } else if (!done && played && played.passed) {
     playHtml = '<div class="seat-play"><span class="tag">不要</span></div>';
   }
 
   return `<div class="${cls}${active}" data-seat="${s.seat}">
-    <div class="avatar">${(s.name || '?').slice(0, 1)}</div>
+    <div class="avatar">${(s.name || '?').slice(0, 1)}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
     <div class="pname">${s.name || '空位'}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
     <div class="pcount">${sub}</div>
     ${playHtml}
