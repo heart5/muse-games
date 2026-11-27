@@ -342,6 +342,7 @@ function renderTable() {
 
   // 座位：以「我」为基准重新排布
   renderSeats(g);
+  renderSelfSeat(g);
 
   // 桌面上的牌
   renderLastPlay(g.lastPlay);
@@ -427,6 +428,37 @@ function seatBlock(s, g, rel) {
     <div class="pname">${s.name || '空位'}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
     <div class="pcount">${sub}</div>
     ${playHtml}
+  </div>`;
+}
+
+// 自己的座位条：牌桌上方只画三家对手，自己固定在最下方
+function renderSelfSeat(g) {
+  const box = $('#self-seat');
+  if (!box) return;
+  const mySeat = g.mySeat ?? -1;
+  if (mySeat < 0) {
+    box.innerHTML = '';
+    return;
+  }
+  const me = (g.seats || []).find((x) => x.seat === mySeat) || { seat: mySeat };
+  const rawRank = g.finishRank?.[mySeat];
+  const rank = rawRank ? Number(rawRank) : 0;
+  const isMyTurn = g.currentSeat === mySeat && !rank;
+  const count = g.myHand ? g.myHand.length : me.cardCount;
+
+  let status;
+  if (rank) {
+    status = `<span class="rank-tag r${rank}">${RANK_LABEL[rank] || '第' + rank + '名'}</span>`;
+  } else if (isMyTurn) {
+    status = `<span class="turn-tag">轮到你出 · 剩 ${count ?? '-'} 张</span>`;
+  } else {
+    status = `剩 ${count ?? '-'} 张`;
+  }
+
+  box.innerHTML = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
+    <span class="self-avatar">${(me.name || '我').slice(0, 1)}</span>
+    <span class="self-name">${me.name || '我'}（你）</span>
+    <span class="self-status">${status}</span>
   </div>`;
 }
 
