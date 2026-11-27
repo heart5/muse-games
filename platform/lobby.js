@@ -26,9 +26,9 @@ export class Room {
   constructor({ host, level = '2' }) {
     this.id = `room_${roomSeq++}`;
     this.hostId = host.id;
-    this.level = level;            // 本局打的级数
+    this.level = level;            // 本局（一局）打的级数
     this.teamLevels = [level, level]; // 两队级数：0=东/西(偶数位) 1=南/北(奇数位)
-    this.roundNo = 0;              // 已打局数
+    this.roundNo = 0;              // 本场已打局数（一场 = 从 2 打到过 A）
     this.lastResult = null;        // 上局结果，用于进贡
     this.lastWinTeam = null;
     this.passed = false;           // 是否已通关
@@ -105,7 +105,7 @@ export class Room {
     return { ok: true };
   }
 
-  // 一局结束：升级、记录进贡依据
+  // 一局结束：升级、记录进贡依据（同一场内推进）
   finishRound() {
     const g = this.game;
     const r = g && g.result;
@@ -124,12 +124,12 @@ export class Room {
     this.teamLevels[winTeam] = after;
     this.lastWinTeam = winTeam;
     this.levelBefore = before;
-    this.level = after;                      // 下局打赢家队的新级数
+    this.level = after;                      // 下一局打赢家队的新级数
     this.lastResult = { ranks: r.ranks, level: g.level };
     this.status = 'finished';
   }
 
-  // 通关后重开一局：保留房间与座位，两队级数清零回到 2
+  // 过 A 通关后开新的一场：保留房间与座位，两队级数清零回到 2
   restartMatch(seed) {
     if (this.status === 'playing') return { ok: false, error: '牌局进行中' };
     this.teamLevels = ['2', '2'];
@@ -146,7 +146,7 @@ export class Room {
   // 开下一局：保留座位，按新级数发牌
   nextRound(seed) {
     if (this.status !== 'finished') return { ok: false, error: '当前不能开下一局' };
-    if (this.passed) return { ok: false, error: '已通关，需要重新开始一局' };
+    if (this.passed) return { ok: false, error: '本场已过 A 通关，请再来一场' };
     this.status = 'waiting';
     const r = this.start(seed);
     return r;

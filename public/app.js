@@ -191,7 +191,7 @@ $('#btn-next').onclick = () => {
   setTimeout(() => {
     if (btn.isConnected && btn.disabled) {
       btn.disabled = false;
-      btn.textContent = passed ? '重试：再来一局' : '重试：开始下一局';
+      btn.textContent = passed ? '重试：再来一场' : '重试：开始下一局';
     }
   }, 5000);
 };
@@ -332,7 +332,7 @@ function renderTable() {
   const g = roomState;
   // 顶栏：级数 + 局数 + 两队进度
   const tl = g.teamLevels || [];
-  const lvText = g.roundNo ? `打${g.level} · 第${g.roundNo}局` : `打${g.level}`;
+  const lvText = g.roundNo ? `打${g.level} · 本场第${g.roundNo}局` : `打${g.level}`;
   $('#table-level').textContent = lvText;
   if (tl.length === 2) {
     $('#table-level').title = `东西 ${tl[0]} / 南北 ${tl[1]}`;
@@ -351,7 +351,7 @@ function renderTable() {
     const passed = !!g.passed;
     $('#table-status').textContent = passed ? '已通关' : '本局结束';
     setButtons('finished', {
-      label: passed ? '再来一局（重新从 2 打起）' : `开始下一局 · 打 ${g.nextLevel || g.level}`,
+      label: passed ? '再来一场（重新从 2 打起）' : `开始下一局 · 打 ${g.nextLevel || g.level}`,
     });
     return;
   }
@@ -743,10 +743,10 @@ function showResult(room) {
   if (passed) {
     mask.innerHTML = `<div class="result-card">
       <h2>🏆 通关！</h2>
-      <div class="rsub">${myTeam === winTeam ? '你们' : '对方'}打过 A 了，这把到此为止</div>
+      <div class="rsub">${myTeam === winTeam ? '你们' : '对方'}过 A 通关，本场到此结束</div>
       ${rows}
       ${teamLine}
-      <button class="result-next">再来一局（重新从 2 打起）</button>
+      <button class="result-next">再来一场（重新从 2 打起）</button>
       <button class="result-close ghost-link">先看看牌桌</button>
     </div>`;
   } else {
@@ -763,7 +763,7 @@ function showResult(room) {
   mask.querySelector('.result-close').onclick = () => mask.remove();
   const nextBtn = mask.querySelector('.result-next');
   if (nextBtn) {
-    const retryText = passed ? '重试：再来一局' : '重试：开始下一局';
+    const retryText = passed ? '重试：再来一场' : '重试：开始下一局';
     nextBtn.onclick = () => {
       const rid = roomState?.id || currentRoomId;
       if (!rid) return toast('房间信息丢失，请重进');
