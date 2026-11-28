@@ -418,8 +418,13 @@ function seatBlock(s, g, rel, pos) {
 
   // 自己的出牌不在这里重复（手牌区已体现），只显示对手
   const played = s.seat === (g.mySeat ?? -1) ? null : g.seatPlays?.[s.seat];
+
+  // 本局结束后：摊牌，把这家剩下的牌亮在自己面前
+  const reveal = g.revealedHands?.[s.seat];
   let playHtml = '<div class="seat-play"></div>';
-  if (!done && played && played.cards && played.cards.length) {
+  if (reveal && reveal.length) {
+    playHtml = `<div class="seat-play reveal">${reveal.map(miniCard).join('')}</div>`;
+  } else if (!done && played && played.cards && played.cards.length) {
     playHtml = `<div class="seat-play">${played.cards.map(miniCard).join('')}</div>`;
   } else if (!done && played && played.passed) {
     playHtml = '<div class="seat-play"><span class="tag">不要</span></div>';

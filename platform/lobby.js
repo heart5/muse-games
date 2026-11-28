@@ -201,6 +201,11 @@ export class Room {
       nextLevel: this.level,
       passed: !!this.passed,
       lastWinTeam: this.lastWinTeam,
+      // 本局结束后亮出各家剩余手牌，供摊牌查看（对局中恒为 null）
+      revealedHands:
+        this.status === 'finished'
+          ? Object.fromEntries(g.hands.map((h, i) => [i, h]))
+          : null,
     };
   }
 }

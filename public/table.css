@@ -453,3 +453,20 @@
 .self-name { color: var(--gold); font-weight: 600; white-space: nowrap; }
 .self-status { color: var(--muted); margin-left: auto; white-space: nowrap; }
 .turn-tag { color: var(--gold); font-weight: 600; }
+
+/* 终局摊牌：各家剩余手牌，列在自己面前 */
+.seat-play.reveal {
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 96px;
+  justify-content: center;
+}
+.seat-play.reveal .mini {
+  width: 15px;
+  height: 21px;
+  font-size: 7px;
+  border-radius: 2px;
+}
+/* 左右两家列窄，进一步收小 */
+.seat.pos-left .seat-play.reveal,
+.seat.pos-right .seat-play.reveal { max-width: 62px; }
