@@ -48,6 +48,7 @@ export class Room {
     this.status = 'waiting'; // waiting | playing | finished | paused
     this.pausedAt = null;    // 封盘时间
     this.pausedBy = null;    // 封盘人昵称
+    this.pausedFrom = null;  // 封盘前是什么状态：playing（局中）| finished（局间）
     this.createdAt = Date.now();
     this.timer = null;
     this.agentLog = [];
@@ -75,10 +76,20 @@ export class Room {
     return { ok: true, seat: target };
   }
 
+  // 退出座位。
+  // 对局中不能直接走人（走了牌局就僵住、AI 也会替他打），先自动封盘再退：
+  // 局面原样存下，之后谁回来点「恢复牌局」都能接着打。
   leave(userId) {
     const seat = this.seatOf(userId);
-    if (seat >= 0 && this.status !== 'playing') this.seats[seat] = null;
-    return seat;
+    if (seat < 0) return { seat: -1, suspended: false };
+
+    if (this.status === 'playing') {
+      const who = this.seats[seat]?.name;
+      this.suspend(userId, who);
+      return { seat, suspended: true };
+    }
+    this.seats[seat] = null;
+    return { seat, suspended: false };
   }
 
   // 用 AI 补满
@@ -177,13 +188,17 @@ export class Room {
   canSuspend(userId) {
     const seat = this.seatOf(userId);
     if (seat < 0) return { ok: false, error: '你不在这个房间' };
-    if (this.status !== 'playing') return { ok: false, error: '当前没有进行中的牌局' };
+    // 局中可封盘（暂停这一局），局间也可封盘（保住整场进度，明天接着打）
+    if (this.status !== 'playing' && this.status !== 'finished') {
+      return { ok: false, error: '当前没有可封盘的牌局' };
+    }
     return { ok: true, seat };
   }
 
   suspend(userId, name) {
     const chk = this.canSuspend(userId);
     if (!chk.ok) return chk;
+    this.pausedFrom = this.status;   // playing 或 finished
     this.status = 'paused';
     this.pausedAt = Date.now();
     this.pausedBy = name || null;
@@ -202,7 +217,9 @@ export class Room {
     const chk = this.canResume(userId);
     if (!chk.ok) return chk;
     if (!this.game) return { ok: false, error: '没有可恢复的牌局' };
-    this.status = 'playing';
+    // 回到封盘前的状态：局中封盘就继续打，局间封盘就回到结算界面
+    this.status = this.pausedFrom === 'finished' ? 'finished' : 'playing';
+    this.pausedFrom = null;
     this.pausedAt = null;
     this.pausedBy = null;
     // 从库里删掉，避免重复恢复
@@ -249,6 +266,7 @@ export class Room {
         aiTier: this.aiTier,
         pausedAt: this.pausedAt,
         pausedBy: this.pausedBy,
+        pausedFrom: this.pausedFrom,
       };
     }
     const g = this.game;
@@ -283,6 +301,7 @@ export class Room {
       aiTier: this.aiTier,
       pausedAt: this.pausedAt,
       pausedBy: this.pausedBy,
+      pausedFrom: this.pausedFrom,
       // 本局结束后亮出各家剩余手牌，供摊牌查看（对局中恒为 null）
       revealedHands:
         this.status === 'finished'

@@ -148,8 +148,13 @@ function handleMessage(ws, msg) {
       case 'leave_room': {
         const room = lobby.get(msg.roomId);
         if (!room) return;
-        room.leave(ws.userId);
-        broadcast(room, { type: 'room_update' });
+        const res = room.leave(ws.userId);
+        if (res?.suspended) {
+          send(ws, { type: 'info', message: '牌局已自动封盘，随时可以回来恢复' });
+          broadcast(room, { type: 'suspended', data: room.publicState() });
+        } else {
+          broadcast(room, { type: 'room_update' });
+        }
         broadcastRoomList();
         break;
       }

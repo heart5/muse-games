@@ -160,6 +160,9 @@ function handleWS(msg) {
     case 'analysis':
       renderAnalysis(msg.data);
       break;
+    case 'info':
+      toast(msg.message, 3000);
+      break;
     case 'error':
       toast(msg.message, 2800);
       if (_nextPending?.btn?.isConnected) {
@@ -204,7 +207,11 @@ $('#btn-create').onclick = () => {
 
 $('#btn-suspend').onclick = () => {
   if (!currentRoomId) return;
-  if (!confirm('封盘后本局暂停，随时可以恢复继续。确定封盘？')) return;
+  const between = roomState && roomState.status === 'finished';
+  const msg = between
+    ? '封盘后本场进度会保存（打几、第几局都在），随时回来接着打。确定封盘？'
+    : '封盘后本局暂停，AI 也会停下，随时可以恢复继续。确定封盘？';
+  if (!confirm(msg)) return;
   sendWS({ type: 'suspend_room', roomId: currentRoomId });
 };
 
@@ -391,7 +398,8 @@ function renderTable() {
       const sub = $('#paused-sub');
       if (sub) {
         const by = roomState.pausedBy ? `由 ${roomState.pausedBy} 封盘 · ` : '';
-        sub.textContent = `${by}打${roomState.level} · 本场第${roomState.roundNo}局 · 随时可以恢复`;
+        const what = roomState.pausedFrom === 'finished' ? '本场已暂停' : '本局已暂停';
+        sub.textContent = `${by}${what} · 打${roomState.level} · 本场第${roomState.roundNo}局 · 随时可以恢复`;
       }
     }
     // 底下的牌桌照常渲染，只是不可操作
@@ -402,7 +410,12 @@ function renderTable() {
   }
   if (mask) mask.style.display = 'none';
   const sb2 = $('#btn-suspend');
-  if (sb2) sb2.style.display = roomState.status === 'playing' ? '' : 'none';
+  // 局中和局间都能封盘：局间封盘保住的是整场进度（打几、第几局、下局进贡）
+  if (sb2) {
+    sb2.style.display =
+      roomState.status === 'playing' || roomState.status === 'finished' ? '' : 'none';
+    sb2.textContent = roomState.status === 'finished' ? '封盘收工' : '封盘';
+  }
 
   renderTableBody();
 }
@@ -720,7 +733,14 @@ $('#btn-analyze-close').onclick = () => {
 };
 
 $('#btn-leave').onclick = () => {
-  if (roomState) sendWS({ type: 'leave_room', roomId: roomState.id });
+  if (roomState) {
+    const playing = roomState.status === 'playing';
+    const msg = playing
+      ? '对局中退出会自动封盘，牌局保留，随时可以回来恢复。确定退出？'
+      : '退出后会腾出你的座位，房间还在。确定退出？';
+    if (!confirm(msg)) return;
+    sendWS({ type: 'leave_room', roomId: roomState.id });
+  }
   roomState = null;
   currentRoomId = null;
   showView('lobby');

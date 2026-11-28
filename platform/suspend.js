@@ -56,6 +56,7 @@ export function snapshotRoom(room) {
     createdAt: room.createdAt,
     pausedAt: room.pausedAt ?? null,
     pausedBy: room.pausedBy ?? null,
+    pausedFrom: room.pausedFrom ?? null,
     game: serGame(room.game),
   };
 }
@@ -90,6 +91,7 @@ export function restoreRoom(snap, RoomClass) {
   room.createdAt = snap.createdAt || Date.now();
   room.pausedAt = snap.pausedAt ?? null;
   room.pausedBy = snap.pausedBy ?? null;
+  room.pausedFrom = snap.pausedFrom ?? 'playing';   // 老快照没有此字段，按局中处理
   room.timer = null;
   room.agentLog = [];
 
