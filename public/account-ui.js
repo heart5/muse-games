@@ -1,0 +1,190 @@
+// ── 账户面板 ─────────────────────────────────────────────
+const AVATARS_FALLBACK = ['🀄','🎴','♠️','♥️','♣️','♦️','🐯','🦊','🐼','🦁','🐲','🦅','🌰','🍀','⭐','🔥'];
+let _acctAvatars = AVATARS_FALLBACK;
+
+function apiFetch(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  const tk = localStorage.getItem('muse_token');
+  if (tk) headers.Authorization = 'Bearer ' + tk;
+  return fetch('/api/account' + path, { ...opts, headers }).then(async (r) => {
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || '请求失败');
+    return data;
+  });
+}
+
+function avatarOf(v) {
+  const i = Number(v);
+  return _acctAvatars[Number.isInteger(i) && i >= 0 && i < _acctAvatars.length ? i : 0];
+}
+
+function openAccount() {
+  $('#account-mask').style.display = '';
+  renderAccount();
+}
+
+function closeAccount() {
+  $('#account-mask').style.display = 'none';
+}
+
+async function renderAccount() {
+  const body = $('#account-body');
+  body.innerHTML = '<div class="acct-loading">加载中…</div>';
+  try {
+    const [{ user, avatars }, stats, sess] = await Promise.all([
+      apiFetch('/me'),
+      apiFetch('/me/stats'),
+      apiFetch('/me/sessions'),
+    ]);
+    if (avatars?.length) _acctAvatars = avatars;
+
+    body.innerHTML = `
+      <div class="acct-profile">
+        <div class="acct-avatar" id="acct-avatar-cur">${avatarOf(user.avatar)}</div>
+        <div class="acct-id">
+          <div class="acct-nick">${esc(user.nickname)}</div>
+          <div class="acct-uname">@${esc(user.username)}</div>
+        </div>
+      </div>
+
+      <section class="acct-sec">
+        <h4>资料</h4>
+        <div class="acct-row">
+          <input id="acct-nick-input" class="acct-input" maxlength="16" value="${esc(user.nickname)}" />
+          <button id="acct-nick-save" class="ghost small">改名</button>
+        </div>
+        <div class="acct-avatars" id="acct-avatars">
+          ${_acctAvatars.map((a, i) => `<button class="acct-av${String(i) === String(user.avatar) ? ' on' : ''}" data-av="${i}">${a}</button>`).join('')}
+        </div>
+      </section>
+
+      <section class="acct-sec">
+        <h4>我的战绩</h4>
+        <div class="acct-stats">
+          <div><b>${stats.total}</b><span>总场次</span></div>
+          <div><b>${stats.wins}</b><span>头游</span></div>
+          <div><b>${stats.winRate}%</b><span>头游率</span></div>
+          <div><b>${stats.top2Rate}%</b><span>前二率</span></div>
+        </div>
+        <div class="acct-ranks">
+          头游 ${stats.ranks[1]} · 二游 ${stats.ranks[2]} · 三游 ${stats.ranks[3]} · 末游 ${stats.ranks[4]}
+        </div>
+      </section>
+
+      <section class="acct-sec">
+        <h4>改密码</h4>
+        <input id="acct-old-pw" class="acct-input" type="password" placeholder="原密码" />
+        <input id="acct-new-pw" class="acct-input" type="password" placeholder="新密码（至少 6 位）" />
+        <button id="acct-pw-save" class="ghost small">保存新密码</button>
+        <div class="acct-hint">改完密码后，其他设备会自动退出登录。</div>
+      </section>
+
+      <section class="acct-sec">
+        <h4>登录设备（${sess.sessions.length}）</h4>
+        <div class="acct-sessions">
+          ${sess.sessions.map((s) => `
+            <div class="acct-sess">
+              <div>
+                <div class="acct-sess-name">${esc(s.device)}${s.current ? ' <em>当前</em>' : ''}</div>
+                <div class="acct-sess-meta">${esc(s.lastSeen || '')}${s.ip ? ' · ' + esc(s.ip) : ''}</div>
+              </div>
+              ${s.current ? '' : `<button class="ghost small acct-kick" data-sid="${esc(s.id)}">下线</button>`}
+            </div>`).join('')}
+        </div>
+      </section>
+
+      <section class="acct-sec acct-danger">
+        <h4>注销账号</h4>
+        <div class="acct-hint">注销后无法恢复。战绩记录会保留但不再关联到你。</div>
+        <input id="acct-del-pw" class="acct-input" type="password" placeholder="密码" />
+        <input id="acct-del-name" class="acct-input" placeholder="输入用户名 ${esc(user.username)} 以确认" />
+        <button id="acct-del" class="danger small">永久注销</button>
+      </section>
+    `;
+    bindAccount(user);
+  } catch (e) {
+    body.innerHTML = `<div class="acct-loading">加载失败：${esc(e.message)}</div>`;
+  }
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function bindAccount(user) {
+  // 改昵称
+  $('#acct-nick-save').onclick = async () => {
+    const v = $('#acct-nick-input').value.trim();
+    try {
+      const d = await apiFetch('/me/nickname', { method: 'PATCH', body: JSON.stringify({ nickname: v }) });
+      USER = { ...USER, ...d.user };
+      localStorage.setItem('muse_user', JSON.stringify(USER));
+      $('#user-name').textContent = USER.nickname || USER.username;
+      toast('昵称已更新');
+      renderAccount();
+    } catch (e) { toast(e.message); }
+  };
+
+  // 换头像
+  document.querySelectorAll('.acct-av').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        const d = await apiFetch('/me/avatar', { method: 'PATCH', body: JSON.stringify({ avatar: b.dataset.av }) });
+        USER = { ...USER, ...d.user };
+        localStorage.setItem('muse_user', JSON.stringify(USER));
+        document.querySelectorAll('.acct-av').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+        const cur = $('#acct-avatar-cur');
+        if (cur) cur.textContent = avatarOf(d.user.avatar);
+        toast('头像已更换');
+      } catch (e) { toast(e.message); }
+    };
+  });
+
+  // 改密码
+  $('#acct-pw-save').onclick = async () => {
+    const oldPassword = $('#acct-old-pw').value;
+    const newPassword = $('#acct-new-pw').value;
+    if (!oldPassword || !newPassword) return toast('请填写原密码和新密码');
+    try {
+      await apiFetch('/me/password', { method: 'PATCH', body: JSON.stringify({ oldPassword, newPassword }) });
+      toast('密码已修改，其他设备已下线');
+      $('#acct-old-pw').value = '';
+      $('#acct-new-pw').value = '';
+      renderAccount();
+    } catch (e) { toast(e.message); }
+  };
+
+  // 踢设备
+  document.querySelectorAll('.acct-kick').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('让这台设备下线？')) return;
+      try {
+        await apiFetch('/me/sessions/' + encodeURIComponent(b.dataset.sid), { method: 'DELETE' });
+        toast('已下线');
+        renderAccount();
+      } catch (e) { toast(e.message); }
+    };
+  });
+
+  // 注销
+  $('#acct-del').onclick = async () => {
+    const password = $('#acct-del-pw').value;
+    const confirm = $('#acct-del-name').value.trim();
+    if (!password || !confirm) return toast('请填写密码并输入用户名');
+    if (!globalThis.confirm('这一步不可撤销，确定永久注销账号？')) return;
+    try {
+      await apiFetch('/me', { method: 'DELETE', body: JSON.stringify({ password, confirm }) });
+      localStorage.removeItem('muse_token');
+      localStorage.removeItem('muse_user');
+      alert('账号已注销');
+      location.reload();
+    } catch (e) { toast(e.message); }
+  };
+}
+
+$('#btn-account').onclick = () => openAccount();
+$('#btn-account-close').onclick = () => closeAccount();
+$('#account-mask').onclick = (e) => {
+  if (e.target.id === 'account-mask') closeAccount();
+};

@@ -31,6 +31,7 @@
     <header class="topbar">
       <span class="brand">Muse Games</span>
       <span id="user-name" class="user"></span>
+      <button id="btn-account" class="ghost small">账户</button>
       <button id="btn-logout" class="ghost small">退出</button>
     </header>
     <div class="lobby-body">
@@ -122,6 +123,17 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1795850269"></script>
+<script src="/app.js?v=1795850636"></script>
+<script src="/account-ui.js?v=1795850636"></script>
+  <!-- 账户面板 -->
+  <div class="sheet-mask" id="account-mask" style="display:none">
+    <div class="sheet">
+      <div class="sheet-head">
+        <span>账户</span>
+        <button id="btn-account-close" class="ghost small">关闭</button>
+      </div>
+      <div class="sheet-body" id="account-body"></div>
+    </div>
+  </div>
 </body>
 </html>

@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import authRouter, { verifyToken } from './auth.js';
+import accountRouter from './account.js';
 import { attachWebSocket, lobby } from './ws.js';
 import db from './db.js';
 
@@ -21,6 +22,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/account', accountRouter);
 
 // 排行榜
 app.get('/api/rankings', (req, res) => {

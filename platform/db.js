@@ -57,6 +57,16 @@ CREATE TABLE IF NOT EXISTS match_actions (
 );
 CREATE INDEX IF NOT EXISTS idx_actions_match ON match_actions(match_id, seq);
 
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device TEXT,
+  ip TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_seen TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
 CREATE TABLE IF NOT EXISTS suspended_rooms (
   id TEXT PRIMARY KEY,
   host_id INTEGER,
@@ -79,6 +89,17 @@ CREATE TABLE IF NOT EXISTS rankings (
   UNIQUE(game, user_id)
 );
 `);
+// 迁移：老库补 avatar 列（必须放在建表之后）
+try {
+  const cols = db.prepare('PRAGMA table_info(users)').all();
+  if (!cols.some((c) => c.name === 'avatar')) {
+    db.exec("ALTER TABLE users ADD COLUMN avatar TEXT DEFAULT '0'");
+    console.log('[db] 已为 users 添加 avatar 列');
+  }
+} catch (e) {
+  console.error('[db] avatar 迁移失败', e.message);
+}
+
 
 /**
  * 兼容层：把 better-sqlite3 风格的 API 映射到 node:sqlite
