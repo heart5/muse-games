@@ -457,11 +457,22 @@ function renderSelfSeat(g) {
     status = `剩 ${count ?? '-'} 张`;
   }
 
+  // 我这一手打出的牌，同样列在自己面前
+  const mine = g.seatPlays?.[mySeat];
+  let playHtml = '';
+  if (rank) {
+    playHtml = '';
+  } else if (mine && mine.cards && mine.cards.length) {
+    playHtml = `<div class="self-play">${mine.cards.map(miniCard).join('')}</div>`;
+  } else if (mine && mine.passed) {
+    playHtml = '<div class="self-play"><span class="tag">不要</span></div>';
+  }
+
   box.innerHTML = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
     <span class="self-avatar">${(me.name || '我').slice(0, 1)}</span>
     <span class="self-name">${me.name || '我'}（你）</span>
     <span class="self-status">${status}</span>
-  </div>`;
+  </div>${playHtml}`;
 }
 
 function miniCard(c) {
@@ -582,14 +593,16 @@ function cardSortVal(c) {
   return '23456789'.indexOf(c.rank) >= 0 ? +c.rank : ['10','J','Q','K','A'].indexOf(c.rank) + 10;
 }
 
+// 桌面中央：只作「需要压什么」的紧凑提示，牌面一律画在各家自己面前
 function renderLastPlay(lp) {
   const el = $('#last-play');
+  if (!el) return;
   if (!lp) {
-    el.innerHTML = '<div class="label">无人出牌</div>';
+    el.innerHTML = '<div class="label">等待出牌</div>';
     return;
   }
-  const seatName = roomState?.seats?.find((s) => s.seat === lp.seat)?.name || '';
-  el.innerHTML = `<div class="label">${seatName}：${lp.info?.label || ''}</div>` + lp.cards.map((c) => cardHTML(c, -1)).join('');
+  const seatName = roomState?.seats?.find((s) => s.seat === lp.seat)?.name || '上家';
+  el.innerHTML = `<div class="label">待压 · ${seatName}：${lp.info?.label || ''}</div>`;
 }
 
 $('#btn-start').onclick = () => {
