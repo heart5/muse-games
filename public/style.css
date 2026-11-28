@@ -230,3 +230,11 @@ button.danger {
   background: #4a1f1f; color: #ffb4b4; border: 1px solid #7a2f2f;
   border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer;
 }
+
+/* ── 邮箱登录 ── */
+.email-modes { display: flex; gap: 4px; margin-bottom: 10px; }
+.email-modes .tab { flex: 1; padding: 7px 2px; font-size: 12px; }
+#em-code-row { display: flex; gap: 6px; }
+#em-code-row input { flex: 1; }
+#em-code-row button { white-space: nowrap; }
+#em-tip { min-height: 18px; }

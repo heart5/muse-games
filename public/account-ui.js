@@ -59,6 +59,20 @@ async function renderAccount() {
       </section>
 
       <section class="acct-sec">
+        <h4>邮箱</h4>
+        <div class="acct-hint">${user.email ? '已绑定：' + esc(user.email) : '绑定后可用邮箱免密登录、找回密码'}</div>
+        <div class="acct-row">
+          <input id="acct-email" class="acct-input" type="email" placeholder="${user.email ? esc(user.email) : '邮箱地址'}" />
+          <button id="acct-email-send" class="ghost small">发验证码</button>
+        </div>
+        <div class="acct-row">
+          <input id="acct-email-code" class="acct-input" placeholder="6 位验证码" />
+          <button id="acct-email-bind" class="ghost small">绑定</button>
+        </div>
+        <div id="acct-email-tip" class="acct-hint"></div>
+      </section>
+
+      <section class="acct-sec">
         <h4>我的战绩</h4>
         <div class="acct-stats">
           <div><b>${stats.total}</b><span>总场次</span></div>
@@ -140,6 +154,32 @@ function bindAccount(user) {
       } catch (e) { toast(e.message); }
     };
   });
+
+  // 绑定邮箱
+  const emTip = $('#acct-email-tip');
+  $('#acct-email-send').onclick = async () => {
+    const email = $('#acct-email').value.trim();
+    if (!email) return toast('请填写邮箱');
+    try {
+      const d = await fetch('/api/email-auth/send-code', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, purpose: 'bind' }),
+      }).then((r) => r.json());
+      if (!d.ok) throw new Error(d.error);
+      emTip.textContent = d.devMode ? `开发模式：验证码 ${d.devCode}` : '验证码已发送，请查收邮件';
+    } catch (e) { emTip.textContent = e.message; }
+  };
+  $('#acct-email-bind').onclick = async () => {
+    const email = $('#acct-email').value.trim();
+    const code = $('#acct-email-code').value.trim();
+    try {
+      const d = await apiFetch('/me/email', { method: 'POST', body: JSON.stringify({ email, code }) });
+      USER = { ...USER, ...d.user };
+      localStorage.setItem('muse_user', JSON.stringify(USER));
+      toast('邮箱已绑定');
+      renderAccount();
+    } catch (e) { emTip.textContent = e.message; }
+  };
 
   // 改密码
   $('#acct-pw-save').onclick = async () => {

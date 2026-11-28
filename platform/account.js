@@ -3,6 +3,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import db from './db.js';
 import { requireAuth } from './auth.js';
+import { verifyCode } from './email.js';
 
 const router = express.Router();
 
@@ -19,6 +20,7 @@ function publicUser(row) {
     username: row.username,
     nickname: row.nickname,
     avatar: row.avatar ?? '0',
+    email: row.email ?? null,
     createdAt: row.created_at,
     lastLogin: row.last_login,
   };
@@ -75,6 +77,24 @@ router.patch('/me/password', requireAuth, async (req, res) => {
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(req.uid);
   }
   res.json({ ok: true });
+});
+
+// 绑定邮箱（已登录）
+router.post('/me/email', requireAuth, async (req, res) => {
+  const { email, code } = req.body || {};
+  const addr = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) {
+    return res.status(400).json({ error: '邮箱格式不正确' });
+  }
+  const v = await verifyCode(addr, 'bind', code);
+  if (!v.ok) return res.status(400).json({ error: v.error });
+  const owner = db.prepare('SELECT id FROM users WHERE email = ?').get(addr);
+  if (owner && Number(owner.id) !== Number(req.uid)) {
+    return res.status(409).json({ error: '该邮箱已绑定其他账号' });
+  }
+  db.prepare('UPDATE users SET email = ? WHERE id = ?').run(addr, req.uid);
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.uid);
+  res.json({ ok: true, user: publicUser(row) });
 });
 
 // 我的战绩

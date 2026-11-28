@@ -57,6 +57,17 @@ CREATE TABLE IF NOT EXISTS match_actions (
 );
 CREATE INDEX IF NOT EXISTS idx_actions_match ON match_actions(match_id, seq);
 
+CREATE TABLE IF NOT EXISTS email_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  purpose TEXT NOT NULL,        -- bind | login | reset
+  expires_at INTEGER NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_email_codes_lookup ON email_codes(email, purpose, used);
+
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -89,15 +100,21 @@ CREATE TABLE IF NOT EXISTS rankings (
   UNIQUE(game, user_id)
 );
 `);
-// 迁移：老库补 avatar 列（必须放在建表之后）
+// 迁移：老库补列（必须放在建表之后）
 try {
   const cols = db.prepare('PRAGMA table_info(users)').all();
-  if (!cols.some((c) => c.name === 'avatar')) {
+  const names = new Set(cols.map((c) => c.name));
+  if (!names.has('avatar')) {
     db.exec("ALTER TABLE users ADD COLUMN avatar TEXT DEFAULT '0'");
     console.log('[db] 已为 users 添加 avatar 列');
   }
+  if (!names.has('email')) {
+    db.exec("ALTER TABLE users ADD COLUMN email TEXT");
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)");
+    console.log('[db] 已为 users 添加 email 列');
+  }
 } catch (e) {
-  console.error('[db] avatar 迁移失败', e.message);
+  console.error('[db] 迁移失败', e.message);
 }
 
 

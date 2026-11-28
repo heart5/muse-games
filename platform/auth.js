@@ -12,7 +12,7 @@ export function makeSessionId() {
 }
 
 // 记录一次登录。device/ip 只做展示，不参与鉴权
-function recordSession(userId, sid, req) {
+export function recordSession(userId, sid, req) {
   try {
     const ua = String(req.headers['user-agent'] || '');
     let device = '未知设备';
