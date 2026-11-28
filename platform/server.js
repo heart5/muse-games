@@ -102,6 +102,16 @@ server.listen(PORT, '127.0.0.1', () => {
   }
 });
 
+// 定期回收房间：空房、只有 AI 的房间、封盘超期的房间
+const SWEEP_MS = 10 * 60e3;
+setInterval(() => {
+  try {
+    lobby.sweep();
+  } catch (e) {
+    console.error('[sweep] 回收失败', e.message);
+  }
+}, SWEEP_MS).unref?.();
+
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
 process.on('SIGINT', () => server.close(() => process.exit(0)));
 

@@ -160,6 +160,15 @@ function handleWS(msg) {
     case 'analysis':
       renderAnalysis(msg.data);
       break;
+    case 'room_dissolved':
+      if (roomState && roomState.id === msg.roomId) {
+        roomState = null;
+        currentRoomId = null;
+        showView('lobby');
+        toast('房间已解散', 2600);
+        sendWS({ type: 'list_rooms' });
+      }
+      break;
     case 'info':
       toast(msg.message, 3000);
       break;
@@ -203,6 +212,12 @@ function renderTierPicker() {
 
 $('#btn-create').onclick = () => {
   sendWS({ type: 'create_room', level: '2', aiTier });
+};
+
+$('#btn-dissolve').onclick = () => {
+  if (!currentRoomId) return;
+  if (!confirm('解散后房间消失、本场进度不保留。确定解散？')) return;
+  sendWS({ type: 'dissolve_room', roomId: currentRoomId });
 };
 
 $('#btn-suspend').onclick = () => {
@@ -376,6 +391,14 @@ function setButtons(mode, opts = {}) {
 function renderTable() {
   if (!roomState) return;
   showView('table');
+
+  // 解散按钮：仅房主可见，且对局中不显示（要先封盘）。
+  // 必须放在各个 return 分支之前，否则等待/封盘状态下永远执行不到。
+  const dbx = $('#btn-dissolve');
+  if (dbx) {
+    const isHost = Number(roomState.hostId) === Number(USER && USER.id);
+    dbx.style.display = isHost && roomState.status !== 'playing' ? '' : 'none';
+  }
 
   if (roomState.status === 'waiting') {
     $('#table-status').textContent = '等待开始';

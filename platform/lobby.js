@@ -50,8 +50,30 @@ export class Room {
     this.pausedBy = null;    // 封盘人昵称
     this.pausedFrom = null;  // 封盘前是什么状态：playing（局中）| finished（局间）
     this.createdAt = Date.now();
+    this.lastActiveAt = Date.now();  // 最后一次有人操作，用于回收判定
     this.timer = null;
     this.agentLog = [];
+  }
+
+  // 有人在动就刷新活跃时间，回收判定靠它
+  touch() {
+    this.lastActiveAt = Date.now();
+  }
+
+  // 解散房间：房主主动关掉，或系统回收时调用
+  dissolve(userId, reason = 'host') {
+    if (reason === 'host') {
+      if (userId !== this.hostId) return { ok: false, error: '只有房主可以解散房间' };
+      if (this.status === 'playing') {
+        return { ok: false, error: '对局进行中不能解散，可以先封盘' };
+      }
+    }
+    return { ok: true };
+  }
+
+  // 有没有真人在座
+  humanCount() {
+    return this.seats.filter((s) => s && !s.isAI).length;
   }
 
   seatOf(userId) {
@@ -302,6 +324,7 @@ export class Room {
       pausedAt: this.pausedAt,
       pausedBy: this.pausedBy,
       pausedFrom: this.pausedFrom,
+      hostId: this.hostId,
       // 本局结束后亮出各家剩余手牌，供摊牌查看（对局中恒为 null）
       revealedHands:
         this.status === 'finished'
@@ -372,8 +395,53 @@ export class Lobby {
       }));
   }
 
+  // 删除房间：内存 + 封盘库记录一起清，避免恢复出已解散的房间
   remove(id) {
+    const room = this.rooms.get(id);
     this.rooms.delete(id);
+    try {
+      db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(id);
+    } catch (e) {
+      console.error('[lobby] 清理封盘记录失败', e.message);
+    }
+    return !!room;
+  }
+
+  /**
+   * 定期回收，解决「房间永远留在列表里」。
+   * 三条规则：
+   *   1. 空房间（没人也没 AI）——立即回收
+   *   2. 只有 AI、没有真人的房间——闲置超过 emptyTTL 回收
+   *   3. 封盘中的房间——封盘超过 pausedTTL 回收（库记录一并删除）
+   * 对局中和等待中只要有真人在座就不动。
+   */
+  sweep({ emptyTTL = 0, aiOnlyTTL = 30 * 60e3, pausedTTL = 30 * 24 * 3600e3, now = Date.now() } = {}) {
+    const removed = [];
+    for (const [id, r] of this.rooms) {
+      const idle = now - (r.lastActiveAt || r.createdAt || 0);
+      let why = null;
+
+      if (r.status === 'paused') {
+        const pausedFor = now - (r.pausedAt || r.lastActiveAt || r.createdAt || 0);
+        if (pausedFor > pausedTTL) why = '封盘超期';
+      } else if (r.humanCount() === 0) {
+        // 一个真人都没有：等待中的空房立即清，进行中的留一会儿（可能只是网络抖动重连）
+        if (r.status === 'waiting') why = '空房间';
+        else if (idle > aiOnlyTTL) why = '无真人';
+      } else if (r.status === 'finished' && idle > aiOnlyTTL) {
+        why = '结算后闲置';
+      }
+
+      if (why) {
+        this.remove(id);
+        removed.push({ id, why });
+      }
+    }
+    if (removed.length) {
+      console.log(`[lobby] 回收房间 ${removed.length} 个：` +
+        removed.map((r) => `${r.id}(${r.why})`).join(' '));
+    }
+    return removed;
   }
 }
 

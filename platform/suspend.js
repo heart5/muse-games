@@ -89,6 +89,7 @@ export function restoreRoom(snap, RoomClass) {
   room.game = deserGame(snap.game);
   room.status = snap.status === 'paused' ? 'paused' : snap.status || 'waiting';
   room.createdAt = snap.createdAt || Date.now();
+  room.lastActiveAt = Date.now();   // 恢复即视为活跃，避免刚恢复就被回收
   room.pausedAt = snap.pausedAt ?? null;
   room.pausedBy = snap.pausedBy ?? null;
   room.pausedFrom = snap.pausedFrom ?? 'playing';   // 老快照没有此字段，按局中处理

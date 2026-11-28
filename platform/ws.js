@@ -92,6 +92,11 @@ function broadcast(room, obj, filter = null) {
   }
 }
 
+// 任何来自客户端的房间里动作都算活跃
+function touchRoom(room) {
+  if (room && typeof room.touch === 'function') room.touch();
+}
+
 function sendRoom(room, userId) {
   const set = userSockets.get(userId);
   if (!set) return;
@@ -122,6 +127,7 @@ function handleMessage(ws, msg) {
 
       case 'join_room': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
 
         // 封盘中的房间：原座位玩家直接回到自己的座位，不要再走 sit（会被拒）
@@ -145,8 +151,20 @@ function handleMessage(ws, msg) {
         break;
       }
 
+      case 'dissolve_room': {
+        const room = lobby.get(msg.roomId);
+        touchRoom(room);
+        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
+        const chk = room.dissolve(ws.userId, 'host');
+        if (!chk.ok) return send(ws, { type: 'error', message: chk.error });
+        broadcast(room, { type: 'room_dissolved', roomId: room.id });
+        lobby.remove(room.id);
+        broadcastRoomList();
+        return;
+      }
       case 'leave_room': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room) return;
         const res = room.leave(ws.userId);
         if (res?.suspended) {
@@ -161,6 +179,7 @@ function handleMessage(ws, msg) {
 
       case 'start_game': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
         if (!room.seatOf(ws.userId) || room.seatOf(ws.userId) !== 0) {
           // 非房主也可开始（简化）
@@ -176,6 +195,7 @@ function handleMessage(ws, msg) {
 
       case 'suspend_room': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
         const res = room.suspend(ws.userId, ws.user?.nickname || ws.user?.username);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
@@ -185,6 +205,7 @@ function handleMessage(ws, msg) {
       }
       case 'resume_room': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
         const res = room.resume(ws.userId);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
@@ -196,6 +217,7 @@ function handleMessage(ws, msg) {
       }
       case 'restart_match': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
         if (room.seatOf(ws.userId) < 0) {
           return send(ws, { type: 'error', message: '你不在这个房间' });
@@ -210,6 +232,7 @@ function handleMessage(ws, msg) {
 
       case 'next_game': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
         if (room.seatOf(ws.userId) < 0) {
           return send(ws, { type: 'error', message: '你不在这个房间' });
@@ -224,6 +247,7 @@ function handleMessage(ws, msg) {
 
       case 'play_cards': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room || !room.game) return;
         if (room.status === 'paused') return send(ws, { type: 'error', message: '牌局已封盘，先恢复再出牌' });
         const seat = room.seatOf(ws.userId);
@@ -236,6 +260,7 @@ function handleMessage(ws, msg) {
 
       case 'pass': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room || !room.game) return;
         if (room.status === 'paused') return;
         const seat = room.seatOf(ws.userId);
@@ -248,6 +273,7 @@ function handleMessage(ws, msg) {
 
       case 'analysis': {
         const room = lobby.get(msg.roomId);
+        touchRoom(room);
         if (!room || !room.game) return;
         const seat = room.seatOf(ws.userId);
         if (seat < 0) return;
