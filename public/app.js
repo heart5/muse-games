@@ -104,6 +104,14 @@ function connectWS() {
   ws = new WebSocket(url);
 
   ws.onopen = () => {
+    // 刷新/断线重连后，先尝试回到原来的房间；服务端允许对局中原座位直接恢复
+    const saved = currentRoomId || (() => {
+      try { return sessionStorage.getItem('muse_room'); } catch { return null; }
+    })();
+    if (saved) {
+      currentRoomId = saved;
+      sendWS({ type: 'join_room', roomId: saved });
+    }
     sendWS({ type: 'list_rooms' });
   };
 
@@ -148,6 +156,8 @@ function handleWS(msg) {
       break;
     case 'room_created':
       currentRoomId = msg.roomId;
+      // 记住当前房间：页面刷新后靠它自动重连回牌桌
+      try { sessionStorage.setItem('muse_room', currentRoomId); } catch {}
       break;
     case 'game_started':
       document.querySelectorAll('.result-mask').forEach((n) => n.remove());
@@ -164,6 +174,7 @@ function handleWS(msg) {
       if (roomState && roomState.id === msg.roomId) {
         roomState = null;
         currentRoomId = null;
+        try { sessionStorage.removeItem('muse_room'); } catch {}
         showView('lobby');
         toast('房间已解散', 2600);
         sendWS({ type: 'list_rooms' });
@@ -278,6 +289,7 @@ function renderRooms(rooms) {
   el.querySelectorAll('[data-join]').forEach((b) => {
     b.onclick = () => {
       currentRoomId = b.dataset.join;
+      try { sessionStorage.setItem('muse_room', currentRoomId); } catch {}
       sendWS({ type: 'join_room', roomId: currentRoomId });
     };
   });
@@ -766,6 +778,7 @@ $('#btn-leave').onclick = () => {
   }
   roomState = null;
   currentRoomId = null;
+  try { sessionStorage.removeItem('muse_room'); } catch {}
   showView('lobby');
 };
 
