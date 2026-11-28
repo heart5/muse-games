@@ -202,6 +202,17 @@ $('#btn-create').onclick = () => {
   sendWS({ type: 'create_room', level: '2', aiTier });
 };
 
+$('#btn-suspend').onclick = () => {
+  if (!currentRoomId) return;
+  if (!confirm('封盘后本局暂停，随时可以恢复继续。确定封盘？')) return;
+  sendWS({ type: 'suspend_room', roomId: currentRoomId });
+};
+
+$('#btn-resume').onclick = () => {
+  if (!currentRoomId) return;
+  sendWS({ type: 'resume_room', roomId: currentRoomId });
+};
+
 $('#btn-refresh').onclick = () => {
   sendWS({ type: 'list_rooms' });
   loadRankings();
@@ -315,6 +326,15 @@ function setButtons(mode, opts = {}) {
 
   const next = $('#btn-next');
 
+  if (mode === 'paused') {
+    // 封盘中：出牌相关全部隐藏，避免点了没反应
+    start.style.display = 'none';
+    play.style.display = 'none';
+    pass.style.display = 'none';
+    hint.style.display = 'none';
+    if (next) next.style.display = 'none';
+    return;
+  }
   if (mode === 'waiting') {
     start.style.display = '';
     start.disabled = false;
@@ -359,6 +379,36 @@ function renderTable() {
     return;
   }
   $('#table-wrap')?.classList.remove('waiting-mode');
+
+  // ── 封盘：保留牌桌画面，盖一层遮罩，只留「恢复牌局」
+  const mask = $('#paused-mask');
+  if (roomState.status === 'paused') {
+    $('#table-status').textContent = '已封盘';
+    const sb = $('#btn-suspend');
+    if (sb) sb.style.display = 'none';
+    if (mask) {
+      mask.style.display = '';
+      const sub = $('#paused-sub');
+      if (sub) {
+        const by = roomState.pausedBy ? `由 ${roomState.pausedBy} 封盘 · ` : '';
+        sub.textContent = `${by}打${roomState.level} · 本场第${roomState.roundNo}局 · 随时可以恢复`;
+      }
+    }
+    // 底下的牌桌照常渲染，只是不可操作
+    renderTableBody();
+    $('#table-status').textContent = '已封盘';   // 必须在渲染之后，否则被覆盖
+    setButtons('paused');
+    return;
+  }
+  if (mask) mask.style.display = 'none';
+  const sb2 = $('#btn-suspend');
+  if (sb2) sb2.style.display = roomState.status === 'playing' ? '' : 'none';
+
+  renderTableBody();
+}
+
+// 牌桌主体（封盘时也照常画，只是盖遮罩）
+function renderTableBody() {
   const g = roomState;
   // 顶栏：级数 + 局数 + 两队进度
   const tl = g.teamLevels || [];

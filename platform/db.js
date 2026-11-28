@@ -57,6 +57,17 @@ CREATE TABLE IF NOT EXISTS match_actions (
 );
 CREATE INDEX IF NOT EXISTS idx_actions_match ON match_actions(match_id, seq);
 
+CREATE TABLE IF NOT EXISTS suspended_rooms (
+  id TEXT PRIMARY KEY,
+  host_id INTEGER,
+  level TEXT,
+  round_no INTEGER NOT NULL DEFAULT 0,
+  ai_tier INTEGER NOT NULL DEFAULT 2,
+  snapshot TEXT NOT NULL,
+  paused_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS rankings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   game TEXT NOT NULL,

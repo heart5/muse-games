@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
 <link rel="stylesheet" href="/style.css?v=1795842440">
-<link rel="stylesheet" href="/table.css?v=1795840549">
+<link rel="stylesheet" href="/table.css?v=1795847476">
 </head>
 <body>
 <div id="app">
@@ -67,10 +67,18 @@
     <header class="topbar">
       <span class="brand">掼蛋 · <span id="table-level">2</span></span>
       <span id="table-status" class="status"></span>
+      <button id="btn-suspend" class="ghost small">封盘</button>
       <button id="btn-leave" class="ghost small">离开</button>
     </header>
     <div class="table-wrap" id="table-wrap">
       <div class="seats" id="seats"></div>
+      <div class="paused-mask" id="paused-mask" style="display:none">
+        <div class="paused-box">
+          <div class="paused-title">已封盘</div>
+          <div class="paused-sub" id="paused-sub"></div>
+          <button id="btn-resume" class="primary">恢复牌局</button>
+        </div>
+      </div>
       <div class="center">
         <div id="last-play" class="last-play"></div>
       </div>
@@ -113,6 +121,6 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1795844944"></script>
+<script src="/app.js?v=1795847476"></script>
 </body>
 </html>

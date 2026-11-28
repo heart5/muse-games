@@ -4,7 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import authRouter, { verifyToken } from './auth.js';
-import { attachWebSocket } from './ws.js';
+import { attachWebSocket, lobby } from './ws.js';
 import db from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -93,6 +93,13 @@ attachWebSocket(server);
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`[muse-games] listening on 127.0.0.1:${PORT}`);
+  // 把上次封盘的对局读回来，重启后仍可继续
+  try {
+    const r = lobby.loadSuspended();
+    if (r.loaded) console.log(`[muse-games] 已恢复 ${r.loaded} 个封盘房间`);
+  } catch (e) {
+    console.error('[muse-games] 恢复封盘房间失败', e.message);
+  }
 });
 
 process.on('SIGTERM', () => server.close(() => process.exit(0)));

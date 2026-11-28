@@ -123,6 +123,21 @@ function handleMessage(ws, msg) {
       case 'join_room': {
         const room = lobby.get(msg.roomId);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
+
+        // 封盘中的房间：原座位玩家直接回到自己的座位，不要再走 sit（会被拒）
+        const mySeat = room.seatOf(ws.userId);
+        if (room.status === 'paused' && mySeat >= 0) {
+          room.seats[mySeat].connected = true;
+          send(ws, { type: 'room', room: room.publicState(ws.userId) });
+          break;
+        }
+        if (room.status === 'playing' && mySeat >= 0) {
+          // 对局中重连：也不改座位，直接回状态
+          room.seats[mySeat].connected = true;
+          send(ws, { type: 'room', room: room.publicState(ws.userId) });
+          break;
+        }
+
         const res = room.sit(ws.userId, ws.user.nickname, msg.seat);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
         broadcast(room, { type: 'room_update' });
@@ -154,6 +169,26 @@ function handleMessage(ws, msg) {
       }
 
 
+      case 'suspend_room': {
+        const room = lobby.get(msg.roomId);
+        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
+        const res = room.suspend(ws.userId, ws.user?.nickname || ws.user?.username);
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        broadcast(room, { type: 'suspended', data: room.publicState() });
+        broadcastRoomList();
+        return;
+      }
+      case 'resume_room': {
+        const room = lobby.get(msg.roomId);
+        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
+        const res = room.resume(ws.userId);
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        broadcast(room, { type: 'resumed', data: room.publicState() });
+        broadcastRoomList();
+        // 恢复后立刻续上 AI 的回合
+        scheduleAI(room);
+        return;
+      }
       case 'restart_match': {
         const room = lobby.get(msg.roomId);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
@@ -185,6 +220,7 @@ function handleMessage(ws, msg) {
       case 'play_cards': {
         const room = lobby.get(msg.roomId);
         if (!room || !room.game) return;
+        if (room.status === 'paused') return send(ws, { type: 'error', message: '牌局已封盘，先恢复再出牌' });
         const seat = room.seatOf(ws.userId);
         if (seat < 0) return send(ws, { type: 'error', message: '你不在桌上' });
         const res = play(room.game, seat, msg.cards, 'play');
@@ -196,6 +232,7 @@ function handleMessage(ws, msg) {
       case 'pass': {
         const room = lobby.get(msg.roomId);
         if (!room || !room.game) return;
+        if (room.status === 'paused') return;
         const seat = room.seatOf(ws.userId);
         if (seat < 0) return;
         const res = play(room.game, seat, null, 'pass');
@@ -253,12 +290,14 @@ function afterAction(room, res) {
 // AI 自动行动
 function scheduleAI(room) {
   if (!room.game || room.game.phase !== PHASE.PLAYING) return;
+  if (room.status === 'paused') return;   // 封盘中，AI 不动
   const g = room.game;
   const seat = g.currentSeat;
   const p = room.seats[seat];
   if (!p || !p.isAI) return;
   setTimeout(() => {
     if (!room.game || room.game.phase !== PHASE.PLAYING) return;
+    if (room.status === 'paused') return;   // 等待期间被封盘，放弃这次出牌
     if (room.game.currentSeat !== seat) return;
     const mv = decide(room.game, seat, p.aiTier ?? room.aiTier ?? 2);
     const res = play(room.game, seat, mv.cards, mv.action);

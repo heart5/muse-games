@@ -1,6 +1,8 @@
 // 大厅与房间管理
 import { createGame, play, PHASE } from '../games/guandan/game.js';
 import { decide } from '../games/guandan/ai.js';
+import db from './db.js';
+import { snapshotRoom, restoreRoom } from './suspend.js';
 
 const AI_STYLES = ['aggressive', 'conservative', 'balanced'];
 // 五档 AI，名称按档位分组
@@ -43,7 +45,9 @@ export class Room {
     this.passed = false;           // 是否已通关
     this.seats = [null, null, null, null];
     this.game = null;
-    this.status = 'waiting'; // waiting | playing | finished
+    this.status = 'waiting'; // waiting | playing | finished | paused
+    this.pausedAt = null;    // 封盘时间
+    this.pausedBy = null;    // 封盘人昵称
     this.createdAt = Date.now();
     this.timer = null;
     this.agentLog = [];
@@ -168,6 +172,62 @@ export class Room {
     return r;
   }
 
+  // ── 封盘 / 恢复 ────────────────────────────────────────
+  // 任意在座玩家都能封盘：实际牌局里也是商量一声就停。
+  canSuspend(userId) {
+    const seat = this.seatOf(userId);
+    if (seat < 0) return { ok: false, error: '你不在这个房间' };
+    if (this.status !== 'playing') return { ok: false, error: '当前没有进行中的牌局' };
+    return { ok: true, seat };
+  }
+
+  suspend(userId, name) {
+    const chk = this.canSuspend(userId);
+    if (!chk.ok) return chk;
+    this.status = 'paused';
+    this.pausedAt = Date.now();
+    this.pausedBy = name || null;
+    this.persist();
+    return { ok: true };
+  }
+
+  canResume(userId) {
+    const seat = Math.max(this.seatOf(userId), this.seats.findIndex((s) => s && s.userId === userId));
+    if (seat < 0) return { ok: false, error: '你不在这个房间' };
+    if (this.status !== 'paused') return { ok: false, error: '牌局没有封盘' };
+    return { ok: true, seat };
+  }
+
+  resume(userId) {
+    const chk = this.canResume(userId);
+    if (!chk.ok) return chk;
+    if (!this.game) return { ok: false, error: '没有可恢复的牌局' };
+    this.status = 'playing';
+    this.pausedAt = null;
+    this.pausedBy = null;
+    // 从库里删掉，避免重复恢复
+    db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(this.id);
+    return { ok: true };
+  }
+
+  // 写库
+  persist() {
+    try {
+      const snap = JSON.stringify(snapshotRoom(this));
+      db.prepare(
+        `INSERT INTO suspended_rooms (id, host_id, level, round_no, ai_tier, snapshot, paused_at, updated_at)
+         VALUES (?,?,?,?,?,?,datetime('now'),datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET
+           snapshot=excluded.snapshot, level=excluded.level, round_no=excluded.round_no,
+           ai_tier=excluded.ai_tier, paused_at=excluded.paused_at, updated_at=datetime('now')`
+      ).run(this.id, this.hostId ?? null, this.level ?? null, this.roundNo ?? 0, this.aiTier ?? 2, snap);
+      return { ok: true };
+    } catch (e) {
+      console.error('[suspend] 封盘写库失败', e.message);
+      return { ok: false, error: '封盘保存失败' };
+    }
+  }
+
   publicState(forUserId = null) {
     if (!this.game) {
       return {
@@ -187,6 +247,8 @@ export class Room {
         passed: !!this.passed,
         lastWinTeam: this.lastWinTeam,
         aiTier: this.aiTier,
+        pausedAt: this.pausedAt,
+        pausedBy: this.pausedBy,
       };
     }
     const g = this.game;
@@ -219,6 +281,8 @@ export class Room {
       passed: !!this.passed,
       lastWinTeam: this.lastWinTeam,
       aiTier: this.aiTier,
+      pausedAt: this.pausedAt,
+      pausedBy: this.pausedBy,
       // 本局结束后亮出各家剩余手牌，供摊牌查看（对局中恒为 null）
       revealedHands:
         this.status === 'finished'
@@ -243,6 +307,37 @@ export class Lobby {
     return this.rooms.get(id);
   }
 
+  // 服务启动时把封盘中的房间读回内存
+  loadSuspended() {
+    let rows = [];
+    try {
+      rows = db.prepare('SELECT id, snapshot FROM suspended_rooms').all();
+    } catch (e) {
+      console.error('[suspend] 读取封盘房间失败', e.message);
+      return { loaded: 0, failed: 0 };
+    }
+    let loaded = 0, failed = 0;
+    for (const row of rows) {
+      try {
+        const snap = JSON.parse(row.snapshot);
+        const { room, error } = restoreRoom(snap, Room);
+        if (!room) {
+          console.error(`[suspend] 房间 ${row.id} 恢复失败：${error}，已跳过`);
+          db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(row.id);
+          failed++;
+          continue;
+        }
+        this.rooms.set(room.id, room);
+        loaded++;
+      } catch (e) {
+        console.error(`[suspend] 房间 ${row.id} 解析失败`, e.message);
+        failed++;
+      }
+    }
+    if (loaded || failed) console.log(`[suspend] 恢复封盘房间 ${loaded} 个，失败 ${failed} 个`);
+    return { loaded, failed };
+  }
+
   list() {
     return [...this.rooms.values()]
       .filter((r) => r.status !== 'finished')
@@ -253,6 +348,8 @@ export class Lobby {
         players: r.seats.filter(Boolean).length,
         humans: r.seats.filter((s) => s && !s.isAI).length,
         createdAt: r.createdAt,
+        paused: r.status === 'paused',
+        pausedAt: r.pausedAt ?? null,
       }));
   }
 
