@@ -592,9 +592,8 @@ function renderSelfSeat(g) {
   let status;
   if (rank) {
     status = `<span class="rank-tag r${rank}">${RANK_LABEL[rank] || '第' + rank + '名'}</span>`;
-  } else if (isMyTurn) {
-    status = `<span class="turn-tag">轮到你出 · 剩 ${count ?? '-'} 张</span>`;
   } else {
+    // 「轮到你出」顶部状态栏已有，这里只留张数；轮到我时靠金色边框提示
     status = `剩 ${count ?? '-'} 张`;
   }
 
@@ -611,7 +610,7 @@ function renderSelfSeat(g) {
 
   box.innerHTML = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
     <span class="self-avatar">${(me.name || '我').slice(0, 1)}</span>
-    <span class="self-name">${me.name || '我'}（你）</span>
+    <span class="self-name">${me.name || '我'}</span>
     <span class="self-status">${status}</span>
   </div>${playHtml}`;
 }
