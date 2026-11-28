@@ -274,16 +274,26 @@ function renderRooms(rooms) {
     el.innerHTML = '<div class="empty">还没有房间，点上面「创建房间」开一桌</div>';
     return;
   }
-  el.innerHTML = rooms
+  // 我参与的房间排前面，并标注身份 / 提供回到牌桌入口
+  const sorted = [...rooms].sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0));
+  const seatName = ['东', '南', '西', '北'];
+  el.innerHTML = sorted
     .map(
-      (r) => `
-    <div class="room-item">
+      (r) => {
+        const statusText = r.paused ? '已封盘' : r.status === 'playing' ? '进行中' : '等待中';
+        const mineTag = r.mine
+          ? `<span class="room-mine">我参与 · ${seatName[r.mySeat] || ''}${r.mySeat === 0 ? '(房主)' : ''}</span>`
+          : '';
+        const btnText = r.canResume ? '恢复牌局' : r.mine ? '回到牌桌' : '加入';
+        return `
+    <div class="room-item${r.mine ? ' mine' : ''}">
       <div class="info">
-        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level}</div>
-        <div class="meta">${r.status === 'playing' ? '进行中' : '等待中'} · 在座 ${r.players}/4 人（真人 ${r.humans}）</div>
+        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} ${mineTag}</div>
+        <div class="meta">${statusText} · 在座 ${r.players}/4 人（真人 ${r.humans}）</div>
       </div>
-      <button data-join="${r.id}">加入</button>
-    </div>`
+      <button data-join="${r.id}">${btnText}</button>
+    </div>`;
+      }
     )
     .join('');
   el.querySelectorAll('[data-join]').forEach((b) => {

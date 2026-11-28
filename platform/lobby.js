@@ -380,19 +380,26 @@ export class Lobby {
     return { loaded, failed };
   }
 
-  list() {
+  list(userId = null) {
     return [...this.rooms.values()]
       .filter((r) => r.status !== 'finished')
-      .map((r) => ({
-        id: r.id,
-        status: r.status,
-        level: r.level,
-        players: r.seats.filter(Boolean).length,
-        humans: r.seats.filter((s) => s && !s.isAI).length,
-        createdAt: r.createdAt,
-        paused: r.status === 'paused',
-        pausedAt: r.pausedAt ?? null,
-      }));
+      .map((r) => {
+        const mySeat = userId != null ? r.seatOf(userId) : -1;
+        return {
+          id: r.id,
+          status: r.status,
+          level: r.level,
+          players: r.seats.filter(Boolean).length,
+          humans: r.seats.filter((s) => s && !s.isAI).length,
+          createdAt: r.createdAt,
+          paused: r.status === 'paused',
+          pausedAt: r.pausedAt ?? null,
+          // 当前用户是否在这桌（含封盘），用于大厅标注和「回到牌桌」
+          mine: mySeat >= 0,
+          mySeat: mySeat >= 0 ? mySeat : null,
+          canResume: r.status === 'paused' && mySeat >= 0,
+        };
+      });
   }
 
   // 删除房间：内存 + 封盘库记录一起清，避免恢复出已解散的房间

@@ -113,7 +113,7 @@ function handleMessage(ws, msg) {
         break;
 
       case 'list_rooms':
-        send(ws, { type: 'rooms', rooms: lobby.list() });
+        send(ws, { type: 'rooms', rooms: lobby.list(ws.userId) });
         break;
 
       case 'create_room': {
@@ -417,8 +417,9 @@ function recordMatch(room) {
 }
 
 function broadcastRoomList() {
-  const rooms = lobby.list();
-  for (const set of userSockets.values()) {
+  // 「我是否参与」是每人不同的视图，必须按 userId 分别生成
+  for (const [uid, set] of userSockets.entries()) {
+    const rooms = lobby.list(uid);
     for (const ws of set) send(ws, { type: 'rooms', rooms });
   }
 }

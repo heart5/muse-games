@@ -238,3 +238,11 @@ button.danger {
 #em-code-row input { flex: 1; }
 #em-code-row button { white-space: nowrap; }
 #em-tip { min-height: 18px; }
+
+/* ── 大厅：我参与的房间 ── */
+.room-item.mine { border-color: var(--gold); background: #18271f; }
+.room-mine {
+  display: inline-block; font-size: 11px; color: #1a2b21;
+  background: var(--gold); border-radius: 4px; padding: 1px 6px;
+  margin-left: 6px; vertical-align: middle; font-weight: 700;
+}
