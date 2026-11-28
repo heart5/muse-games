@@ -307,10 +307,23 @@
 }
 
 @media (max-height: 700px) {
-  .myhand { max-height: 19vh; }
   .seat .avatar { width: 34px; height: 34px; font-size: 13px; }
   .seat-play .mini { width: 17px; height: 24px; font-size: 8px; }
 }
+
+/* 手牌：牌面按屏宽自适应，保证 27 张在 3 行内放完，绝不裁切 */
+.myhand {
+  --cw: clamp(26px, calc((100vw - 44px) / 9.4), 38px);
+  max-height: none;
+  overflow: visible;
+}
+.myhand .card {
+  width: var(--cw);
+  height: calc(var(--cw) * 1.42);
+  font-size: calc(var(--cw) * 0.34);
+}
+.myhand .card .suit { font-size: calc(var(--cw) * 0.39); }
+.myhand .card.joker { font-size: calc(var(--cw) * 0.27); }
 
 /* 结算面板：队伍级数与下一局 */
 .result-teams {
