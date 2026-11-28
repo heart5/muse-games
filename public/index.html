@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
-<link rel="stylesheet" href="/style.css?v=1795842440">
-<link rel="stylesheet" href="/table.css?v=1795847476">
+<link rel="stylesheet" href="/style.css?v=1795858200368">
+<link rel="stylesheet" href="/table.css?v=1795858200368">
 </head>
 <body>
 <div id="app">
@@ -51,7 +51,7 @@
     <header class="topbar">
       <span class="brand">Muse Games</span>
       <span id="user-name" class="user"></span>
-      <button id="btn-account" class="ghost small">账户</button>
+      <button id="btn-account" class="ghost small" onclick="var m=document.getElementById('account-mask');if(m)m.style.display='flex';if(window.openAccount)window.openAccount()">账户</button>
       <button id="btn-logout" class="ghost small">退出</button>
     </header>
     <div class="lobby-body">
@@ -143,6 +143,9 @@
 
   <div id="toast" class="toast"></div>
 </div>
+<script src="/app.js?v=1795857718552"></script>
+<script src="/account-ui.js?v=1795857718552"></script>
+<script src="/email-ui.js?v=1795857718552"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">
@@ -153,8 +156,5 @@
       <div class="sheet-body" id="account-body"></div>
     </div>
   </div>
-<script src="/app.js?v=1795856343"></script>
-<script src="/account-ui.js?v=1795856343"></script>
-<script src="/email-ui.js?v=1795856343"></script>
 </body>
 </html>

@@ -18,10 +18,10 @@ function avatarOf(v) {
   return _acctAvatars[Number.isInteger(i) && i >= 0 && i < _acctAvatars.length ? i : 0];
 }
 
-function openAccount() {
+window.openAccount = function openAccount() {
   $('#account-mask').style.display = '';
   renderAccount();
-}
+};
 
 function closeAccount() {
   $('#account-mask').style.display = 'none';
@@ -223,8 +223,20 @@ function bindAccount(user) {
   };
 }
 
-$('#btn-account').onclick = () => openAccount();
-$('#btn-account-close').onclick = () => closeAccount();
-$('#account-mask').onclick = (e) => {
-  if (e.target.id === 'account-mask') closeAccount();
-};
+// 绑定改为事件委托：挂在 document 上，不依赖元素在脚本执行时是否存在。
+// 这样无论 script 放在 DOM 前/后、无论是否命中浏览器缓存，都不会因为
+// 元素为 null 而抛错中断（这正是之前手机端点「账户」没反应的根因）。
+function bindAccountEvents() {
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#btn-account')) { openAccount(); return; }
+    if (t.closest('#btn-account-close')) { closeAccount(); return; }
+    if (t.id === 'account-mask') { closeAccount(); return; }
+  });
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bindAccountEvents);
+} else {
+  bindAccountEvents();
+}
