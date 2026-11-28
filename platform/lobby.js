@@ -100,13 +100,14 @@ export class Room {
   }
 
   // 退出座位。
-  // 对局中不能直接走人（走了牌局就僵住、AI 也会替他打），先自动封盘再退：
-  // 局面原样存下，之后谁回来点「恢复牌局」都能接着打。
+  // 只要这一场还有进度（局中、或一局打完停在结算界面），先自动封盘再退：
+  // 局面与整场级数原样存下，之后谁回来点「恢复牌局」都能接着打。
+  // 只有纯等人（waiting，还没开打）才真的腾座位。
   leave(userId) {
     const seat = this.seatOf(userId);
     if (seat < 0) return { seat: -1, suspended: false };
 
-    if (this.status === 'playing') {
+    if (this.status === 'playing' || (this.status === 'finished' && this.roundNo > 0)) {
       const who = this.seats[seat]?.name;
       this.suspend(userId, who);
       return { seat, suspended: true };
@@ -419,7 +420,9 @@ export class Lobby {
   list(userId = null) {
     this.pruneGhosts();
     return [...this.rooms.values()]
-      .filter((r) => r.status !== 'finished')
+      // 结算中（finished）但还有真人在座的房间不能藏：那是「一局打完、等开下一局」，
+      // 整场还没结束，藏掉就等于把人的场次弄丢了。只有没人的收尾房间才隐藏。
+      .filter((r) => r.status !== 'finished' || r.humanCount() > 0)
       .map((r) => {
         const mySeat = userId != null ? r.seatOf(userId) : -1;
         return {
@@ -475,7 +478,8 @@ export class Lobby {
         // 一个真人都没有：等待中的空房立即清，进行中的留一会儿（可能只是网络抖动重连）
         if (r.status === 'waiting') why = '空房间';
         else if (idle > aiOnlyTTL) why = '无真人';
-      } else if (r.status === 'finished' && idle > aiOnlyTTL) {
+      } else if (r.status === 'finished' && idle > (r.roundNo > 0 ? 24 * 3600e3 : aiOnlyTTL)) {
+        // 打过的场次停在结算界面，给一天缓冲，别半小时就把整场进度收了
         why = '结算后闲置';
       }
 

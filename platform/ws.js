@@ -37,7 +37,9 @@ export function attachWebSocket(server) {
     userSockets.get(userId).add(ws);
 
     send(ws, { type: 'hello', user: { id: user.id, username: user.username, nickname: user.nickname } });
-    send(ws, { type: 'rooms', rooms: lobby.list() });
+    // 「我是否参与」是每人不同的视图，连上时也必须带 userId，
+    // 否则首屏把自己的封盘房显示成「已封盘」按钮（进不去的样子）。
+    send(ws, { type: 'rooms', rooms: lobby.list(userId) });
 
     ws.on('message', (raw) => {
       let msg;
@@ -147,6 +149,10 @@ function handleMessage(ws, msg) {
         if (room.status === 'playing') {
           return send(ws, { type: 'error', message: '该房间正在对局中，暂时不能加入' });
         }
+        // 一局打完停在结算界面：这是别人的场次，等下一局，别塞人进去
+        if (room.status === 'finished') {
+          return send(ws, { type: 'error', message: '这一局已结束，房间里正在等下一局' });
+        }
         if (room.seats.filter(Boolean).length >= 4) {
           return send(ws, { type: 'error', message: '房间已满（4 人）' });
         }
@@ -174,11 +180,14 @@ function handleMessage(ws, msg) {
         touchRoom(room);
         if (!room) return;
         const res = room.leave(ws.userId);
+        // 只通知还留在房里的人：退出者自己已经回大厅，
+        // 再收到「已封盘」画面会被拽回牌桌（他点的是退出）。
+        const others = (target) => target !== ws;
         if (res?.suspended) {
           send(ws, { type: 'info', message: '牌局已自动封盘，随时可以回来恢复' });
-          broadcast(room, { type: 'suspended', data: room.publicState() });
+          broadcast(room, { type: 'suspended' }, others);
         } else {
-          broadcast(room, { type: 'room_update' });
+          broadcast(room, { type: 'room_update' }, others);
         }
         broadcastRoomList();
         break;

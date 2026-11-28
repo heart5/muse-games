@@ -5,6 +5,7 @@ let USER = JSON.parse(localStorage.getItem('muse_user') || 'null');
 let ws = null;
 let currentRoomId = null;
 let roomState = null;
+let leftRoom = false;   // 主动点过「退出」后为 true，防止房间广播把视图拽回去
 let selected = new Set();
 let authMode = 'login';
 let replayData = null;
@@ -110,6 +111,7 @@ function connectWS() {
     })();
     if (saved) {
       currentRoomId = saved;
+      leftRoom = false;
       sendWS({ type: 'join_room', roomId: saved });
     }
     sendWS({ type: 'list_rooms' });
@@ -143,8 +145,8 @@ setInterval(() => {
 }, 30000);
 
 function handleWS(msg) {
-  // 任何携带 room 状态的消息都刷新牌桌
-  if (msg.room) {
+  // 任何携带 room 状态的消息都刷新牌桌（但已主动离开时不再接管视图）
+  if (msg.room && !leftRoom) {
     roomState = msg.room;
     renderTable();
   }
@@ -156,6 +158,7 @@ function handleWS(msg) {
       break;
     case 'room_created':
       currentRoomId = msg.roomId;
+      leftRoom = false;
       // 记住当前房间：页面刷新后靠它自动重连回牌桌
       try { sessionStorage.setItem('muse_room', currentRoomId); } catch {}
       break;
@@ -280,7 +283,8 @@ function renderRooms(rooms) {
   el.innerHTML = sorted
     .map(
       (r) => {
-        const statusText = r.paused ? '已封盘' : r.status === 'playing' ? '进行中' : '等待中';
+        const statusText = r.paused ? '已封盘' : r.status === 'playing' ? '进行中'
+          : r.status === 'finished' ? '一局结束 · 等下一局' : '等待中';
         const mineTag = r.mine
           ? `<span class="room-mine">我参与 · ${seatName[r.mySeat] || ''}${r.mySeat === 0 ? '(房主)' : ''}</span>`
           : '';
@@ -290,6 +294,7 @@ function renderRooms(rooms) {
         else if (r.mine) btnText = '回到牌桌';
         else if (r.paused) { btnText = '已封盘'; btnAttr = ' disabled'; }
         else if (r.status === 'playing') { btnText = '对局中'; btnAttr = ' disabled'; }
+        else if (r.status === 'finished') { btnText = '等下一局'; btnAttr = ' disabled'; }
         else if (r.full) { btnText = '已满'; btnAttr = ' disabled'; }
         else btnText = '加入';
         // 满员时在标题旁给个提示，和按钮状态对应
@@ -300,7 +305,7 @@ function renderRooms(rooms) {
         <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} ${mineTag}${fullTag}</div>
         <div class="meta">${statusText} · 在座 ${r.players}/4 人（真人 ${r.humans}）</div>
       </div>
-      <button data-join="${r.id}"${btnAttr}>${btnText}</button>
+      <button data-join="${r.id}"${r.canResume ? ' data-resume="1"' : ''}${btnAttr}>${btnText}</button>
     </div>`;
       }
     )
@@ -308,8 +313,11 @@ function renderRooms(rooms) {
   el.querySelectorAll('[data-join]:not([disabled])').forEach((b) => {
     b.onclick = () => {
       currentRoomId = b.dataset.join;
+      leftRoom = false;
       try { sessionStorage.setItem('muse_room', currentRoomId); } catch {}
       sendWS({ type: 'join_room', roomId: currentRoomId });
+      // 「恢复牌局」一步到位：进房后接着解封，不用进去再点一次
+      if (b.dataset.resume === '1') sendWS({ type: 'resume_room', roomId: currentRoomId });
     };
   });
 }
@@ -787,15 +795,17 @@ $('#btn-analyze-close').onclick = () => {
 
 $('#btn-leave').onclick = () => {
   if (roomState) {
-    const playing = roomState.status === 'playing';
-    const msg = playing
-      ? '对局中退出会自动封盘，牌局保留，随时可以回来恢复。确定退出？'
-      : '退出后会腾出你的座位，房间还在。确定退出？';
+    const keep = roomState.status === 'playing'
+      || (roomState.status === 'finished' && (roomState.roundNo || 0) > 0);
+    const msg = keep
+      ? '退出会自动封盘，这一场的进度保留，回大厅点「恢复牌局」就能接着打。确定退出？'
+      : '退出后会腾出你的座位；如果房间里没有真人了，房间会被回收。确定退出？';
     if (!confirm(msg)) return;
     sendWS({ type: 'leave_room', roomId: roomState.id });
   }
   roomState = null;
   currentRoomId = null;
+  leftRoom = true;   // 已主动离开：别再被房间广播拽回牌桌
   try { sessionStorage.removeItem('muse_room'); } catch {}
   showView('lobby');
 };
