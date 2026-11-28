@@ -324,11 +324,13 @@ function renderTable() {
 
   if (roomState.status === 'waiting') {
     $('#table-status').textContent = '等待开始';
+    $('#table-wrap')?.classList.add('waiting-mode');
     const occupied = roomState.seats.filter((s) => s.occupied).length;
     renderWaiting(occupied);
     setButtons('waiting');
     return;
   }
+  $('#table-wrap')?.classList.remove('waiting-mode');
   const g = roomState;
   // 顶栏：级数 + 局数 + 两队进度
   const tl = g.teamLevels || [];
@@ -379,28 +381,28 @@ function renderSeats(g) {
   const me = g.mySeat;
   const relOf = (seat) => (me >= 0 ? ((seat - me + 4) % 4) : seat);
 
-  // 顶部三个对手：对面(2) | 上家(3) | 下家(1)
-  // 顶部三列（从左到右）：上家(3) | 队友/对面(2) | 下家(1)
+  // 四方牌桌：上＝对面(2)，左＝上家(3)，右＝下家(1)，下＝我（由 self-seat 渲染）
   // 逆时针出牌：我(下) → 右 → 上 → 左 → 我
-  const order = [3, 2, 1];
+  const POS = { 2: 'pos-top', 3: 'pos-left', 1: 'pos-right' };
   let html = '';
-  for (const rel of order) {
+  for (const rel of [3, 2, 1]) {
     const s = g.seats.find((x) => relOf(x.seat) === rel);
-    if (!s) { html += '<div class="seat"></div>'; continue; }
-    html += seatBlock(s, g, rel);
+    const pos = POS[rel];
+    if (!s) { html += `<div class="seat ${pos} empty"></div>`; continue; }
+    html += seatBlock(s, g, rel, pos);
   }
   box.innerHTML = html;
 }
 
 const RANK_LABEL = { 1: '头游', 2: '二游', 3: '三游', 4: '末游' };
 
-function seatBlock(s, g, rel) {
+function seatBlock(s, g, rel, pos) {
   const rawRank = g.finishRank?.[s.seat];
   const rank = rawRank ? Number(rawRank) : 0;
   const active = g.currentSeat === s.seat ? ' active' : '';
   const isPartner = rel === 2;
   const done = rank > 0;
-  const cls = ['seat', isPartner ? 'partner' : '', done ? 'done' : '']
+  const cls = ['seat', pos || '', isPartner ? 'partner' : '', done ? 'done' : '']
     .filter(Boolean)
     .join(' ');
 

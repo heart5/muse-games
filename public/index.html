@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
 <link rel="stylesheet" href="/style.css?v=1795814884">
-<link rel="stylesheet" href="/table.css?v=1795819755">
+<link rel="stylesheet" href="/table.css?v=1795833645">
 </head>
 <body>
 <div id="app">
@@ -62,11 +62,12 @@
       <span id="table-status" class="status"></span>
       <button id="btn-leave" class="ghost small">离开</button>
     </header>
-    <div class="table-wrap">
-      <div class="seats"></div>
+    <div class="table-wrap" id="table-wrap">
+      <div class="seats" id="seats"></div>
       <div class="center">
         <div id="last-play" class="last-play"></div>
       </div>
+      <div class="self-seat" id="self-seat"></div>
     </div>
     <div class="self-area">
       <div class="analysis" id="analysis" style="display:none">
@@ -76,13 +77,12 @@
         </div>
         <div id="analysis-body" class="analysis-body"></div>
       </div>
-      <div class="self-seat" id="self-seat"></div>
       <div class="myhand" id="myhand"></div>
       <div class="actions-row" id="actions-row">
         <button id="btn-start" class="primary" style="display:none">开始（AI 补满）</button>
         <button id="btn-next" class="primary" style="display:none">下一局</button>
-        <button id="btn-play" class="primary">出牌</button>
         <button id="btn-pass" class="ghost">不要</button>
+        <button id="btn-play" class="primary">出牌</button>
         <button id="btn-hint" class="ghost">提示</button>
       </div>
     </div>
@@ -106,6 +106,6 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1795819755"></script>
+<script src="/app.js?v=1795833645"></script>
 </body>
 </html>

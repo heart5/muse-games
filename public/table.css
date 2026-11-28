@@ -16,22 +16,40 @@
 .table-wrap {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 8px 10px 0;
+  display: grid;
+  /* 四方牌桌：上＝对家，左＝上家，右＝下家，下＝我 */
+  grid-template-areas:
+    ".    top    ."
+    "left center right"
+    ".    self   .";
+  grid-template-columns: minmax(0, 0.9fr) minmax(120px, 2fr) minmax(0, 0.9fr);
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  justify-items: center;
+  padding: 8px 10px;
+  gap: 4px;
   position: relative;
   z-index: 1;
 }
 
-/* ── 对手区：三列网格，绝不重叠 ── */
-.seats {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  align-items: start;
-  gap: 4px;
-  flex-shrink: 0;
-  width: 100%;
+/* 容器本身不占格子，三个对手直接落进牌桌四边 */
+.seats { display: contents; }
+
+.seat.pos-top    { grid-area: top;    justify-self: center; align-self: start; }
+.seat.pos-left   { grid-area: left;   justify-self: start;  align-self: center; }
+.seat.pos-right  { grid-area: right;  justify-self: end;    align-self: center; }
+#self-seat       { grid-area: self;   justify-self: center; align-self: end; }
+.table-wrap .center { grid-area: center; align-self: center; justify-self: center; }
+
+/* 等待/选座模式：隐藏座位，选座面板占满 */
+.table-wrap.waiting-mode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
+.table-wrap.waiting-mode .seats { display: none; }
+.table-wrap.waiting-mode .self-seat { display: none; }
+.table-wrap.waiting-mode .center { width: 100%; }
 .seat {
   text-align: center;
   min-width: 0;
@@ -106,7 +124,6 @@
 
 /* ── 中央区：最近一手大牌展示 ── */
 .center {
-  flex: 1;
   min-height: 0;
   display: flex;
   align-items: center;
@@ -147,7 +164,16 @@
   padding: 13px;
   cursor: pointer;
 }
-.actions-row .primary { flex: 2; }
+.actions-row .primary {
+  flex: 2.4;
+  padding: 15px 13px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+/* 结束/开始类按钮独占一行 */
+.actions-row .primary#btn-start,
+.actions-row .primary#btn-next { flex: 1; letter-spacing: 0; }
 .actions-row button:disabled { opacity: .4; cursor: default; }
 
 /* ── 等待页选座：按牌桌方位摆放 ── */
@@ -373,7 +399,7 @@
 .rank-tag.r4 { background: #3a4f45; color: #9fb5a8; }
 
 /* 自己的座位条：底部手牌上方 */
-.self-seat { padding: 4px 12px 0; flex-shrink: 0; }
+.self-seat { padding: 0; flex-shrink: 0; max-width: 100%; }
 .self-chip {
   display: flex;
   align-items: center;
