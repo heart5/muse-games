@@ -13,6 +13,27 @@ function apiFetch(path, opts = {}) {
   });
 }
 
+// 数据库时间统一存 UTC（sqlite 的 datetime('now') 是 UTC，且不带时区标记），
+// 直接显示会比北京时间慢 8 小时。这里按 UTC 解析后转成用户本地时区。
+function fmtDeviceTime(s) {
+  if (!s) return '';
+  const t = Date.parse(String(s).replace(' ', 'T') + 'Z'); // 补 Z 才能按 UTC 解析
+  if (!Number.isFinite(t)) return String(s);
+  const d = new Date(t);
+  const p = (n) => String(n).padStart(2, '0');
+  const abs = `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  // 近期再加一句相对时间，比一串数字好用
+  const diff = Date.now() - t;
+  let rel = '';
+  if (diff >= 0) {
+    if (diff < 60e3) rel = '刚刚';
+    else if (diff < 3600e3) rel = `${Math.floor(diff / 60e3)} 分钟前`;
+    else if (diff < 86400e3) rel = `${Math.floor(diff / 3600e3)} 小时前`;
+    else if (diff < 7 * 86400e3) rel = `${Math.floor(diff / 86400e3)} 天前`;
+  }
+  return rel ? `${abs}（${rel}）` : abs;
+}
+
 function avatarOf(v) {
   const i = Number(v);
   return _acctAvatars[Number.isInteger(i) && i >= 0 && i < _acctAvatars.length ? i : 0];
@@ -100,7 +121,7 @@ async function renderAccount() {
             <div class="acct-sess">
               <div>
                 <div class="acct-sess-name">${esc(s.device)}${s.current ? ' <em>当前</em>' : ''}</div>
-                <div class="acct-sess-meta">${esc(s.lastSeen || '')}${s.ip ? ' · ' + esc(s.ip) : ''}</div>
+                <div class="acct-sess-meta">${esc(fmtDeviceTime(s.lastSeen))}${s.ip ? ' · ' + esc(s.ip) : ''}</div>
               </div>
               ${s.current ? '' : `<button class="ghost small acct-kick" data-sid="${esc(s.id)}">下线</button>`}
             </div>`).join('')}
