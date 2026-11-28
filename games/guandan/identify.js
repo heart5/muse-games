@@ -112,14 +112,49 @@ function detectFlushStraight(cards, level) {
   if (!sample.every((c) => c.suit === suit)) return null;
   const ranks = sample.map(naturalValue);
   if (new Set(ranks).size !== ranks.length) return null; // 同点数重复不算顺子
-  const sorted = [...ranks].sort((a, b) => a - b);
-  if (sorted[0] < 3 || sorted[sorted.length - 1] > 14) return null; // 2 和超过 A 不进顺子
-  if (sorted[sorted.length - 1] - sorted[0] > 4) return null;
-  // 跨度内空缺点数必须由万能牌正好补齐
-  const span = sorted[sorted.length - 1] - sorted[0] + 1;
-  const missing = span - sorted.length;
-  if (missing !== wilds.length) return null;
-  return { type: 'bomb', power: sorted[sorted.length - 1], bombLevel: 5, size: 5, label: '同花顺', isFlush: true };
+  if (wilds.length === 0) {
+    const r = straightSpan(ranks);
+    if (!r.ok) return null;
+    return { type: 'bomb', power: r.high, bombLevel: 5, size: 5, label: '同花顺', isFlush: true };
+  }
+  // 有万能牌：按普通顺子同样的补位逻辑判定
+  const uniq = [...new Set(ranks)].sort((a, b) => a - b);
+  const lo = Math.min(...uniq);
+  let best = 0;
+  for (let start = lo - 4; start <= lo; start++) {
+    const need = [];
+    for (let v = start; v < start + 5; v++) {
+      const vv = v === 1 ? 14 : v;
+      if (!uniq.includes(vv)) need.push(v);
+    }
+    if (need.length !== wilds.length) continue;
+    if (need.some((v) => v < 1 || v > 14)) continue;
+    const high = start + 4;
+    if (high > best) best = high;
+  }
+  if (!best) return null;
+  return { type: 'bomb', power: best, bombLevel: 5, size: 5, label: '同花顺', isFlush: true };
+}
+
+// 顺子的连续判定。
+// 掼蛋顺子范围是 A2345 ~ 10JQKA：2 可以参与，A 可当 1 也可当 14。
+// 唯一禁止的是 A 与 2 首尾相连（JQKA2、QKA23 之类不成立）。
+// 返回 { ok, high }，high 为顺子的最大自然值（用于比大小）。
+function straightSpan(ranks) {
+  const uniq = [...new Set(ranks)].sort((a, b) => a - b);
+  const check = (arr) => {
+    if (arr.length !== 5) return false;
+    for (let i = 1; i < arr.length; i++) if (arr[i] !== arr[i - 1] + 1) return false;
+    return arr[arr.length - 1] <= 14;
+  };
+  // A 当 14 用（10JQKA 之类）
+  if (check(uniq)) return { ok: true, high: uniq[uniq.length - 1] };
+  // A 当 1 用：把 A(14) 换成 1 再试一次（A2345）
+  if (uniq.includes(14)) {
+    const low = uniq.map((v) => (v === 14 ? 1 : v)).sort((a, b) => a - b);
+    if (check(low)) return { ok: true, high: 5 }; // A2345 以 5 为大小
+  }
+  return { ok: false, high: 0 };
 }
 
 // 顺子（正好 5 张，A 可高可低）
@@ -131,13 +166,32 @@ function detectStraight(cards, level) {
   if (sample.length + wilds.length !== 5) return null;
   const ranks = sample.map(naturalValue);
   if (new Set(ranks).size !== ranks.length) return null;
-  const sorted = [...ranks].sort((a, b) => a - b);
-  if (sorted[0] < 3 || sorted[sorted.length - 1] > 14) return null; // 2 不进顺子
-  if (sorted[sorted.length - 1] - sorted[0] > 4) return null;
-  const span = sorted[sorted.length - 1] - sorted[0] + 1;
-  const missing = span - sorted.length;
-  if (missing !== wilds.length) return null;
-  return { type: 'straight', power: sorted[sorted.length - 1], label: '顺子' };
+
+  // 没有万能牌：直接判定
+  if (wilds.length === 0) {
+    const r = straightSpan(ranks);
+    if (!r.ok) return null;
+    return { type: 'straight', power: r.high, label: '顺子' };
+  }
+
+  // 有万能牌：在候选跨度内补位，逐个起点试
+  const uniq = [...new Set(ranks)].sort((a, b) => a - b);
+  const lo = Math.min(...uniq);
+  const hi = Math.max(...uniq);
+  let best = 0;
+  for (let start = lo - 4; start <= lo; start++) {
+    const need = [];
+    for (let v = start; v < start + 5; v++) {
+      const vv = v === 1 ? 14 : v;          // A 当 1
+      if (!uniq.includes(vv)) need.push(v);
+    }
+    if (need.length !== wilds.length) continue;
+    if (need.some((v) => v < 1 || v > 14)) continue;
+    const high = start + 4 === 14 ? 14 : start + 4;
+    if (high > best) best = high;
+  }
+  if (!best) return null;
+  return { type: 'straight', power: best, label: '顺子' };
 }
 
 // 三带对

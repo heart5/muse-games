@@ -37,10 +37,32 @@ test('顺子 5 张', () => {
   assert.equal(r.type, 'straight');
 });
 
-test('顺子不能用 2', () => {
+test('顺子 23456（2 可参与）', () => {
   const r = identify([
-    card('♠', '3'), card('♥', '4'), card('♣', '5'), card('♦', '6'), card('♠', '2'),
-  ], '2');
+    card('♠', '2'), card('♥', '3'), card('♣', '4'), card('♦', '5'), card('♠', '6'),
+  ], '7');
+  assert.equal(r?.type, 'straight');
+});
+
+test('顺子 A2345（A 当 1）', () => {
+  const r = identify([
+    card('♠', 'A'), card('♥', '2'), card('♣', '3'), card('♦', '4'), card('♠', '5'),
+  ], '7');
+  assert.equal(r?.type, 'straight');
+  assert.equal(r.power, 5);   // 以 5 为大小
+});
+
+test('顺子 JQKA2 不成立（A 与 2 不相连）', () => {
+  const r = identify([
+    card('♠', 'J'), card('♥', 'Q'), card('♣', 'K'), card('♦', 'A'), card('♠', '2'),
+  ], '7');
+  assert.notEqual(r?.type, 'straight');
+});
+
+test('顺子 QKA23 不成立', () => {
+  const r = identify([
+    card('♠', 'Q'), card('♥', 'K'), card('♣', 'A'), card('♦', '2'), card('♠', '3'),
+  ], '7');
   assert.notEqual(r?.type, 'straight');
 });
 
