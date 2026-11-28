@@ -89,6 +89,7 @@ $('#btn-logout').onclick = () => {
 
 /* ---------- 大厅 ---------- */
 function enterLobby() {
+  renderTierPicker();
   showView('lobby');
   $('#user-name').textContent = USER.nickname || USER.username;
   connectWS();
@@ -170,8 +171,35 @@ function handleWS(msg) {
   }
 }
 
+// ── AI 档次选择 ──────────────────────────────────────────
+const AI_TIERS = [
+  { id: 1, name: '入门', desc: '只会出最小的牌，不爱用炸弹' },
+  { id: 2, name: '普通', desc: '会拆牌型，偶尔留大牌' },
+  { id: 3, name: '熟练', desc: '算手数，炸弹时机合理' },
+  { id: 4, name: '高手', desc: '记牌、配合队友、残局收口' },
+  { id: 5, name: '大师', desc: '全量记牌 + 对手推断，几乎不失误' },
+];
+let aiTier = Number(localStorage.getItem('aiTier') || 2);
+
+function renderTierPicker() {
+  const row = $('#tier-row');
+  if (!row) return;
+  row.innerHTML = AI_TIERS.map(
+    (t) => `<button class="tier-btn${t.id === aiTier ? ' on' : ''}" data-tier="${t.id}">${t.name}</button>`
+  ).join('');
+  const cur = AI_TIERS.find((t) => t.id === aiTier) || AI_TIERS[1];
+  $('#tier-cur').textContent = `${cur.name} · ${cur.desc}`;
+  row.querySelectorAll('.tier-btn').forEach((b) => {
+    b.onclick = () => {
+      aiTier = Number(b.dataset.tier);
+      localStorage.setItem('aiTier', String(aiTier));
+      renderTierPicker();
+    };
+  });
+}
+
 $('#btn-create').onclick = () => {
-  sendWS({ type: 'create_room', level: '2' });
+  sendWS({ type: 'create_room', level: '2', aiTier });
 };
 
 $('#btn-refresh').onclick = () => {

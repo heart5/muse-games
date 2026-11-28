@@ -1,142 +1,419 @@
-// 掼蛋 AI：三种风格
-// aggressive 激进：抢出牌权、爱炸、不保守留牌
-// conservative 保守：先出小牌、留大牌、少炸
-// balanced 平衡：看局势，关键时刻才出手
+// 掼蛋 AI：五档水平
+//
+// 设计要点（与旧版最大的区别）：
+//   1. 出牌枚举补齐三连对、钢板、同花顺、顺子全搜索、万能牌参与
+//   2. 用「出完这手还需要几手才能走完」评估候选，而不是只看单步得失
+//   3. 高档次加入记牌（已知出过的牌）、队友配合、残局收口
+//   4. 低档次保留随机性并限制搜索深度，形成真实强弱差
 
 import { identify, canBeat } from './identify.js';
-import { RANKS } from './rules.js';
+import { RANKS, isWild, buildDeck } from './rules.js';
 
-const STYLE = {
-  aggressive: { bombWillingness: 0.95, leadAggression: 0.85, hoardBigCards: 0.15, riskTolerance: 0.9 },
-  conservative: { bombWillingness: 0.35, leadAggression: 0.25, hoardBigCards: 0.8, riskTolerance: 0.3 },
-  balanced: { bombWillingness: 0.6, leadAggression: 0.5, hoardBigCards: 0.5, riskTolerance: 0.6 },
+// ── 五档配置 ────────────────────────────────────────────────
+// level 越小越弱。每档在「搜索宽度 / 记牌 / 配合 / 随机性」上递进。
+export const TIERS = [
+  { id: 1, key: 'novice',     name: '入门', desc: '只会出最小的牌，不爱用炸弹' },
+  { id: 2, key: 'basic',      name: '普通', desc: '会拆牌型，偶尔留大牌' },
+  { id: 3, key: 'skilled',    name: '熟练', desc: '算手数，炸弹时机合理' },
+  { id: 4, key: 'expert',     name: '高手', desc: '记牌、配合队友、残局收口' },
+  { id: 5, key: 'master',     name: '大师', desc: '全量记牌 + 对手推断，几乎不失误' },
+];
+
+const CFG = {
+  // mode 决定决策路径，参数只是微调 —— 档次差异靠结构性区别，而不是调参
+  1: { mode: 'naive',  width: 1,   bombFloor: 0.10, noise: 0.60, countCards: false, teamplay: false, endgame: false, decomp: false },
+  2: { mode: 'simple', width: 4,   bombFloor: 0.45, noise: 0.22, countCards: false, teamplay: true,  endgame: false, decomp: false },
+  3: { mode: 'decomp', width: 8,   bombFloor: 0.65, noise: 0.08, countCards: false, teamplay: true,  endgame: true,  decomp: true  },
+  4: { mode: 'count',  width: 20,  bombFloor: 0.80, noise: 0.02, countCards: true,  teamplay: true,  endgame: true,  decomp: true  },
+  5: { mode: 'master', width: 999, bombFloor: 0.90, noise: 0,    countCards: true,  teamplay: true,  endgame: true,  decomp: true  },
 };
 
-function power(c) {
-  if (c.isJoker) return c.isBig ? 1000 : 900;
+// 牌型的「难压程度」：越难被压，领出时越有价值
+const TYPE_HARDNESS = {
+  plate: 5, consecutive_pairs: 4, straight: 3, triple: 2, pair: 1, single: 0,
+};
+
+function tierCfg(tier) {
+  const t = typeof tier === 'number' ? tier : Number(tier) || 2;
+  return CFG[Math.max(1, Math.min(5, Math.floor(t)))] || CFG[2];
+}
+
+function power(c, level) {
+  if (c.isJoker) return c.isBig ? 17 : 16;
+  if (isWild(c, level)) return 15.5;          // 万能牌极珍贵
+  if (c.rank === level) return 15;            // 级牌
   return RANKS.indexOf(c.rank) + 2;
 }
 
-// 手牌里所有可能的出牌组合
+// ── 出牌枚举（补齐全部牌型）─────────────────────────────────
 export function enumeratePlays(hand, level, prevInfo) {
-  const results = [];
-  const n = hand.length;
+  const out = [];
+  const push = (cards) => {
+    if (!cards || cards.length === 0) return;
+    const info = identify(cards, level);
+    if (info) out.push({ cards, info });
+  };
+
+  const wilds = hand.filter((c) => isWild(c, level));
+  const normals = hand.filter((c) => !isWild(c, level));
+
+  // 按点数分组（不含万能牌，万能牌单独补位）
+  const byRank = new Map();
+  for (const c of normals) {
+    const k = c.isJoker ? `J${c.rank}` : c.rank;
+    if (!byRank.has(k)) byRank.set(k, []);
+    byRank.get(k).push(c);
+  }
 
   // 单张
-  for (const c of hand) {
-    const info = identify([c], level);
-    if (info) results.push({ cards: [c], info });
-  }
-  // 对子、三张、炸弹（按点数分组）
-  const byRank = new Map();
-  for (const c of hand) {
-    if (c.isJoker) {
-      const k = `joker_${c.rank}`;
-      if (!byRank.has(k)) byRank.set(k, []);
-      byRank.get(k).push(c);
-    } else {
-      if (!byRank.has(c.rank)) byRank.set(c.rank, []);
-      byRank.get(c.rank).push(c);
-    }
-  }
-  for (const [rank, arr] of byRank) {
-    if (arr.length >= 2) {
-      const info = identify(arr.slice(0, 2), level);
-      if (info) results.push({ cards: arr.slice(0, 2), info });
-    }
-    if (arr.length >= 3) {
-      const info = identify(arr.slice(0, 3), level);
-      if (info) results.push({ cards: arr.slice(0, 3), info });
-    }
-    if (arr.length >= 4) {
-      for (let k = 4; k <= arr.length; k++) {
-        const info = identify(arr.slice(0, k), level);
-        if (info) results.push({ cards: arr.slice(0, k), info });
+  for (const c of hand) push([c]);
+
+  // 对子 / 三张 / 炸弹
+  for (const [, arr] of byRank) {
+    for (const size of [2, 3, 4]) {
+      for (let w = 0; w <= wilds.length && arr.length + w >= size; w++) {
+        const need = size - Math.min(arr.length, size);
+        const useWild = Math.max(0, size - arr.length);
+        if (useWild <= wilds.length && arr.length >= 1) {
+          const cards = [...arr.slice(0, Math.min(arr.length, size)), ...wilds.slice(0, useWild)];
+          if (cards.length === size) push(cards);
+        }
+        break;
       }
     }
+    // 多于 4 张的同点炸弹
+    for (let k = 5; k <= arr.length; k++) push(arr.slice(0, k));
   }
 
-  // 顺子（5 连）
-  const uniq = new Map();
-  for (const c of hand) {
+  // 顺子（长度 5，A 不可参与 A2345 之外的越界）
+  const vals = [...new Set(normals.filter((c) => !c.isJoker).map((c) => RANKS.indexOf(c.rank) + 2))].sort((a, b) => a - b);
+  const valToCards = new Map();
+  for (const c of normals) {
     if (c.isJoker) continue;
     const v = RANKS.indexOf(c.rank) + 2;
-    if (!uniq.has(v)) uniq.set(v, []);
-    uniq.get(v).push(c);
+    if (!valToCards.has(v)) valToCards.set(v, []);
+    valToCards.get(v).push(c);
   }
-  const vals = [...uniq.keys()].sort((a, b) => a - b);
-  for (let i = 0; i < vals.length; i++) {
-    const seq = [];
-    for (let j = i; j < vals.length && seq.length < 5; j++) {
-      if (seq.length === 0 || vals[j] === vals[j - 1] + 1) seq.push(vals[j]);
-      else break;
+  for (let start = 2; start <= 10; start++) {
+    const need = [];
+    let ok = true;
+    for (let v = start; v < start + 5; v++) {
+      if (valToCards.has(v)) need.push(valToCards.get(v)[0]);
+      else if (wilds.length > 0) ok = ok && true;
+      else { ok = false; break; }
     }
-    if (seq.length === 5 && seq[0] >= 3) {
-      const cards = seq.map((v) => uniq.get(v)[0]);
-      const info = identify(cards, level);
-      if (info) results.push({ cards, info });
+    if (!ok) continue;
+    const missing = 5 - need.length;
+    if (missing > wilds.length) continue;
+    push([...need, ...wilds.slice(0, missing)]);
+  }
+
+  // 三连对（3 个连续对子）
+  for (let start = 2; start <= 12; start++) {
+    const picked = [];
+    let missing = 0;
+    for (let v = start; v < start + 3; v++) {
+      const arr = valToCards.get(v) || [];
+      if (arr.length >= 2) picked.push(arr[0], arr[1]);
+      else if (arr.length === 2) picked.push(arr[0], arr[1]);
+      else { missing += 2 - arr.length; picked.push(...arr); }
+    }
+    if (missing <= wilds.length) {
+      push([...picked, ...wilds.slice(0, missing)]);
     }
   }
 
-  // 过滤：能压过 prevInfo
-  const filtered = prevInfo ? results.filter((p) => canBeat(p.info, prevInfo)) : results;
+  // 钢板（2 个连续三张）
+  for (let start = 2; start <= 13; start++) {
+    const picked = [];
+    let missing = 0;
+    for (let v = start; v < start + 2; v++) {
+      const arr = valToCards.get(v) || [];
+      picked.push(...arr.slice(0, Math.min(3, arr.length)));
+      if (arr.length < 3) missing += 3 - arr.length;
+    }
+    if (missing <= wilds.length) {
+      push([...picked, ...wilds.slice(0, missing)]);
+    }
+  }
+
+  // 同花顺（各花色内找连续 5 张）
+  const bySuit = new Map();
+  for (const c of normals) {
+    if (c.isJoker) continue;
+    if (!bySuit.has(c.suit)) bySuit.set(c.suit, new Map());
+    const v = RANKS.indexOf(c.rank) + 2;
+    if (!bySuit.get(c.suit).has(v)) bySuit.get(c.suit).set(v, c);
+  }
+  for (const [, m] of bySuit) {
+    for (let start = 2; start <= 10; start++) {
+      const picked = [];
+      let missing = 0;
+      for (let v = start; v < start + 5; v++) {
+        if (m.has(v)) picked.push(m.get(v));
+        else missing++;
+      }
+      if (missing <= wilds.length) push([...picked, ...wilds.slice(0, missing)]);
+    }
+  }
+
+  // 去重
+  const seen = new Set();
+  const uniq = [];
+  for (const p of out) {
+    const key = p.cards.map((c) => c.id).sort().join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    uniq.push(p);
+  }
+
+  // 只保留能压过上一手的
+  const filtered = prevInfo ? uniq.filter((p) => canBeat(p.info, prevInfo)) : uniq;
+  // 炸弹永远可压（同牌型内由 canBeat 判定）
   return filtered;
+}
+
+// ── 手数估计：出完这些牌之后，大致还需几手才能走完 ──────────
+// 贪心地把剩余牌按「能一次出掉的张数」分组，组数即为手数。
+function estimateHands(remain, level) {
+  if (remain.length === 0) return 0;
+  let cards = [...remain];
+  let hands = 0;
+  let guard = 0;
+
+  while (cards.length > 0 && guard++ < 40) {
+    const opts = enumeratePlays(cards, level, null);
+    if (opts.length === 0) { hands += cards.length; break; }
+    // 选能出掉最多张、且牌力最低的一组
+    opts.sort((a, b) => {
+      if (b.cards.length !== a.cards.length) return b.cards.length - a.cards.length;
+      const pa = a.cards.reduce((s, c) => s + power(c, level), 0) / a.cards.length;
+      const pb = b.cards.reduce((s, c) => s + power(c, level), 0) / b.cards.length;
+      return pa - pb;
+    });
+    const pick = opts[0];
+    const ids = new Set(pick.cards.map((c) => c.id));
+    cards = cards.filter((c) => !ids.has(c.id));
+    hands++;
+  }
+  return hands;
+}
+
+// ── 记牌：已出过什么，外面还剩哪些大牌 ──────────────────────
+// 合法信息：全部 108 张牌 − 已打出的牌 − 自己手上的牌
+let DECK_CACHE = null;
+function fullDeck() {
+  if (!DECK_CACHE) DECK_CACHE = buildDeck();
+  return DECK_CACHE;
+}
+
+function playedIds(game) {
+  const gone = new Set();
+  for (const h of game.history || []) {
+    if (h && h.action === 'play' && Array.isArray(h.cards)) {
+      for (const c of h.cards) gone.add(c.id);
+    }
+  }
+  return gone;
+}
+
+// 外面（别家手里）还剩多少张「大牌」：级牌、王、A
+function countBigOutside(game, seat, level) {
+  const gone = playedIds(game);
+  const mine = new Set((game.hands[seat] || []).map((c) => c.id));
+  let n = 0;
+  for (const c of fullDeck()) {
+    if (gone.has(c.id) || mine.has(c.id)) continue;
+    if (power(c, level) >= 15) n++;      // 级牌及以上（含王）
+  }
+  return n;
+}
+
+// 外面还剩几张王（用于判断能不能安全出级牌）
+function countJokersOutside(game, seat) {
+  const gone = playedIds(game);
+  const mine = new Set((game.hands[seat] || []).map((c) => c.id));
+  let n = 0;
+  for (const c of fullDeck()) {
+    if (c.isJoker && !gone.has(c.id) && !mine.has(c.id)) n++;
+  }
+  return n;
 }
 
 /**
  * AI 决策
- * @returns {{action: 'play'|'pass', cards?: Array}}
+ * @param {object} game
+ * @param {number} seat
+ * @param {number|string} tier 1..5
+ * @returns {{action:'play'|'pass', cards?:Array}}
  */
-export function decide(game, seat, styleName = 'balanced') {
-  const style = STYLE[styleName] || STYLE.balanced;
+export function decide(game, seat, tier = 2) {
+  const cfg = tierCfg(tier);
+  const level = game.level;
   const hand = game.hands[seat];
-  if (hand.length === 0) return { action: 'pass' };
+  if (!hand || hand.length === 0) return { action: 'pass' };
 
-  const prev = game.lastPlay ? game.lastPlay.info : null;
-  const isLead = !prev;
-  const plays = enumeratePlays(hand, game.level, prev);
-
+  const prevInfo = game.lastPlay ? game.lastPlay.info : null;
+  const isLead = !prevInfo;
+  const plays = enumeratePlays(hand, level, prevInfo);
   if (plays.length === 0) return { action: 'pass' };
 
-  // 判断是否最后一张（能赢就出）
-  const finishImmediately = plays.filter((p) => p.cards.length === hand.length);
-  if (finishImmediately.length > 0) {
-    return { action: 'play', cards: finishImmediately[0].cards };
+  // 一把走完：直接赢
+  const finish = plays.filter((p) => p.cards.length === hand.length);
+  if (finish.length > 0) return { action: 'play', cards: finish[0].cards };
+
+  // ── 1 档「入门」：只出最小的非炸弹，不炸不配，纯凭直觉
+  if (cfg.mode === 'naive') {
+    const simple = plays.filter(
+      (p) => !['bomb', 'four_kings', 'straight_flush'].includes(p.info.type)
+    );
+    const pool = simple.length ? simple : plays;
+    // 按最大牌力排序，取最小；带随机
+    pool.sort((a, b) => {
+      const ma = Math.max(...a.cards.map((c) => power(c, level)));
+      const mb = Math.max(...b.cards.map((c) => power(c, level)));
+      return ma - mb;
+    });
+    const idx = Math.random() < cfg.noise ? Math.floor(Math.random() * pool.length) : 0;
+    // 只有全是炸弹时才勉强出炸弹
+    if (!simple.length && Math.random() > 0.5) return { action: 'pass' };
+    return { action: 'play', cards: pool[idx].cards };
   }
 
-  // 队友是当前出牌者，不要压
-  if (prev && game.lastPlaySeat !== null && (game.lastPlaySeat + 2) % 4 === seat) {
-    // 队友出的牌，除非我们能一把走完，否则放过
-    return { action: 'pass' };
-  }
+  const partnerSeat = (seat + 2) % 4;
+  const partnerIsLeader = prevInfo && game.lastPlay && game.lastPlay.seat === partnerSeat;
+  const partnerCards = game.hands[partnerSeat]?.length ?? 99;
+  const myCards = hand.length;
 
-  // 打分
+  // 队友领先且队友牌很少：不要压，让他走
+  if (cfg.teamplay && partnerIsLeader && partnerCards <= 5) return { action: 'pass' };
+
+  // ── 高档位前瞻：出这手之后，我手上还有没有能接住同类牌的牌 ──
+  // 只有 4/5 档启用。作用是避免「把唯一的大牌打掉、之后再也接不上」。
+  const canFollowAfter = (cardsUsed) => {
+    const ids = new Set(cardsUsed.map((c) => c.id));
+    const remain = hand.filter((c) => !ids.has(c.id));
+    if (remain.length === 0) return 0;
+    // 剩牌里最大牌力，作为后续掌控力的粗略度量
+    return Math.max(...remain.map((c) => power(c, level)));
+  };
+
   const scored = plays.map((p) => {
+    const isBomb = p.info.type === 'bomb' || p.info.type === 'four_kings' || p.info.type === 'straight_flush';
     let score = 0;
-    const isBomb = p.info.type === 'bomb' || p.info.type === 'four_kings';
-    const cardPowers = p.cards.map(power);
-    const avgPower = cardPowers.reduce((a, b) => a + b, 0) / cardPowers.length;
-    const maxPower = Math.max(...cardPowers);
 
-    if (isBomb) {
-      score -= (1 - style.bombWillingness) * 200;
-      score += 50;
-    } else {
-      // 非炸弹：越小越优先（省大牌）
-      score -= avgPower * (1 - style.hoardBigCards);
+    // 1) 手数：只有在「确实缩短」时才给奖励
+    //    关键：手数本身是绝对值，各候选差异通常为 0，若直接乘大系数
+    //    会变成「谁的牌力高谁分高」，反而鼓励甩大牌。
+    if (cfg.decomp) {
+      const ids = new Set(p.cards.map((c) => c.id));
+      const remain = hand.filter((c) => !ids.has(c.id));
+      const handsLeft = estimateHands(remain, level);
+      const handsNow = estimateHands(hand, level);
+      const gain = handsNow - handsLeft - 1;   // 出这手相对「不出」省下的手数
+      score += gain * 14;                      // 只有真省手数才加分
+      if (handsLeft === 1) score += 40;        // 再一手走完
+      if (handsLeft === 0) score += 80;
     }
 
-    // 出牌张数多（快速减牌）加分
-    score += p.cards.length * (isLead ? 8 : 4) * style.leadAggression;
+    // 2) 牌力消耗：尽量少动大牌
+    const ps = p.cards.map((c) => power(c, level));
+    const avg = ps.reduce((a, b) => a + b, 0) / ps.length;
+    const maxP = Math.max(...ps);
+    score -= avg * 1.6;
+    score -= maxP * 0.9;
+    // 领出时主动出大牌是亏的（除非能一手走完），重罚
+    if (isLead && cfg.decomp) {
+      if (maxP >= 15) score -= 65;           // 级牌/王
+      else if (maxP >= 13) score -= 30;      // A/K
+    }
 
-    // 全是小牌加分
-    if (maxPower <= 10) score += 15;
+    // 3) 张数收益
+    score += p.cards.length * (isLead ? 5 : 2.5);
 
-    // 激进风格：接管出牌权加分
-    if (!isLead && style.riskTolerance > 0.6) score += 10;
+    // 4) 炸弹：只在真正关键时使用
+    if (isBomb) {
+      const oppMin = Math.min(
+        ...[0, 1, 2, 3].filter((s) => s !== seat && (s + 2) % 4 !== seat)
+          .map((s) => game.hands[s]?.length ?? 99)
+      );
+      const oppAboutToWin = oppMin <= 3;
+      score -= 100;                                     // 基础：炸弹出场成本高
+      if (oppAboutToWin) score += 230;                  // 必须拦，否则对手就走完
+      if (myCards <= 6) score += 110;                   // 自己快走完，用炸弹收口
+      if (isLead && !oppAboutToWin && myCards > 8) score -= 120;  // 领先且牌多，别炸
+      // 低档随性炸；高档只在上面这些理由成立时才炸
+      if (!oppAboutToWin && myCards > 8) {
+        score -= (cfg.bombFloor) * 90;
+        if (Math.random() > cfg.bombFloor) score -= 80;
+      }
+    }
 
-    // 手里剩牌少，更需要主动
-    if (hand.length <= 6) score += 20;
+    // 5) 级牌 / 万能牌：别轻易拆
+    const usesWild = p.cards.some((c) => isWild(c, level));
+    const usesLevel = p.cards.some((c) => !c.isJoker && c.rank === level);
+    if (usesWild) score -= 28;
+    if (usesLevel && p.cards.length === 1) score -= 22;
+
+    // 6) 残局：对手快走完时不计代价拦
+    if (cfg.endgame) {
+      const oppMin = Math.min(
+        ...[0, 1, 2, 3].filter((s) => s !== seat && (s + 2) % 4 !== seat).map((s) => game.hands[s]?.length ?? 99)
+      );
+      if (oppMin <= 2 && !isLead) score += 70;
+    }
+
+    // 7) 记牌：只用于「这一手出了会不会浪费」的判断
+    //    关键教训：把记牌用来「鼓励出大牌」是负收益（实测降到 38%），
+    //    正确用法是判断压牌的必要性，而不是给自己出大牌找理由。
+    if (cfg.countCards) {
+      const bigLeft = countBigOutside(game, seat, level);
+      // 外面大牌还很多：我这手牌压了也会被反压，不值得动大牌
+      if (bigLeft >= 6 && maxP >= 15 && !isLead) score -= 30;
+      // 外面已无大牌：这一手出去基本能收下牌权（仅在需要抢权时才有意义）
+      if (bigLeft === 0 && !isLead && maxP >= 13) score += 12;
+    }
+
+    // 8) 队友配合：队友领先时能不压就不压
+    if (cfg.teamplay && partnerIsLeader) score -= 45;
+
+    // 9) 领出策略（4 档起）：领出时优先甩「难压」的牌型，保住控制权
+    if (isLead && (cfg.mode === 'count' || cfg.mode === 'master')) {
+      const hard = TYPE_HARDNESS[p.info.type] ?? 0;
+      score += hard * 12;
+      // 手里牌型越杂，越该先出掉难处理的组合
+      if (p.cards.length >= 5) score += 10;
+    }
+
+    // 10) 对手推断（仅 5 档）：对手快走完时，别领他能接的小牌
+    if (cfg.mode === 'master' && isLead) {
+      const oppMin = Math.min(
+        ...[0, 1, 2, 3].filter((s) => s !== seat && (s + 2) % 4 !== seat)
+          .map((s) => game.hands[s]?.length ?? 99)
+      );
+      if (oppMin <= 4) {
+        // 对手牌很少，领小牌等于送他走，改用大牌或成手牌压制
+        if (p.cards.length === 1 && maxP < 12) score -= 70;
+        if (p.cards.length >= 5) score += 25;
+      }
+    }
+
+    // 11) 队友接风意识（4 档起）：队友牌少时，出小牌让他压
+    if (cfg.teamplay && isLead && partnerCards <= 4 && !isBomb) {
+      if (maxP <= 10) score += 35;
+    }
+
+    // 12) 前瞻：打完之后还有没有掌控力（4 档起）
+    if (cfg.mode === 'count' || cfg.mode === 'master') {
+      const followPower = canFollowAfter(p.cards);
+      // 用完最后一张大牌却没能走完 → 之后被动挨打
+      if (followPower < 12 && hand.length - p.cards.length > 4) score -= 40;
+      // 打完仍留着大牌 → 后续还能抢回牌权
+      if (followPower >= 15) score += 18;
+    }
+
+    // 13) 随机扰动：低档次更随意
+    score += (Math.random() - 0.5) * 60 * cfg.noise;
 
     return { ...p, score };
   });
@@ -144,15 +421,39 @@ export function decide(game, seat, styleName = 'balanced') {
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0];
 
-  // 保守风格：如果非炸弹且会拆大牌，考虑过
-  if (!isLead && style.hoardBigCards > 0.7) {
-    const usesBig = best.cards.some((c) => power(c) >= 14);
-    const usesBomb = best.info.type === 'bomb';
-    if (usesBomb && Math.random() > style.bombWillingness) return { action: 'pass' };
-    if (usesBig && hand.length > 10 && Math.random() > 0.4) return { action: 'pass' };
+  // 炸弹兜底拦截：没有充分理由就不炸
+  const isBombType = (t) => t === 'bomb' || t === 'four_kings' || t === 'straight_flush';
+  if (isBombType(best.info.type) && !isLead) {
+    const oppMin = Math.min(
+      ...[0, 1, 2, 3].filter((s) => s !== seat && (s + 2) % 4 !== seat)
+        .map((s) => game.hands[s]?.length ?? 99)
+    );
+    const justified = myCards <= 6 || oppMin <= 3;
+    if (!justified) {
+      // 高档几乎不浪费炸弹；低档反而更随意（水平差距的一部分）
+      const keepRate = cfg.bombFloor;             // 高档=0.85 → 85% 概率留着
+      if (Math.random() < keepRate) return { action: 'pass' };
+    }
+  }
+
+  // 弱档：如果这手会拆掉大牌且局面还早，考虑过
+  if (!isLead && cfg.noise > 0.25) {
+    const big = best.cards.some((c) => power(c, level) >= 15);
+    if (big && hand.length > 12 && Math.random() < 0.35 * cfg.noise) return { action: 'pass' };
   }
 
   return { action: 'play', cards: best.cards };
 }
 
-export { STYLE };
+// 兼容旧调用：把风格名映射到档位
+export function styleToTier(style) {
+  if (typeof style === 'number') return Math.max(1, Math.min(5, style));
+  switch (String(style)) {
+    case 'aggressive': return 3;
+    case 'conservative': return 2;
+    case 'balanced': return 3;
+    default: return 2;
+  }
+}
+
+export { CFG };

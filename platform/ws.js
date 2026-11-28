@@ -112,7 +112,7 @@ function handleMessage(ws, msg) {
         break;
 
       case 'create_room': {
-        const room = lobby.create({ host: ws.user, level: msg.level || '2' });
+        const room = lobby.create({ host: ws.user, level: msg.level || '2', aiTier: msg.aiTier });
         room.seats[0] = { userId: ws.userId, name: ws.user.nickname, isAI: false, connected: true };
         send(ws, { type: 'room_created', roomId: room.id });
         sendRoom(room, ws.userId);
@@ -216,7 +216,7 @@ function handleMessage(ws, msg) {
         if (room.game.phase !== PHASE.PLAYING) {
           return send(ws, { type: 'error', message: '牌局未在进行中' });
         }
-        send(ws, { type: 'analysis', data: analyzeFor(room.game, seat, msg.style || 'balanced') });
+        send(ws, { type: 'analysis', data: analyzeFor(room.game, seat, msg.tier || 5) });
         break;
       }
 
@@ -260,7 +260,7 @@ function scheduleAI(room) {
   setTimeout(() => {
     if (!room.game || room.game.phase !== PHASE.PLAYING) return;
     if (room.game.currentSeat !== seat) return;
-    const mv = decide(room.game, seat, p.style || 'balanced');
+    const mv = decide(room.game, seat, p.aiTier ?? room.aiTier ?? 2);
     const res = play(room.game, seat, mv.cards, mv.action);
     if (res.ok) {
       afterAction(room, res);
@@ -269,10 +269,11 @@ function scheduleAI(room) {
 }
 
 // 给指定座位生成建议
-export function analyzeFor(game, seat, style = 'balanced') {
+export function analyzeFor(game, seat, tier = 5) {
   const hand = game.hands[seat];
   const prev = game.lastPlay ? game.lastPlay.info : null;
-  const suggestion = decide(game, seat, style);
+  // 建议始终用最高档计算，给玩家最好的参考
+  const suggestion = decide(game, seat, Number(tier) || 5);
   const counts = [0, 1, 2, 3].map((s) => game.hands[s].length);
   return {
     seat,

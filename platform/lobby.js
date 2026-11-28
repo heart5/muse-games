@@ -3,6 +3,14 @@ import { createGame, play, PHASE } from '../games/guandan/game.js';
 import { decide } from '../games/guandan/ai.js';
 
 const AI_STYLES = ['aggressive', 'conservative', 'balanced'];
+// 五档 AI，名称按档位分组
+const AI_TIER_NAMES = {
+  1: ['愣头青', '初生牛犊', '新丁'],
+  2: ['按部就班', '照本宣科', '寻常手'],
+  3: ['有板有眼', '渐入佳境', '老练人'],
+  4: ['算无遗策', '明察秋毫', '老江湖'],
+  5: ['一代宗师', '独孤求败', '神机妙算'],
+};
 const AI_NAMES = {
   aggressive: ['猛张飞', '急先锋', '锋刃'],
   conservative: ['老谋深算', '稳如泰山', '守拙'],
@@ -23,10 +31,11 @@ export function advanceLevel(lv, n) {
 let roomSeq = 1;
 
 export class Room {
-  constructor({ host, level = '2' }) {
+  constructor({ host, level = '2', aiTier = 2 }) {
     this.id = `room_${roomSeq++}`;
     this.hostId = host.id;
     this.level = level;            // 本局（一局）打的级数
+    this.aiTier = Math.max(1, Math.min(5, Number(aiTier) || 2));
     this.teamLevels = [level, level]; // 两队级数：0=东/西(偶数位) 1=南/北(奇数位)
     this.roundNo = 0;              // 本场已打局数（一场 = 从 2 打到过 A）
     this.lastResult = null;        // 上局结果，用于进贡
@@ -71,12 +80,18 @@ export class Room {
   // 用 AI 补满
   fillWithAI() {
     const filled = [];
+    const pool = AI_TIER_NAMES[this.aiTier] || AI_TIER_NAMES[2];
     for (let i = 0; i < 4; i++) {
       if (!this.seats[i]) {
-        const style = AI_STYLES[i % 3];
-        const pool = AI_NAMES[style];
         const name = pool[Math.floor(Math.random() * pool.length)] + (i + 1);
-        this.seats[i] = { userId: null, name, isAI: true, style, connected: true };
+        this.seats[i] = {
+          userId: null,
+          name,
+          isAI: true,
+          style: AI_STYLES[i % 3],   // 保留风格字段用于展示与记账
+          aiTier: this.aiTier,
+          connected: true,
+        };
         filled.push(i);
       }
     }
@@ -92,6 +107,7 @@ export class Room {
       name: s.name,
       isAI: s.isAI,
       style: s.style,
+      aiTier: s.aiTier ?? this.aiTier,
     }));
     this.game = createGame({
       seed: seed ?? Math.floor(Math.random() * 1e9),
@@ -170,6 +186,7 @@ export class Room {
         roundNo: this.roundNo,
         passed: !!this.passed,
         lastWinTeam: this.lastWinTeam,
+        aiTier: this.aiTier,
       };
     }
     const g = this.game;
@@ -201,6 +218,7 @@ export class Room {
       nextLevel: this.level,
       passed: !!this.passed,
       lastWinTeam: this.lastWinTeam,
+      aiTier: this.aiTier,
       // 本局结束后亮出各家剩余手牌，供摊牌查看（对局中恒为 null）
       revealedHands:
         this.status === 'finished'
@@ -215,8 +233,8 @@ export class Lobby {
     this.rooms = new Map();
   }
 
-  create({ host, level }) {
-    const room = new Room({ host, level });
+  create({ host, level, aiTier }) {
+    const room = new Room({ host, level, aiTier });
     this.rooms.set(room.id, room);
     return room;
   }
