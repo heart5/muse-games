@@ -83,8 +83,9 @@ export class Room {
   sit(userId, name, seat) {
     if (this.status === 'playing') return { ok: false, error: '牌局进行中' };
     const current = this.seatOf(userId);
-    const target = seat ?? this.seats.findIndex((s) => s === null);
-    if (target < 0 || target > 3) return { ok: false, error: '没有空位' };
+    // 没指定座位：已在座就留在原位（重进房间不该被当成抢座），否则找第一个空位
+    const target = seat ?? (current >= 0 ? current : this.seats.findIndex((s) => s === null));
+    if (target < 0 || target > 3) return { ok: false, error: '房间已满（4 人）' };
     if (this.seats[target] && target !== current) return { ok: false, error: '座位已被占' };
 
     // 已在座且选的是同一座位：无操作
@@ -349,6 +350,30 @@ export class Lobby {
     return this.rooms.get(id);
   }
 
+  // 清理「幽灵房间」：座位上挂的用户已从 users 表删除，谁也进不去
+  // （服务端认为座位已满/进行中），必须连同封盘记录一起清掉。
+  // 房间很少，逐个查一次库即可；10 秒内只做一次，避免频繁列表时反复查。
+  pruneGhosts(force = false) {
+    const now = Date.now();
+    if (!force && now - (this._lastGhostPrune || 0) < 10e3) return 0;
+    this._lastGhostPrune = now;
+    const alive = (id) => {
+      if (id == null) return true;
+      try { return !!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id); }
+      catch { return true; } // 查库失败时保守保留，不要误删正常房间
+    };
+    let removed = 0;
+    for (const [id, room] of [...this.rooms]) {
+      const humans = room.seats.filter((s) => s && !s.isAI);
+      if (!humans.length) continue;
+      if (humans.some((s) => alive(s.userId))) continue;
+      this.remove(id);
+      removed++;
+    }
+    if (removed) console.log(`[lobby] 清理幽灵房间 ${removed} 个（座位上的用户已被删除）`);
+    return removed;
+  }
+
   // 服务启动时把封盘中的房间读回内存
   loadSuspended() {
     let rows = [];
@@ -362,6 +387,17 @@ export class Lobby {
     for (const row of rows) {
       try {
         const snap = JSON.parse(row.snapshot);
+        // 房主账号已注销：这条封盘记录没有意义，直接丢弃
+        let hostGone = false;
+        try {
+          hostGone = snap.hostId != null && !db.prepare('SELECT 1 FROM users WHERE id = ?').get(snap.hostId);
+        } catch { /* 查库失败按存在处理 */ }
+        if (hostGone) {
+          db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(row.id);
+          console.log(`[suspend] 房间 ${row.id} 的房主已注销，已丢弃`);
+          failed++;
+          continue;
+        }
         const { room, error } = restoreRoom(snap, Room);
         if (!room) {
           console.error(`[suspend] 房间 ${row.id} 恢复失败：${error}，已跳过`);
@@ -381,6 +417,7 @@ export class Lobby {
   }
 
   list(userId = null) {
+    this.pruneGhosts();
     return [...this.rooms.values()]
       .filter((r) => r.status !== 'finished')
       .map((r) => {
@@ -396,6 +433,9 @@ export class Lobby {
           pausedAt: r.pausedAt ?? null,
           // 当前用户是否在这桌（含封盘），用于大厅标注和「回到牌桌」
           mine: mySeat >= 0,
+          // 满员 / 当前用户能否加入，供大厅按钮判断
+          full: r.seats.filter(Boolean).length >= 4,
+          canJoin: mySeat >= 0 || r.status === 'waiting',
           mySeat: mySeat >= 0 ? mySeat : null,
           canResume: r.status === 'paused' && mySeat >= 0,
         };

@@ -284,19 +284,28 @@ function renderRooms(rooms) {
         const mineTag = r.mine
           ? `<span class="room-mine">我参与 · ${seatName[r.mySeat] || ''}${r.mySeat === 0 ? '(房主)' : ''}</span>`
           : '';
-        const btnText = r.canResume ? '恢复牌局' : r.mine ? '回到牌桌' : '加入';
+        // 按钮状态：能进的才可点，进不去的直接说明原因，不再让人白点一次
+        let btnText, btnAttr = '';
+        if (r.canResume) btnText = '恢复牌局';
+        else if (r.mine) btnText = '回到牌桌';
+        else if (r.paused) { btnText = '已封盘'; btnAttr = ' disabled'; }
+        else if (r.status === 'playing') { btnText = '对局中'; btnAttr = ' disabled'; }
+        else if (r.full) { btnText = '已满'; btnAttr = ' disabled'; }
+        else btnText = '加入';
+        // 满员时在标题旁给个提示，和按钮状态对应
+        const fullTag = r.full && !r.mine ? '<span class="room-full">满</span>' : '';
         return `
     <div class="room-item${r.mine ? ' mine' : ''}">
       <div class="info">
-        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} ${mineTag}</div>
+        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} ${mineTag}${fullTag}</div>
         <div class="meta">${statusText} · 在座 ${r.players}/4 人（真人 ${r.humans}）</div>
       </div>
-      <button data-join="${r.id}">${btnText}</button>
+      <button data-join="${r.id}"${btnAttr}>${btnText}</button>
     </div>`;
       }
     )
     .join('');
-  el.querySelectorAll('[data-join]').forEach((b) => {
+  el.querySelectorAll('[data-join]:not([disabled])').forEach((b) => {
     b.onclick = () => {
       currentRoomId = b.dataset.join;
       try { sessionStorage.setItem('muse_room', currentRoomId); } catch {}

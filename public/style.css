@@ -246,3 +246,11 @@ button.danger {
   background: var(--gold); border-radius: 4px; padding: 1px 6px;
   margin-left: 6px; vertical-align: middle; font-weight: 700;
 }
+
+/* 大厅：满员标记 */
+.room-full {
+  display: inline-block; font-size: 11px; color: #d9c7a3;
+  background: #4a3c22; border-radius: 4px; padding: 1px 6px;
+  margin-left: 6px; vertical-align: middle; font-weight: 700;
+}
+.room-item button[disabled] { opacity: .45; cursor: not-allowed; }

@@ -130,18 +130,25 @@ function handleMessage(ws, msg) {
         touchRoom(room);
         if (!room) return send(ws, { type: 'error', message: '房间不存在' });
 
-        // 封盘中的房间：原座位玩家直接回到自己的座位，不要再走 sit（会被拒）
+        // 已在座：不管等待中/进行中/已封盘，都直接回到自己的座位。
+        // 以前只处理 playing 和 paused，等待中的满员房（1 真人 + 3 AI）会被
+        // 当成抢座而报「没有空位」，导致自己进不去自己的房间。
         const mySeat = room.seatOf(ws.userId);
-        if (room.status === 'paused' && mySeat >= 0) {
+        if (mySeat >= 0) {
           room.seats[mySeat].connected = true;
           send(ws, { type: 'room', room: room.publicState(ws.userId) });
           break;
         }
-        if (room.status === 'playing' && mySeat >= 0) {
-          // 对局中重连：也不改座位，直接回状态
-          room.seats[mySeat].connected = true;
-          send(ws, { type: 'room', room: room.publicState(ws.userId) });
-          break;
+
+        // 不在座：按房间状态给出明确原因，别让用户只看到「进不去」
+        if (room.status === 'paused') {
+          return send(ws, { type: 'error', message: '该房间已封盘，只有原玩家能恢复' });
+        }
+        if (room.status === 'playing') {
+          return send(ws, { type: 'error', message: '该房间正在对局中，暂时不能加入' });
+        }
+        if (room.seats.filter(Boolean).length >= 4) {
+          return send(ws, { type: 'error', message: '房间已满（4 人）' });
         }
 
         const res = room.sit(ws.userId, ws.user.nickname, msg.seat);
