@@ -21,6 +21,7 @@ for (const r of all(`SELECT match_id, seat, user_id FROM match_players WHERE use
 const actionTypes = new Map();
 const deals = [];
 const events = [];
+const levelFixes = [];
 let replayed = 0, failed = 0;
 const failSamples = [];
 
@@ -28,12 +29,46 @@ for (const m of matches) {
   const acts = all(`SELECT seq, seat, action, payload FROM match_actions WHERE match_id=? ORDER BY seq`, m.id);
   for (const a of acts) actionTypes.set(a.action, (actionTypes.get(a.action) || 0) + 1);
   if (!acts.length) continue;
-  const first = acts.find((a) => a.action === 'play');
-  const level = String(m.level_start);
+  // 先出者：有进贡 → 进贡方先出；抗贡 → 头游先出；无进贡 → 第一条 play 的座位
+  const firstPlay = acts.find((a) => a.action === 'play');
+  const tributAct = acts.find((a) => a.action === 'tribute');
+  const antiAct = acts.find((a) => a.action === 'anti_tribute');
+  let dealer = firstPlay ? firstPlay.seat : 0;
+  if (tributAct) {
+    const pl = JSON.parse(tributAct.payload || '{}');
+    if (pl.from != null) dealer = pl.from;
+  } else if (antiAct) {
+    // 抗贡：头游先出，头游 = 上一局名次 1；本局名次在 result 里
+    dealer = firstPlay ? firstPlay.seat : dealer;
+  }
+  const first = firstPlay;
+  // 级牌还原，三级策略：
+  //   1) 从动作日志反推（power===800 的普通牌型，其 rank 必定是级牌）——最可靠
+  //   2) level_start（2026-11-30 起已修复编码；旧数据 J/Q/K/A 曾错记成 2）
+  //   3) 兜底 2
+  const LV = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+  const RANK_SET = new Set(['2','3','4','5','6','7','8','9','10','J','Q','K','A']);
+  const inferLevel = () => {
+    const votes = new Map();
+    for (const a of acts) {
+      const p = JSON.parse(a.payload || '{}');
+      if (!p.info || p.info.power !== 800 || !p.cards?.length) continue;
+      const rank = String(p.cards[0]).replace(/^[♠♥♣♦]/, '').replace(/_\d+$/, '');
+      if (RANK_SET.has(rank)) votes.set(rank, (votes.get(rank) || 0) + 1);
+    }
+    if (votes.size === 1) return [...votes.keys()][0];
+    return null;
+  };
+  const recordedLevel = LV[Number(m.level_start)] || String(m.level_start);
+  const inferred = inferLevel();
+  const level = inferred || recordedLevel;
+  if (inferred && inferred !== recordedLevel) {
+    levelFixes.push({ id: m.id, recorded: recordedLevel, inferred });
+  }
 
   let g;
   try {
-    g = createGame({ seed: m.seed, level, dealerSeat: first.seat, players: [0, 1, 2, 3].map((s) => ({ seat: s, name: `S${s}`, isAI: true })) });
+    g = createGame({ seed: m.seed, level, dealerSeat: dealer, players: [0, 1, 2, 3].map((s) => ({ seat: s, name: `S${s}`, isAI: true })) });
   } catch (e) { failed++; failSamples.push({ id: m.id, err: 'createGame ' + e.message }); continue; }
 
   // 校验发牌：所有出现过的牌都能在某家手里找到
@@ -108,14 +143,35 @@ for (const m of matches) {
       const [moved] = src.splice(idx2, 1);
       g.hands[to].push(moved);
       byId.set(moved.id, moved);
+      // 进贡/还贡都结束后才进入出牌阶段
+      const rest = acts.slice(acts.indexOf(a) + 1);
+      if (!rest.some((x) => x.action === 'tribute' || x.action === 'return')) {
+        g.phase = PHASE.PLAYING;
+        // 进贡方先出：取第一条 tribute 的 from
+        const firstTrib = acts.find((x) => x.action === 'tribute');
+        if (firstTrib) {
+          const tf = JSON.parse(firstTrib.payload || '{}').from;
+          if (tf != null) g.currentSeat = tf;
+        }
+      }
     } else if (a.action === 'anti_tribute') {
-      // 抗贡：无换牌
+      // 抗贡：不换牌，但要把阶段推进到出牌，并把先出权交给抗贡后的头游
+      g.phase = PHASE.PLAYING;
+      const nxt = acts.slice(acts.indexOf(a) + 1).find((x) => x.action === 'play' || x.action === 'pass');
+      g.currentSeat = nxt ? nxt.seat : a.seat;
     } else if (a.action === 'lead') {
       stats[seat].leadCount++;
     }
   }
 
-  if (!ok) { failed++; if (failSamples.length < 8) failSamples.push({ id: m.id, err: stepErr }); continue; }
+  if (!ok) {
+    failed++;
+    // 分类：老局（round_no=0）且无进贡动作 → 进贡换牌信息缺失，原理上不可回放
+    const hasTrib = acts.some((x) => x.action === 'tribute' || x.action === 'return' || x.action === 'anti_tribute');
+    const legacyTrib = !hasTrib && (m.round_no === 0 || m.round_no == null);
+    failSamples.push({ id: m.id, err: stepErr, legacyTributeMissing: legacyTrib });
+    continue;
+  }
   replayed++;
 
   let ranks = null;
@@ -131,6 +187,14 @@ for (const m of matches) {
   });
 }
 
-const out = { db: dbPath, matches: matches.length, replayed, failed, actionTypes: Object.fromEntries(actionTypes), failSamples, deals, events };
+const out = { db: dbPath, matches: matches.length, replayed, failed, actionTypes: Object.fromEntries(actionTypes), failSamples, deals, events, levelFixes };
 await import('node:fs').then((fs) => fs.writeFileSync(outPath, JSON.stringify(out, null, 1)));
-console.log(JSON.stringify({ matches: matches.length, replayed, failed, actionTypes: Object.fromEntries(actionTypes), failSamples }, null, 1));
+const legacyMissing = failSamples.filter((f) => f.legacyTributeMissing).length;
+console.log(JSON.stringify({
+  matches: matches.length, replayed, failed,
+  failedLegacyTributeMissing: legacyMissing,
+  failedOther: failed - legacyMissing,
+  levelFixes: levelFixes.length,
+  actionTypes: Object.fromEntries(actionTypes),
+  failSamples: failSamples.filter((f) => !f.legacyTributeMissing),
+}, null, 1));

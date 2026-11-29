@@ -453,6 +453,17 @@ export function analyzeFor(game, seat, tier = 5) {
   };
 }
 
+// 级牌编码：牌面 2~10 存数字，J/Q/K/A 存 11/12/13/14。
+// 原写法 Number(g.level) || 2 会把 J/Q/K/A 全部变成 2，
+// 导致打 J/Q/K/A 的对局 level_start 记错、回放时牌型判定全乱。
+const LEVEL_NUM = { J: 11, Q: 12, K: 13, A: 14 };
+function levelToNum(level) {
+  const s = String(level ?? '2').trim().toUpperCase();
+  if (LEVEL_NUM[s]) return LEVEL_NUM[s];
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 2 ? n : 2;
+}
+
 export function recordMatch(room) {
   const g = room.game;
   // node:sqlite 不接受 undefined，统一转 null
@@ -460,7 +471,7 @@ export function recordMatch(room) {
 
   const info = db.prepare(
     'INSERT INTO matches (game, room_id, started_at, seed, level_start, round_no, tribute, result) VALUES (?,?,?,?,?,?,?,?)'
-  ).run('guandan', N(room.id), N(g.startedAt), N(g.seed), Number(g.level) || 2,
+  ).run('guandan', N(room.id), N(g.startedAt), N(g.seed), N(levelToNum(g.level)),
     N(room.roundNo ?? 0), N(JSON.stringify(g.tributeLog || g.tribute || [])), JSON.stringify(g.result || {}));
   const matchId = info.lastInsertRowid;
 
