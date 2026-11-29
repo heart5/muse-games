@@ -453,24 +453,25 @@ export function analyzeFor(game, seat, tier = 5) {
   };
 }
 
-function recordMatch(room) {
+export function recordMatch(room) {
   const g = room.game;
   // node:sqlite 不接受 undefined，统一转 null
   const N = (v) => (v === undefined || v === null ? null : v);
 
   const info = db.prepare(
-    'INSERT INTO matches (game, room_id, started_at, seed, level_start, result) VALUES (?,?,?,?,?,?)'
-  ).run('guandan', N(room.id), N(g.startedAt), N(g.seed), Number(g.level) || 2, JSON.stringify(g.result || {}));
+    'INSERT INTO matches (game, room_id, started_at, seed, level_start, round_no, tribute, result) VALUES (?,?,?,?,?,?,?,?)'
+  ).run('guandan', N(room.id), N(g.startedAt), N(g.seed), Number(g.level) || 2,
+    N(room.roundNo ?? 0), N(JSON.stringify(g.tributeLog || g.tribute || [])), JSON.stringify(g.result || {}));
   const matchId = info.lastInsertRowid;
 
   const insPlayer = db.prepare(
-    'INSERT INTO match_players (match_id, seat, user_id, ai_style, display_name, is_winner, finish_rank) VALUES (?,?,?,?,?,?,?)'
+    'INSERT INTO match_players (match_id, seat, user_id, ai_style, ai_tier, display_name, is_winner, finish_rank) VALUES (?,?,?,?,?,?,?,?)'
   );
   for (let seatIdx = 0; seatIdx < room.seats.length; seatIdx++) {
     const p = room.seats[seatIdx];
     if (!p) continue;
     const rank = g.finishRank[seatIdx] ?? null;
-    insPlayer.run(matchId, seatIdx, N(p.userId), N(p.style), N(p.name) || '未知', rank === 1 ? 1 : 0, N(rank));
+    insPlayer.run(matchId, seatIdx, N(p.userId), N(p.style), N(p.aiTier), N(p.name) || '未知', rank === 1 ? 1 : 0, N(rank));
   }
   const insAction = db.prepare(
     'INSERT INTO match_actions (match_id, seq, seat, action, payload) VALUES (?,?,?,?,?)'
@@ -482,7 +483,14 @@ function recordMatch(room) {
       N(h.seq ?? seq++),
       N(h.seat),
       N(h.action) || 'unknown',
-      JSON.stringify({ cards: h.cards?.map((c) => c.id) || null, info: h.info || null })
+      JSON.stringify({
+        cards: h.cards?.map((c) => c.id) || null,
+        info: h.info || null,
+        // 进贡/还贡需要 from/to 才能回放换牌
+        from: h.from ?? null,
+        to: h.to ?? null,
+        seats: h.seats ?? null,
+      })
     );
   });
 

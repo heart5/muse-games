@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS matches (
   ended_at TEXT,
   seed INTEGER NOT NULL,
   level_start INTEGER NOT NULL DEFAULT 2,
+  round_no INTEGER DEFAULT 0,
+  tribute TEXT,
   result TEXT
 );
 
@@ -41,6 +43,7 @@ CREATE TABLE IF NOT EXISTS match_players (
   seat INTEGER NOT NULL,
   user_id INTEGER,
   ai_style TEXT,
+  ai_tier INTEGER,
   display_name TEXT NOT NULL,
   is_winner INTEGER DEFAULT 0,
   finish_rank INTEGER
@@ -115,6 +118,23 @@ try {
   }
 } catch (e) {
   console.error('[db] 迁移失败', e.message);
+}
+
+// 迁移：牌局归因字段（AI 档位 / 局序 / 进贡牌），让对局可以按档位统计与完整回放
+try {
+  const has = (table, col) =>
+    db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
+  const add = (table, col, ddl) => {
+    if (!has(table, col)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+      console.log(`[db] 已为 ${table} 添加 ${col} 列`);
+    }
+  };
+  add('match_players', 'ai_tier', 'INTEGER');
+  add('matches', 'round_no', 'INTEGER DEFAULT 0');
+  add('matches', 'tribute', 'TEXT');
+} catch (e) {
+  console.error('[db] 牌局归因字段迁移失败', e.message);
 }
 
 

@@ -114,6 +114,7 @@ function beginTribute(game, lastResult, dealerSeat) {
   );
   if (bigKings >= 2) {
     game.tributeLog = [{ type: 'anti_tribute', seats: givers, message: '抗贡成功，头游先出' }];
+    game.history.push({ seat: givers[0], action: 'anti_tribute', seats: givers, seq: game.history.length });
     game.phase = PHASE.PLAYING;
     game.currentSeat = first;
     return;
@@ -167,6 +168,11 @@ export function submitTribute(game, seat, cardId) {
   game.hands[t.to].push(card);
   game.tributeLog.push({
     type: t.kind, from: t.from, to: t.to, card,
+  });
+  // 落历史：回放靠 from/to + 牌 id 才能还原这次换牌
+  game.history.push({
+    seat: t.from, action: t.kind, cards: [card], from: t.from, to: t.to,
+    seq: game.history.length,
   });
 
   if (t.kind === 'tribute') {
