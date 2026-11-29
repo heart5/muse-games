@@ -93,7 +93,7 @@ if (fs.existsSync(publicDir)) {
 }
 
 const server = http.createServer(app);
-attachWebSocket(server);
+const wss = attachWebSocket(server);
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`[muse-games] listening on 127.0.0.1:${PORT}`);
@@ -116,8 +116,23 @@ setInterval(() => {
   }
 }, SWEEP_MS).unref?.();
 
-process.on('SIGTERM', () => server.close(() => process.exit(0)));
-process.on('SIGINT', () => server.close(() => process.exit(0)));
+// 优雅退出：必须先掐断 WebSocket 长连接。
+// server.close() 只等 HTTP 连接，而牌桌是长连接、不会自己断，
+// 回调永远不触发 → systemd 等满 90 秒 TimeoutStopSec 才 SIGKILL。
+// 有玩家在线时，一次部署就是这么卡住的（实测 90.0 秒）。
+function shutdown(sig) {
+  console.log(`[muse-games] 收到 ${sig}，关闭中`);
+  try {
+    for (const ws of wss.clients) ws.terminate();
+  } catch (e) {
+    console.error('[muse-games] 关闭 WS 失败', e.message);
+  }
+  server.close(() => process.exit(0));
+  // 兜底：3 秒还没退干净就强退，别让部署卡在 90 秒
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 // 兜底：单次请求异常不拖垮整个服务
 process.on('uncaughtException', (err) => {
