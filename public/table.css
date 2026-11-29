@@ -643,3 +643,13 @@
 .seat-play.finished, .self-play.finished {
   filter: drop-shadow(0 0 5px rgba(244, 217, 138, .75));
 }
+
+.last-tag {
+  width: 100%;
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--gold);
+  letter-spacing: 1px;
+}

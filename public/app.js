@@ -709,7 +709,8 @@ function seatBlock(s, g, rel, pos) {
     playHtml = `<div class="seat-play reveal">${reveal.map(miniCard).join('')}</div>`;
   } else if (played && played.cards && played.cards.length) {
     // 出完牌（头游等）的最后一手也要留着显示，直到本圈走完 seatPlays 被清空
-    playHtml = `<div class="seat-play${done ? ' finished' : ''}">${played.cards.map(miniCard).join('')}</div>`;
+    // 加「最后一手」角标，方便确认加载的是新版本
+    playHtml = `<div class="seat-play${done ? ' finished' : ''}">${done ? '<span class="last-tag">最后一手</span>' : ''}${played.cards.map(miniCard).join('')}</div>`;
   } else if (!done && played && played.passed) {
     playHtml = '<div class="seat-play"><span class="tag">不要</span></div>';
   }
