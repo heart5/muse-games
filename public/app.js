@@ -483,15 +483,43 @@ function renderTable() {
 }
 
 // 牌桌主体（封盘时也照常画，只是盖遮罩）
+// 下一局打的级数属于哪一方：赢了的那一队升级，下一局就打它家的级
+function ownerOfNext(g) {
+  const myTeam = g && g.mySeat >= 0 ? Number(g.mySeat) % 2 : -1;
+  if (myTeam < 0) return '';
+  return Number(g.lastWinTeam) === myTeam ? '我方' : '对方';
+}
+
+// 双方级数条：以「我」为基准，左我方、右对方；本局打的那一级金色高亮
+function renderLevelBar(g) {
+  const bar = $('#level-bar');
+  if (!bar) return;
+  const tl = (g && g.teamLevels) || [];
+  if (tl.length !== 2) { bar.style.display = 'none'; return; }
+  bar.style.display = '';
+
+  const myTeam = g.mySeat >= 0 ? Number(g.mySeat) % 2 : -1;
+  // 旁观者看不到「我方」，退回东西 / 南北的说法
+  const mineName = myTeam >= 0 ? '我方' : '东西';
+  const rivalName = myTeam >= 0 ? '对方' : '南北';
+  const mineLv = myTeam >= 0 ? tl[myTeam] : tl[0];
+  const rivalLv = myTeam >= 0 ? tl[1 - myTeam] : tl[1];
+  const cur = String(g.level ?? '');
+  const mark = (lv) => (String(lv) === cur ? ' act' : '');
+
+  bar.innerHTML =
+    `<span class="lv-side${mark(mineLv)}"><i>${mineName}</i><b>${mineLv}</b></span>` +
+    `<span class="lv-sep"></span>` +
+    `<span class="lv-side${mark(rivalLv)}"><b>${rivalLv}</b><i>${rivalName}</i></span>`;
+}
+
 function renderTableBody() {
   const g = roomState;
-  // 顶栏：级数 + 局数 + 两队进度
+  // 顶栏：只留局数，双方级数交给顶栏下方的级数条
   const tl = g.teamLevels || [];
-  const lvText = g.roundNo ? `打${g.level} · 本场第${g.roundNo}局` : `打${g.level}`;
+  const lvText = g.roundNo ? `第${g.roundNo}局` : `打${g.level}`;
   $('#table-level').textContent = lvText;
-  if (tl.length === 2) {
-    $('#table-level').title = `东西 ${tl[0]} / 南北 ${tl[1]}`;
-  }
+  renderLevelBar(g);
   $('#table-status').textContent =
     g.mySeat >= 0 && g.currentSeat === g.mySeat ? '轮到你出' : '等待他人';
 
@@ -507,7 +535,7 @@ function renderTableBody() {
     const passed = !!g.passed;
     $('#table-status').textContent = passed ? '已通关' : '本局结束';
     setButtons('finished', {
-      label: passed ? '再来一场（重新从 2 打起）' : `开始下一局 · 打 ${g.nextLevel || g.level}`,
+      label: passed ? '再来一场（重新从 2 打起）' : `开始下一局 · 打${ownerOfNext(g)}${g.nextLevel || g.level}`,
     });
     return;
   }
@@ -943,12 +971,15 @@ function showResult(room) {
   const nextLv = g.nextLevel || '';
   const passed = !!g.passed;
 
+  // 队伍级数：和牌桌上的级数条同一套说法（我方 / 对方）
+  const mineLv = myTeam >= 0 ? tl[myTeam] : tl[0];
+  const rivalLv = myTeam >= 0 ? tl[1 - myTeam] : tl[1];
+  const mineIsWin = myTeam >= 0 ? myTeam === winTeam : winTeam === 0;
   const teamLine =
     tl.length === 2
       ? `<div class="result-teams">
-           <span class="${winTeam === 0 ? 'tw' : ''}">东西 ${tl[0]}</span>
-           <span class="${winTeam === 1 ? 'tw' : ''}">南北 ${tl[1]}</span>
-           <span class="rmy">你在 ${myTeam === 0 ? '东西' : '南北'}</span>
+           <span class="${mineIsWin ? 'tw' : ''}">${myTeam >= 0 ? '我方' : '东西'} ${mineLv}</span>
+           <span class="${!mineIsWin ? 'tw' : ''}">${myTeam >= 0 ? '对方' : '南北'} ${rivalLv}</span>
          </div>`
       : '';
 
@@ -969,7 +1000,7 @@ function showResult(room) {
       <div class="rsub">${sub}</div>
       ${rows}
       ${teamLine}
-      <button class="result-next">开始下一局 · 打 ${nextLv}</button>
+      <button class="result-next">开始下一局 · 打${ownerOfNext(g)}${nextLv}</button>
       <button class="result-close ghost-link">先看看牌桌</button>
     </div>`;
   }

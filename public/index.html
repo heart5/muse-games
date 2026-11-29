@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
-<link rel="stylesheet" href="/style.css?v=1795890752197">
-<link rel="stylesheet" href="/table.css?v=1795858200368">
+<link rel="stylesheet" href="/style.css?v=1795922715225">
+<link rel="stylesheet" href="/table.css?v=1795922715225">
 </head>
 <body>
 <div id="app">
@@ -92,6 +92,8 @@
       <button id="btn-suspend" class="ghost small">封盘</button>
       <button id="btn-leave" class="ghost small">退出</button>
     </header>
+    <!-- 双方级数：左我方、右对方，正在打的那一方金色高亮 -->
+    <div class="level-bar" id="level-bar" style="display:none"></div>
     <div class="table-wrap" id="table-wrap">
       <div class="seats" id="seats"></div>
       <div class="paused-mask" id="paused-mask" style="display:none">
@@ -143,7 +145,7 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1795890752197"></script>
+<script src="/app.js?v=1795922715225"></script>
 <script src="/account-ui.js?v=1795879845340"></script>
 <script src="/email-ui.js?v=1795879845340"></script>
   <!-- 账户面板 -->
