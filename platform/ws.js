@@ -153,6 +153,8 @@ function handleMessage(ws, msg) {
             room.seats[mySeat].avatar = me2.avatar;
           }
           send(ws, { type: 'room', room: room.publicState(ws.userId) });
+          // 服务重启后从库里恢复的进行中牌局，人一回来就把 AI 的回合续上
+          if (room.status === 'playing') scheduleAI(room);
           break;
         }
 
@@ -217,6 +219,7 @@ function handleMessage(ws, msg) {
         }
         const res = room.start(msg.seed);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        saveRoom(room);
         broadcast(room, { type: 'game_started' });
         broadcastRoomList();
         scheduleAI(room);
@@ -255,6 +258,7 @@ function handleMessage(ws, msg) {
         }
         const res = room.restartMatch(msg.seed);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        saveRoom(room);
         broadcast(room, { type: 'game_started' });
         broadcastRoomList();
         scheduleAI(room);
@@ -270,6 +274,7 @@ function handleMessage(ws, msg) {
         }
         const res = room.nextRound(msg.seed);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        saveRoom(room);
         broadcast(room, { type: 'game_started' });
         broadcastRoomList();
         scheduleAI(room);
@@ -329,6 +334,7 @@ function handleMessage(ws, msg) {
 }
 
 function afterAction(room, res) {
+  saveRoom(room);
   if (res.finished) {
     try {
       room.finishRound();
@@ -341,6 +347,7 @@ function afterAction(room, res) {
     } catch (err) {
       console.error('[recordMatch error]', err);
     }
+    saveRoom(room);
     broadcast(room, { type: 'game_finished' });
     broadcastRoomList();
     return;
@@ -457,6 +464,17 @@ function freshProfile(userId) {
     console.error('[ws] 读取用户资料失败', e.message);
   }
   return null;
+}
+
+// 房间状态每变一次就落库：只存封盘房的话，正在打的局一重启就没了。
+// 出牌、过牌、AI 走牌、开局、下一局、封盘、恢复都过这个口。
+function saveRoom(room) {
+  if (!room) return;
+  try {
+    room.persist();
+  } catch (e) {
+    console.error('[persist] 房间落库失败', e.message);
+  }
 }
 
 function broadcastRoomList() {

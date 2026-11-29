@@ -253,12 +253,13 @@ export class Room {
     this.pausedFrom = null;
     this.pausedAt = null;
     this.pausedBy = null;
-    // 从库里删掉，避免重复恢复
-    db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(this.id);
+    // 不能删记录：删了这局就只活在内存里，服务一重启就没了。
+    // 改成「解封 + 重新落库」，库里始终留着最新的这局。
+    this.persist();
     return { ok: true };
   }
 
-  // 写库
+  // 写库：封盘、对局中、局间都落库，服务重启后能原样接着打
   persist() {
     try {
       const snap = JSON.stringify(snapshotRoom(this));
