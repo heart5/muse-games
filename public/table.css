@@ -588,3 +588,53 @@
   font-size: 12px;
 }
 .tb-tag.wait { background: #8aa99a; color: #10261c; }
+
+/* 进贡倒计时 */
+.tb-cd {
+  margin-left: auto;
+  min-width: 34px;
+  text-align: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f4d98a;
+  color: #3a2a0b;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* 进贡/抗贡结算浮层 */
+.tribute-fx {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 999;
+}
+.tribute-fx.show { display: flex; }
+.tribute-fx .fx-card {
+  padding: 18px 28px;
+  border-radius: 16px;
+  background: rgba(24, 18, 8, 0.92);
+  border: 1px solid rgba(244, 217, 138, 0.5);
+  color: #ffe9a8;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.7;
+  text-align: center;
+  box-shadow: 0 8px 40px rgba(0,0,0,.5);
+  animation: fxpop 2.6s ease forwards;
+}
+.tribute-fx .fx-card small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #c9b888;
+}
+@keyframes fxpop {
+  0%   { opacity: 0; transform: translateY(14px) scale(.92); }
+  12%  { opacity: 1; transform: translateY(0) scale(1); }
+  80%  { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-10px) scale(.98); }
+}

@@ -7,6 +7,8 @@ let currentRoomId = null;
 let roomState = null;
 let leftRoom = false;   // 主动点过「退出」后为 true，防止房间广播把视图拽回去
 let selected = new Set();
+let _tributeCdTimer = null;
+let _shownAntiKey = null;
 let authMode = 'login';
 let replayData = null;
 let replayStep = 0;
@@ -149,6 +151,13 @@ function handleWS(msg) {
   if (msg.room && !leftRoom) {
     roomState = msg.room;
     renderTable();
+    // 抗贡没有 tribute_step/done 消息（开局直接跳过），靠 room 状态补一次动画
+    const log = msg.room.tribute || [];
+    const anti = log.find((x) => x.type === 'anti_tribute');
+    if (anti && _shownAntiKey !== msg.room.id + ':' + msg.room.roundNo) {
+      _shownAntiKey = msg.room.id + ':' + msg.room.roundNo;
+      showTributeFx(log);
+    }
   }
   switch (msg.type) {
     case 'hello':
@@ -161,6 +170,10 @@ function handleWS(msg) {
       leftRoom = false;
       // 记住当前房间：页面刷新后靠它自动重连回牌桌
       try { sessionStorage.setItem('muse_room', currentRoomId); } catch {}
+      break;
+    case 'tribute_step':
+    case 'tribute_done':
+      showTributeFx(msg.room && msg.room.tribute);
       break;
     case 'game_started':
       document.querySelectorAll('.result-mask').forEach((n) => n.remove());
@@ -390,10 +403,18 @@ function renderTribute(g) {
   const seatName = ['东', '南', '西', '北'];
   const mine = g.mySeat === t.from;
   bar.style.display = '';
+  // 倒计时（服务端给绝对 deadline，避免重连后错乱）
+  let cd = '';
+  if (mine && g.tributeDeadline) {
+    const sec = Math.max(0, Math.ceil((g.tributeDeadline - Date.now()) / 1000));
+    cd = `<span class="tb-cd">${sec}s</span>`;
+    clearTimeout(_tributeCdTimer);
+    _tributeCdTimer = setTimeout(() => renderTable(), 1000);  // 每秒重绘刷新数字
+  }
   if (mine) {
     const give = t.kind === 'tribute';
     bar.innerHTML = `<span class="tb-tag">${give ? '进贡' : '还贡'}</span>` +
-      `<span>给<b>${seatName[t.to]}</b>家一张${give ? '牌（红桃级牌除外）' : '不大于 10 的牌（不含级牌与王）'}</span>`;
+      `<span>给<b>${seatName[t.to]}</b>家一张${give ? '牌（红桃级牌除外）' : '不大于 10 的牌（不含级牌与王）'}</span>` + cd;
   } else {
     bar.innerHTML = `<span class="tb-tag wait">等待</span>` +
       `<span>${seatName[t.from]}家正在${t.kind === 'tribute' ? '进贡' : '还贡'}给${seatName[t.to]}家…</span>`;
@@ -409,6 +430,10 @@ function setButtons(mode, opts = {}) {
   if (!start || !play || !pass || !hint) return;
 
   const next = $('#btn-next');
+
+  // 每次进入任何模式都先复位文本，避免进贡阶段改过的「确定还贡」残留到出牌阶段
+  play.textContent = '出牌';
+  if (next) next.textContent = '下一局';
 
   if (mode === 'tribute') {
     // 进贡：只留一个确认按钮，出牌/不要/提示全部收起
@@ -459,6 +484,36 @@ function setButtons(mode, opts = {}) {
     pass.disabled = !(opts.isMyTurn && opts.hasLastPlay);
     hint.disabled = !opts.isMyTurn;
   }
+}
+
+// 进贡结算浮层：把最后一两条 tribute 记录用动画显示出来
+let _tributeFxTimer = null;
+function showTributeFx(log) {
+  if (!Array.isArray(log) || !log.length) return;
+  let box = document.querySelector('#tribute-fx');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'tribute-fx';
+    box.className = 'tribute-fx';
+    document.body.appendChild(box);
+  }
+  const seatName = ['东', '南', '西', '北'];
+  const anti = log.find((x) => x.type === 'anti_tribute');
+  if (anti) {
+    box.innerHTML = `<div class="fx-card">抗贡成功！<small>头游先出</small></div>`;
+  } else {
+    const last = log.slice(-2).map((x) => {
+      const c = x.card ? `${x.card.rank}${x.card.suit}` : '';
+      if (x.type === 'tribute') return `${seatName[x.from]} → ${seatName[x.to]} 进贡 ${c}`;
+      return `${seatName[x.to]} 还贡 ${c}`;
+    }).join('<br>');
+    box.innerHTML = `<div class="fx-card">${last}</div>`;
+  }
+  box.classList.remove('show');
+  void box.offsetWidth;  // 触发重排以重启动画
+  box.classList.add('show');
+  clearTimeout(_tributeFxTimer);
+  _tributeFxTimer = setTimeout(() => { box.classList.remove('show'); }, 2600);
 }
 
 function renderTable() {

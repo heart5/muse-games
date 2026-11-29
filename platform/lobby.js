@@ -335,7 +335,7 @@ export class Room {
       tribute: g.tributeLog || g.tribute || [],
       tributeTask: g.tributeTask || null,
       phase: g.phase,
-      phase: g.phase,
+      tributeDeadline: this.tributeDeadline || null,
       teamLevels: this.teamLevels,
       roundNo: this.roundNo,
       nextLevel: this.level,

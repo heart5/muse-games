@@ -152,9 +152,10 @@ function handleMessage(ws, msg) {
             room.seats[mySeat].name = me2.nickname || room.seats[mySeat].name;
             room.seats[mySeat].avatar = me2.avatar;
           }
-          send(ws, { type: 'room', room: room.publicState(ws.userId) });
           // 服务重启后从库里恢复的进行中牌局，人一回来就把 AI 的回合续上
-          if (room.status === 'playing') scheduleAI(room);
+          // 必须先调度（它会设 tributeDeadline），再下发状态，前端才能拿到倒计时起点
+          if (room.status === 'playing') { scheduleAI(room); scheduleTributeAI(room); }
+          send(ws, { type: 'room', room: room.publicState(ws.userId) });
           break;
         }
 
@@ -354,6 +355,8 @@ function handleMessage(ws, msg) {
 
 // 进贡一步完成后的收尾：落库、广播、驱动下一位（含 AI / 超时托管）
 function afterTribute(room, res) {
+  room.tributeDeadline = null;
+  clearTimeout(room._tributeTimer);
   saveRoom(room);
   if (res.done) {
     broadcast(room, { type: 'tribute_done' });
@@ -373,7 +376,8 @@ function scheduleTributeAI(room) {
   if (!t) return;
   const seat = t.from;
   const p = room.seats[seat];
-  const delay = p && p.isAI ? (600 + Math.random() * 600) : 20000;  // AI 快，真人给 20 秒
+  const delay = p && p.isAI ? (600 + Math.random() * 600) : 30000;  // AI 快，真人给 30 秒
+  room.tributeDeadline = (p && p.isAI) ? null : (Date.now() + delay);
   clearTimeout(room._tributeTimer);
   room._tributeTimer = setTimeout(() => {
     if (!room.game || room.game.phase !== PHASE.TRIBUTE) return;
