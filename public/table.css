@@ -638,3 +638,8 @@
   80%  { opacity: 1; transform: translateY(0) scale(1); }
   100% { opacity: 0; transform: translateY(-10px) scale(.98); }
 }
+
+/* 已出完者的最后一手牌：金色描边，表示制胜一手 */
+.seat-play.finished, .self-play.finished {
+  filter: drop-shadow(0 0 5px rgba(244, 217, 138, .75));
+}

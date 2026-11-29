@@ -707,8 +707,9 @@ function seatBlock(s, g, rel, pos) {
   let playHtml = '<div class="seat-play"></div>';
   if (reveal && reveal.length) {
     playHtml = `<div class="seat-play reveal">${reveal.map(miniCard).join('')}</div>`;
-  } else if (!done && played && played.cards && played.cards.length) {
-    playHtml = `<div class="seat-play">${played.cards.map(miniCard).join('')}</div>`;
+  } else if (played && played.cards && played.cards.length) {
+    // 出完牌（头游等）的最后一手也要留着显示，直到本圈走完 seatPlays 被清空
+    playHtml = `<div class="seat-play${done ? ' finished' : ''}">${played.cards.map(miniCard).join('')}</div>`;
   } else if (!done && played && played.passed) {
     playHtml = '<div class="seat-play"><span class="tag">不要</span></div>';
   }
@@ -753,11 +754,10 @@ function renderSelfSeat(g) {
   // 我这一手打出的牌，同样列在自己面前
   const mine = g.seatPlays?.[mySeat];
   let playHtml = '';
-  if (rank) {
-    playHtml = '';
-  } else if (mine && mine.cards && mine.cards.length) {
-    playHtml = `<div class="self-play">${mine.cards.map(miniCard).join('')}</div>`;
-  } else if (mine && mine.passed) {
+  if (mine && mine.cards && mine.cards.length) {
+    // 自己出完（头游等）也保留最后一手牌展示
+    playHtml = `<div class="self-play${rank ? ' finished' : ''}">${mine.cards.map(miniCard).join('')}</div>`;
+  } else if (!rank && mine && mine.passed) {
     playHtml = '<div class="self-play"><span class="tag">不要</span></div>';
   }
 
