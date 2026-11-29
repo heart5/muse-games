@@ -2,6 +2,7 @@
 import { WebSocketServer } from 'ws';
 import { verifyToken } from './auth.js';
 import { Lobby } from './lobby.js';
+import { avatarChar } from './account.js';
 import { play, PHASE } from '../games/guandan/game.js';
 import { decide } from '../games/guandan/ai.js';
 import db from './db.js';
@@ -120,7 +121,14 @@ function handleMessage(ws, msg) {
 
       case 'create_room': {
         const room = lobby.create({ host: ws.user, level: msg.level || '2', aiTier: msg.aiTier });
-        room.seats[0] = { userId: ws.userId, name: ws.user.nickname, isAI: false, connected: true };
+        const host = freshProfile(ws.userId) || { nickname: ws.user.nickname, avatar: avatarChar(ws.user.avatar) };
+        room.seats[0] = {
+          userId: ws.userId,
+          name: host.nickname,
+          avatar: host.avatar,
+          isAI: false,
+          connected: true,
+        };
         send(ws, { type: 'room_created', roomId: room.id });
         sendRoom(room, ws.userId);
         broadcastRoomList();
@@ -138,6 +146,12 @@ function handleMessage(ws, msg) {
         const mySeat = room.seatOf(ws.userId);
         if (mySeat >= 0) {
           room.seats[mySeat].connected = true;
+          // 重进时刷新昵称/头像，否则改了资料座位上还是旧的
+          const me2 = freshProfile(ws.userId);
+          if (me2) {
+            room.seats[mySeat].name = me2.nickname || room.seats[mySeat].name;
+            room.seats[mySeat].avatar = me2.avatar;
+          }
           send(ws, { type: 'room', room: room.publicState(ws.userId) });
           break;
         }
@@ -157,7 +171,8 @@ function handleMessage(ws, msg) {
           return send(ws, { type: 'error', message: '房间已满（4 人）' });
         }
 
-        const res = room.sit(ws.userId, ws.user.nickname, msg.seat);
+        const prof = freshProfile(ws.userId) || { nickname: ws.user.nickname, avatar: avatarChar(ws.user.avatar) };
+        const res = room.sit(ws.userId, prof.nickname, msg.seat, prof.avatar);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
         broadcast(room, { type: 'room_update' });
         broadcastRoomList();
@@ -430,6 +445,18 @@ function recordMatch(room) {
     else delta = -2;
     upsert.run('guandan', p.userId, isWin ? 1 : 0, isWin ? 0 : 1, delta);
   }
+}
+
+// ws.user 是连接那一刻的快照：改过昵称/头像但没重连时会过期，
+// 进房、入座这类要「写进房间」的动作一律现查一次库。
+function freshProfile(userId) {
+  try {
+    const row = db.prepare('SELECT nickname, avatar FROM users WHERE id = ?').get(userId);
+    if (row) return { nickname: row.nickname, avatar: avatarChar(row.avatar) };
+  } catch (e) {
+    console.error('[ws] 读取用户资料失败', e.message);
+  }
+  return null;
 }
 
 function broadcastRoomList() {

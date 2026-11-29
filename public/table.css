@@ -550,3 +550,15 @@
   height: 13px;
   background: rgba(255, 255, 255, 0.14);
 }
+
+/* 账户表情头像：表情比汉字大，单独压一点字号，圆形里居中更匀称 */
+.seat .avatar .av-emoji {
+  font-size: 21px;
+  line-height: 1;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+.self-avatar .av-emoji {
+  font-size: 15px;
+  line-height: 1;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}

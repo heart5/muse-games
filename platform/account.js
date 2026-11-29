@@ -14,6 +14,12 @@ export const AVATARS = [
   '🌰', '🍀', '⭐', '🔥',
 ];
 
+// 头像索引 → 表情字符；没选过或越界就退回首项
+export function avatarChar(v) {
+  const i = Number(v);
+  return AVATARS[Number.isInteger(i) && i >= 0 && i < AVATARS.length ? i : 0];
+}
+
 function publicUser(row) {
   return {
     id: row.id,

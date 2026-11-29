@@ -80,7 +80,7 @@ export class Room {
     return this.seats.findIndex((s) => s && s.userId === userId);
   }
 
-  sit(userId, name, seat) {
+  sit(userId, name, seat, avatar) {
     if (this.status === 'playing') return { ok: false, error: '牌局进行中' };
     const current = this.seatOf(userId);
     // 没指定座位：已在座就留在原位（重进房间不该被当成抢座），否则找第一个空位
@@ -88,14 +88,21 @@ export class Room {
     if (target < 0 || target > 3) return { ok: false, error: '房间已满（4 人）' };
     if (this.seats[target] && target !== current) return { ok: false, error: '座位已被占' };
 
-    // 已在座且选的是同一座位：无操作
-    if (current === target) return { ok: true, seat: target };
+    // 已在座且选的是同一座位：只刷新昵称与头像（可能刚改过）
+    if (current === target) {
+      const seatObj = this.seats[target];
+      if (seatObj) {
+        seatObj.name = name || seatObj.name;
+        seatObj.avatar = avatar || seatObj.avatar || null;
+      }
+      return { ok: true, seat: target };
+    }
 
     // 换座：先腾出原座位
     if (current >= 0) this.seats[current] = null;
 
     // 若目标座位上只有 AI，把 AI 赶走
-    this.seats[target] = { userId, name, isAI: false, connected: true };
+    this.seats[target] = { userId, name, avatar: avatar || null, isAI: false, connected: true };
     return { ok: true, seat: target };
   }
 
@@ -278,6 +285,7 @@ export class Room {
         seats: this.seats.map((s, i) => ({
           seat: i,
           name: s?.name ?? null,
+          avatar: s?.avatar ?? null,
           isAI: s?.isAI ?? false,
           occupied: !!s,
         })),
@@ -302,6 +310,7 @@ export class Room {
       seats: this.seats.map((s, i) => ({
         seat: i,
         name: s?.name,
+        avatar: s?.avatar ?? null,
         isAI: s?.isAI,
         occupied: !!s,
         cardCount: g.hands[i].length,

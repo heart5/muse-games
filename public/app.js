@@ -612,7 +612,7 @@ function seatBlock(s, g, rel, pos) {
   }
 
   return `<div class="${cls}${active}" data-seat="${s.seat}">
-    <div class="avatar">${(s.name || '?').slice(0, 1)}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
+    <div class="avatar">${avatarHtml(s)}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
     <div class="pname">${s.name || '空位'}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
     <div class="pcount">${sub}</div>
     ${playHtml}
@@ -620,6 +620,12 @@ function seatBlock(s, g, rel, pos) {
 }
 
 // 自己的座位条：牌桌上方只画三家对手，自己固定在最下方
+// 座位头像：真人用账户里挑的表情，AI 没有账号就退回昵称首字
+function avatarHtml(s) {
+  if (s && s.avatar && !s.isAI) return `<span class="av-emoji">${s.avatar}</span>`;
+  return (s && s.name ? String(s.name).slice(0, 1) : '?');
+}
+
 function renderSelfSeat(g) {
   const box = $('#self-seat');
   if (!box) return;
@@ -654,7 +660,7 @@ function renderSelfSeat(g) {
   }
 
   box.innerHTML = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
-    <span class="self-avatar">${(me.name || '我').slice(0, 1)}</span>
+    <span class="self-avatar">${me.avatar && !me.isAI ? `<span class="av-emoji">${me.avatar}</span>` : (me.name || '我').slice(0, 1)}</span>
     <span class="self-name">${me.name || '我'}</span>
     <span class="self-status">${status}</span>
   </div>${playHtml}`;

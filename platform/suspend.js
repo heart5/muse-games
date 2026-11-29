@@ -46,6 +46,7 @@ export function snapshotRoom(room) {
         ? {
             userId: s.userId ?? null,
             name: s.name,
+            avatar: s.avatar ?? null,
             isAI: !!s.isAI,
             style: s.style ?? null,
             aiTier: s.aiTier ?? null,
@@ -79,6 +80,7 @@ export function restoreRoom(snap, RoomClass) {
       ? {
           userId: s.userId ?? null,
           name: s.name,
+          avatar: s.avatar ?? null,
           isAI: !!s.isAI,
           style: s.style ?? null,
           aiTier: s.aiTier ?? null,
