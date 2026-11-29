@@ -829,11 +829,14 @@ $('#btn-analyze-close').onclick = () => {
 
 $('#btn-leave').onclick = () => {
   if (roomState) {
-    const keep = roomState.status === 'playing'
+    const paused = roomState.status === 'paused';
+    const keep = paused || roomState.status === 'playing'
       || (roomState.status === 'finished' && (roomState.roundNo || 0) > 0);
-    const msg = keep
-      ? '退出会自动封盘，这一场的进度保留，回大厅点「恢复牌局」就能接着打。确定退出？'
-      : '退出后会腾出你的座位；如果房间里没有真人了，房间会被回收。确定退出？';
+    const msg = paused
+      ? '这一场已封盘，退出后进度和座位都保留，回大厅点「恢复牌局」就能接着打。确定退出？'
+      : keep
+        ? '退出会自动封盘，这一场的进度保留，回大厅点「恢复牌局」就能接着打。确定退出？'
+        : '退出后会腾出你的座位；如果房间里没有真人了，房间会被回收。确定退出？';
     if (!confirm(msg)) return;
     sendWS({ type: 'leave_room', roomId: roomState.id });
   }

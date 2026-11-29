@@ -107,16 +107,23 @@ export class Room {
   }
 
   // 退出座位。
-  // 只要这一场还有进度（局中、或一局打完停在结算界面），先自动封盘再退：
-  // 局面与整场级数原样存下，之后谁回来点「恢复牌局」都能接着打。
+  // 这一场有进度（局中 / 局间打过 / 已封盘）时保留座位，否则房间虽然还在大厅，
+  // 但 mine=false、canResume=false，渲染成禁用的「已封盘」，本人也进不去——形同丢失。
   // 只有纯等人（waiting，还没开打）才真的腾座位。
   leave(userId) {
     const seat = this.seatOf(userId);
     if (seat < 0) return { seat: -1, suspended: false };
 
-    if (this.status === 'playing' || (this.status === 'finished' && this.roundNo > 0)) {
-      const who = this.seats[seat]?.name;
-      this.suspend(userId, who);
+    const hasProgress = this.status === 'playing'
+      || (this.status === 'finished' && this.roundNo > 0)
+      || this.status === 'paused';
+    if (hasProgress) {
+      // 已封盘的不用再封一次；局中/局间则先自动封盘保住局面。
+      if (this.status !== 'paused') {
+        const who = this.seats[seat]?.name;
+        this.suspend(userId, who);
+      }
+      this.persist();
       return { seat, suspended: true };
     }
     this.seats[seat] = null;
