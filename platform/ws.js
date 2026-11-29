@@ -3,7 +3,7 @@ import { WebSocketServer } from 'ws';
 import { verifyToken } from './auth.js';
 import { Lobby } from './lobby.js';
 import { avatarChar } from './account.js';
-import { play, PHASE } from '../games/guandan/game.js';
+import { play, PHASE, submitTribute, aiTributeCard } from '../games/guandan/game.js';
 import { decide } from '../games/guandan/ai.js';
 import db from './db.js';
 
@@ -223,6 +223,7 @@ function handleMessage(ws, msg) {
         broadcast(room, { type: 'game_started' });
         broadcastRoomList();
         scheduleAI(room);
+        scheduleTributeAI(room);
         break;
       }
 
@@ -245,8 +246,9 @@ function handleMessage(ws, msg) {
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
         broadcast(room, { type: 'resumed', data: room.publicState() });
         broadcastRoomList();
-        // 恢复后立刻续上 AI 的回合
+        // 恢复后立刻续上 AI 的回合（含进贡阶段）
         scheduleAI(room);
+        scheduleTributeAI(room);
         return;
       }
       case 'restart_match': {
@@ -262,6 +264,7 @@ function handleMessage(ws, msg) {
         broadcast(room, { type: 'game_started' });
         broadcastRoomList();
         scheduleAI(room);
+        scheduleTributeAI(room);
         break;
       }
 
@@ -278,6 +281,22 @@ function handleMessage(ws, msg) {
         broadcast(room, { type: 'game_started' });
         broadcastRoomList();
         scheduleAI(room);
+        scheduleTributeAI(room);
+        break;
+      }
+
+      case 'tribute': {
+        const room = lobby.get(msg.roomId);
+        touchRoom(room);
+        if (!room || !room.game) return;
+        if (room.game.phase !== PHASE.TRIBUTE) {
+          return send(ws, { type: 'error', message: '当前不是进贡阶段' });
+        }
+        const seat = room.seatOf(ws.userId);
+        if (seat < 0) return send(ws, { type: 'error', message: '你不在桌上' });
+        const res = submitTribute(room.game, seat, msg.cardId);
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        afterTribute(room, res);
         break;
       }
 
@@ -331,6 +350,41 @@ function handleMessage(ws, msg) {
     console.error('[ws error]', err);
     send(ws, { type: 'error', message: '服务器内部错误' });
   }
+}
+
+// 进贡一步完成后的收尾：落库、广播、驱动下一位（含 AI / 超时托管）
+function afterTribute(room, res) {
+  saveRoom(room);
+  if (res.done) {
+    broadcast(room, { type: 'tribute_done' });
+    broadcast(room, { type: 'game_started' });
+    scheduleAI(room);
+  } else {
+    broadcast(room, { type: 'tribute_step' });
+    scheduleTributeAI(room);
+  }
+}
+
+// 进贡阶段的 AI 代选 + 真人超时托管
+function scheduleTributeAI(room) {
+  if (!room.game || room.game.phase !== PHASE.TRIBUTE) return;
+  if (room.status === 'paused') return;
+  const t = room.game.tributeTask;
+  if (!t) return;
+  const seat = t.from;
+  const p = room.seats[seat];
+  const delay = p && p.isAI ? (600 + Math.random() * 600) : 20000;  // AI 快，真人给 20 秒
+  clearTimeout(room._tributeTimer);
+  room._tributeTimer = setTimeout(() => {
+    if (!room.game || room.game.phase !== PHASE.TRIBUTE) return;
+    if (room.status === 'paused') return;
+    if (!room.game.tributeTask || room.game.tributeTask.from !== seat) return;
+    const card = aiTributeCard(room.game, seat);
+    if (!card) return;
+    const res = submitTribute(room.game, seat, card.id);
+    if (res.ok) afterTribute(room, res);
+  }, delay);
+  room._tributeTimer.unref?.();
 }
 
 function afterAction(room, res) {

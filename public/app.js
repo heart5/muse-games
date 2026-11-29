@@ -378,6 +378,29 @@ function loadMyMatches() {
 
 /* ---------- 牌桌 ---------- */
 // 统一控制底部按钮区，避免多处切换导致按钮丢失
+// 进贡阶段：显示任务条，手牌照常可点选；返回 'tribute'/'return'（轮到我）或 null（等待）
+function renderTribute(g) {
+  const bar = $('#tribute-banner');
+  if (!bar) return null;
+  if (!g || g.phase !== 'tribute' || !g.tributeTask) {
+    bar.style.display = 'none';
+    return null;
+  }
+  const t = g.tributeTask;
+  const seatName = ['东', '南', '西', '北'];
+  const mine = g.mySeat === t.from;
+  bar.style.display = '';
+  if (mine) {
+    const give = t.kind === 'tribute';
+    bar.innerHTML = `<span class="tb-tag">${give ? '进贡' : '还贡'}</span>` +
+      `<span>给<b>${seatName[t.to]}</b>家一张${give ? '牌（红桃级牌除外）' : '不大于 10 的牌（不含级牌与王）'}</span>`;
+  } else {
+    bar.innerHTML = `<span class="tb-tag wait">等待</span>` +
+      `<span>${seatName[t.from]}家正在${t.kind === 'tribute' ? '进贡' : '还贡'}给${seatName[t.to]}家…</span>`;
+  }
+  return mine ? t.kind : null;
+}
+
 function setButtons(mode, opts = {}) {
   const start = $('#btn-start');
   const play = $('#btn-play');
@@ -387,6 +410,17 @@ function setButtons(mode, opts = {}) {
 
   const next = $('#btn-next');
 
+  if (mode === 'tribute') {
+    // 进贡：只留一个确认按钮，出牌/不要/提示全部收起
+    start.style.display = 'none';
+    play.style.display = '';
+    pass.style.display = 'none';
+    hint.style.display = 'none';
+    if (next) next.style.display = 'none';
+    play.disabled = false;
+    play.textContent = opts.label || '确定进贡';
+    return;
+  }
   if (mode === 'paused') {
     // 封盘中：出牌相关全部隐藏，避免点了没反应
     start.style.display = 'none';
@@ -530,6 +564,19 @@ function renderTableBody() {
   // 桌面上的牌
   renderLastPlay(g.lastPlay);
   renderMyHand(g.myHand || []);
+
+  // 进贡阶段优先于其它状态：手牌仍可点选，确认按钮提交进贡/还贡
+  const tributeKind = renderTribute(g);
+  if (tributeKind) {
+    $('#table-status').textContent = tributeKind === 'tribute' ? '轮到你进贡' : '轮到你还贡';
+    setButtons('tribute', { label: tributeKind === 'tribute' ? '确定进贡' : '确定还贡' });
+    return;
+  }
+  if (tributeKind === null && g.phase === 'tribute') {
+    setButtons('tribute', { label: '等待进贡' });
+    $('#btn-play').disabled = true;
+    return;
+  }
 
   if (roomState.status === 'finished') {
     const passed = !!g.passed;
@@ -803,6 +850,16 @@ $('#btn-start').onclick = () => {
 
 $('#btn-play').onclick = () => {
   if (!roomState || !roomState.myHand) return;
+  // 进贡阶段：选一张牌提交，不走出牌逻辑
+  if (roomState.phase === 'tribute') {
+    const t = roomState.tributeTask;
+    if (!t || t.from !== roomState.mySeat) return;
+    const card = roomState.myHand.find((c) => selected.has(c.id));
+    if (!card) return toast('先点一张要交出去的牌');
+    sendWS({ type: 'tribute', roomId: roomState.id, cardId: card.id });
+    selected.clear();
+    return;
+  }
   const cards = roomState.myHand.filter((c) => selected.has(c.id));
   if (!cards.length) return toast('先选牌');
   sendWS({ type: 'play_cards', roomId: roomState.id, cards });

@@ -562,3 +562,29 @@
   line-height: 1;
   font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
+
+/* 进贡提示条：在手牌上方，不遮挡点牌 */
+.tribute-banner {
+  flex-shrink: 0;
+  margin: 4px auto 2px;
+  padding: 6px 14px;
+  max-width: 94%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  background: rgba(120, 80, 20, 0.30);
+  border: 1px solid rgba(244, 217, 138, 0.30);
+  color: #f4e6bd;
+  font-size: 13px;
+}
+.tribute-banner b { color: #ffd86b; }
+.tb-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f4d98a;
+  color: #3a2a0b;
+  font-weight: 700;
+  font-size: 12px;
+}
+.tb-tag.wait { background: #8aa99a; color: #10261c; }

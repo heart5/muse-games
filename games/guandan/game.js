@@ -71,9 +71,11 @@ export function createGame({ seed, level = '2', dealerSeat = 0, players, lastRes
     startedAt: new Date().toISOString(),
   };
 
-  // 首局先进贡阶段（无进贡则直接开局）
+  // 首局直接开局；后续局先建立进贡任务队列，由玩家逐步完成
+  game.tributeLog = [];       // [{type,from,to,card}] 已完成的动作，供展示
+  game.tributeTask = null;    // {kind:'tribute'|'return', from, to, pairs:[...], index}
   if (lastResult) {
-    applyTribute(game, lastResult);
+    beginTribute(game, lastResult, dealerSeat);
   } else {
     game.phase = PHASE.PLAYING;
     game.currentSeat = dealerSeat;
@@ -82,9 +84,10 @@ export function createGame({ seed, level = '2', dealerSeat = 0, players, lastRes
 }
 
 // 进贡：末游向头游进贡最大的牌（红桃级牌除外）
-function applyTribute(game, lastResult) {
-  // lastResult: { ranks: {seat: 1..4}, level }
-  game.tribute = [];
+// 建立任务队列，不在这里自动完成——由玩家逐步选牌（AI 由服务端代选）。
+function beginTribute(game, lastResult, dealerSeat) {
+  game.tributeLog = [];
+  game.tributeTask = null;
   game.phase = PHASE.TRIBUTE;
 
   const ranks = lastResult.ranks || {};
@@ -96,6 +99,7 @@ function applyTribute(game, lastResult) {
   const last = byRank[4];
   if (first === undefined || last === undefined) {
     game.phase = PHASE.PLAYING;
+    game.currentSeat = dealerSeat;
     return;
   }
 
@@ -109,38 +113,85 @@ function applyTribute(game, lastResult) {
     0
   );
   if (bigKings >= 2) {
+    game.tributeLog = [{ type: 'anti_tribute', seats: givers, message: '抗贡成功，头游先出' }];
     game.phase = PHASE.PLAYING;
-    game.tribute = [{ type: 'anti_tribute', seats: givers, message: '抗贡成功，头游先出' }];
     game.currentSeat = first;
     return;
   }
 
-  // 进贡 → 还贡
+  // 进贡对：单下 [末游→头游]，双下 [末游→头游, 三游→二游]
   const pairs = isDoubleDown && third !== undefined
     ? [[last, first], [third, second]]
     : [[last, first]];
 
-  for (const [from, to] of pairs) {
-    if (from === undefined || to === undefined) continue;
+  game.tributeTask = {
+    pairs,
+    index: 0,
+    kind: 'tribute',   // 'tribute' | 'return'
+    from: pairs[0][0],
+    to: pairs[0][1],
+    given: null,       // 刚进贡的牌，还贡时展示
+  };
+}
 
-    const give = pickTributeCard(game.hands[from], game.level);
-    if (give) {
-      game.hands[from] = game.hands[from].filter((c) => c.id !== give.id);
-      game.hands[to].push(give);
-      game.tribute.push({ type: 'tribute', from, to, card: give });
-    }
+/**
+ * 提交进贡/还贡的选牌。
+ * @returns {{ok:boolean, error?:string, done?:boolean}}
+ */
+export function submitTribute(game, seat, cardId) {
+  if (game.phase !== PHASE.TRIBUTE) return { ok: false, error: '当前不是进贡阶段' };
+  const t = game.tributeTask;
+  if (!t) return { ok: false, error: '没有进贡任务' };
+  if (seat !== t.from) return { ok: false, error: `现在轮到${'东南西北'[t.from]}家${t.kind === 'tribute' ? '进贡' : '还贡'}` };
 
-    // 还贡：受贡方还一张不大于 10 的牌（不含级牌、不含王）
-    const back = pickReturnCard(game.hands[to], game.level);
-    if (back) {
-      game.hands[to] = game.hands[to].filter((c) => c.id !== back.id);
-      game.hands[from].push(back);
-      game.tribute.push({ type: 'return', from: to, to: from, card: back });
+  const hand = game.hands[seat];
+  const idx = hand.findIndex((c) => c.id === cardId);
+  if (idx < 0) return { ok: false, error: '你没有这张牌' };
+  const card = hand[idx];
+  const lv = game.level;
+
+  if (t.kind === 'tribute') {
+    // 进贡：不能给红桃级牌
+    if (card.suit === '♥' && String(card.rank) === String(lv)) {
+      return { ok: false, error: '红桃级牌不能进贡' };
     }
+  } else {
+    // 还贡：不大于 10，不含级牌、不含王
+    if (card.isJoker) return { ok: false, error: '王不能还贡' };
+    if (String(card.rank) === String(lv)) return { ok: false, error: '级牌不能还贡' };
+    if (naturalValue(card) > 10) return { ok: false, error: '还贡的牌不能大于 10' };
   }
 
+  // 转移牌
+  game.hands[seat].splice(idx, 1);
+  game.hands[t.to].push(card);
+  game.tributeLog.push({
+    type: t.kind, from: t.from, to: t.to, card,
+  });
+
+  if (t.kind === 'tribute') {
+    // 下一小步：受贡方还贡
+    t.kind = 'return';
+    t.from = t.to;
+    t.to = seat;
+    t.given = card;
+    return { ok: true, done: false };
+  }
+
+  // 一个进贡对完成，推进到下一对或开局
+  t.index += 1;
+  if (t.index < t.pairs.length) {
+    t.kind = 'tribute';
+    t.from = t.pairs[t.index][0];
+    t.to = t.pairs[t.index][1];
+    t.given = null;
+    return { ok: true, done: false };
+  }
+
+  game.tributeTask = null;
   game.phase = PHASE.PLAYING;
-  game.currentSeat = last; // 进贡方先出
+  game.currentSeat = t.pairs[0][0];   // 进贡方先出
+  return { ok: true, done: true };
 }
 
 // 还贡：优先还给最小的、不大于10的牌
@@ -162,6 +213,20 @@ export function pickTributeCard(hand, level) {
     const vb = b.isJoker ? (b.isBig ? 1000 : 900) : b.rank === level ? 800 : RANKS.indexOf(b.rank) + 2;
     return vb - va;
   })[0];
+}
+
+// AI 自动选：进贡用最大牌，还贡用最小合规牌
+export function aiTributeCard(game, seat) {
+  const t = game.tributeTask;
+  if (!t || t.from !== seat) return null;
+  const hand = game.hands[seat] || [];
+  if (t.kind === 'tribute') return pickTributeCard(hand, game.level);
+  const eligible = hand.filter(
+    (c) => !c.isJoker && String(c.rank) !== String(game.level) && naturalValue(c) <= 10
+  );
+  const pool = eligible.length ? eligible : hand.filter((c) => !c.isJoker);
+  if (!pool.length) return hand[0];
+  return pool.slice().sort((a, b) => naturalValue(a) - naturalValue(b))[0];
 }
 
 /**
