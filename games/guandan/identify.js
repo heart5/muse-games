@@ -60,6 +60,10 @@ export function identify(cards, level) {
   if (n === 6) {
     const cp = detectConsecutivePairs(cards, level);
     if (cp) return cp;
+  }
+
+  // 钢板：3 的倍数且 ≥6 张（2 连=6、3 连=9、4 连=12）
+  if (n >= 6 && n % 3 === 0) {
     const pl = detectPlate(cards, level);
     if (pl) return pl;
   }
@@ -246,28 +250,31 @@ function detectConsecutivePairs(cards, level) {
   return null;
 }
 
-// 钢板（正好 2 个三同张，连续）
+// 钢板：连续若干个「三同张」，张数必须是 3 的倍数（2 连=6 张、3 连=9 张…）
 function detectPlate(cards, level) {
-  if (cards.length !== 6) return null;
+  if (cards.length % 3 !== 0) return null;
+  const tiers = cards.length / 3;
+  if (tiers < 2) return null;
   const { groups, wilds } = groupByRank(cards, level);
   const entries = [...groups.entries()];
-  if (entries.length === 2) {
-    let wl = wilds.length;
-    const done = [];
-    for (const [k, arr] of entries) {
-      let cnt = arr.length;
-      if (cnt > 3) return null;
-      while (cnt < 3 && wl > 0) { cnt++; wl--; }
-      if (cnt !== 3) return null;
-      done.push(k);
-    }
-    if (wl > 0) return null;
-    const vals = done.map((k) => RANKS.indexOf(k) + 2).sort((a, b) => a - b);
-    if (vals[1] - vals[0] === 1 && vals[1] <= 14) {
-      return { type: 'plate', power: vals[1], label: '钢板' };
-    }
+  if (entries.length !== tiers) return null;
+  let wl = wilds.length;
+  const done = [];
+  for (const [k, arr] of entries) {
+    let cnt = arr.length;
+    if (cnt > 3) return null;
+    while (cnt < 3 && wl > 0) { cnt++; wl--; }
+    if (cnt !== 3) return null;
+    done.push(k);
   }
-  return null;
+  if (wl > 0) return null;
+  const vals = done.map((k) => RANKS.indexOf(k) + 2).sort((a, b) => a - b);
+  for (let i = 1; i < vals.length; i++) {
+    if (vals[i] - vals[i - 1] !== 1) return null;
+  }
+  const high = vals[vals.length - 1];
+  if (high > 14) return null;
+  return { type: 'plate', power: high, size: cards.length, label: '钢板' };
 }
 
 /**
@@ -276,6 +283,7 @@ function detectPlate(cards, level) {
  */
 export function canBeat(hand, prev) {
   if (!prev) return true;
+  if (!hand) return false;        // 非法/未识别的手牌永远压不住任何牌
   if (hand.type === 'bomb' && prev.type === 'bomb') {
     if (hand.bombLevel !== prev.bombLevel) return hand.bombLevel > prev.bombLevel;
     return hand.power > prev.power || (hand.power === prev.power && (hand.size || 0) > (prev.size || 0));
