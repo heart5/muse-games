@@ -67,6 +67,11 @@ export function createGame({ seed, level = '2', dealerSeat = 0, players, lastRes
       name: p.name || SEAT_NAMES[p.seat],
       isAI: !!p.isAI,
       style: p.style || null,
+      // 档位必须透传：调用方（对打台/自对打/线上）都用它决定 AI 强度。
+      // 曾经漏掉这两个字段，导致 game.players[seat].tier 恒为 undefined，
+      // 所有测试对局实际都在跑 2 档兜底值。
+      tier: p.tier ?? null,
+      aiTier: p.aiTier ?? null,
     })),
     startedAt: new Date().toISOString(),
   };

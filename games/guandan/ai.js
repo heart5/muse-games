@@ -8,9 +8,17 @@
 
 import { identify, canBeat } from './identify.js';
 import { RANKS, isWild, buildDeck } from './rules.js';
+import { decideMCTS as mctsDecide } from './ai_mcts.js';
 
 // ── 五档配置 ────────────────────────────────────────────────
 // level 越小越弱。每档在「搜索宽度 / 记牌 / 配合 / 随机性」上递进。
+
+// 可替换随机源：默认 Math.random；对打台/单测通过 setRng() 注入固定种子，
+// 让结果可复现（1 档 noise 0.6 时随机性很强，不固定就无法比较）。
+let RNG = () => Math.random();
+export function setRng(fn) { RNG = fn || (() => Math.random()); }
+const rnd = () => RNG();
+
 export const TIERS = [
   { id: 1, key: 'novice',     name: '入门', desc: '只会出最小的牌，不爱用炸弹' },
   { id: 2, key: 'basic',      name: '普通', desc: '会拆牌型，偶尔留大牌' },
@@ -27,8 +35,8 @@ const CFG = {
   1: { mode: 'naive',  noise: 0.60, decomp: false, teamplay: false, endgame: false, countCards: false, blockAt: 0, bombFloor: 0.10, bombGuard: false, tieEps: 0,  thrift: 0 },
   2: { mode: 'simple', noise: 0.30, decomp: false, teamplay: true,  endgame: false, countCards: false, blockAt: 0, bombFloor: 0.45, bombGuard: true,  tieEps: 0,  thrift: 0 },
   3: { mode: 'decomp', noise: 0.16, decomp: true,  teamplay: true,  endgame: true,  countCards: false, blockAt: 3, bombFloor: 0.65, bombGuard: true,  tieEps: 0,  thrift: 0 },
-  4: { mode: 'decomp', noise: 0.08, decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 4, bombFloor: 0.80, bombGuard: true,  tieEps: 8,  thrift: 0, singleDigest: 6 },
-  5: { mode: 'decomp', noise: 0,    decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 5, bombFloor: 0.50, bombGuard: true,  tieEps: 12, thrift: 0.2, singleDigest: 6 },
+  4: { mode: 'decomp', noise: 0.08, decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 4, bombFloor: 0.80, bombGuard: true,  tieEps: 8,  thrift: 0, singleDigest: 6, mcts: true, mctsWorlds: 25, mctsBudget: 80 },
+  5: { mode: 'decomp', noise: 0,    decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 5, bombFloor: 0.50, bombGuard: true,  tieEps: 12, thrift: 0.2, singleDigest: 6, mcts: true, mctsWorlds: 25, mctsBudget: 80 },
 };
 
 // 牌型的「难压程度」：越难被压，领出时越有价值
@@ -252,6 +260,11 @@ function countJokersOutside(game, seat) {
  */
 export function decide(game, seat, tier = 2) {
   const cfg = tierCfg(tier);
+  // 4/5 档走 IS-MCTS（信息集蒙特卡洛），1~3 档保持原启发式作对照
+  if (cfg.mcts) {
+    const r = mctsDecide(game, seat, { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919 });
+    if (r) return { action: r.action, cards: r.cards };
+  }
   const level = game.level;
   const hand = game.hands[seat];
   if (!hand || hand.length === 0) return { action: 'pass' };
@@ -277,9 +290,9 @@ export function decide(game, seat, tier = 2) {
       const mb = Math.max(...b.cards.map((c) => power(c, level)));
       return ma - mb;
     });
-    const idx = Math.random() < cfg.noise ? Math.floor(Math.random() * pool.length) : 0;
+    const idx = rnd() < cfg.noise ? Math.floor(rnd() * pool.length) : 0;
     // 只有全是炸弹时才勉强出炸弹
-    if (!simple.length && Math.random() > 0.5) return { action: 'pass' };
+    if (!simple.length && rnd() > 0.5) return { action: 'pass' };
     return { action: 'play', cards: pool[idx].cards };
   }
 
@@ -395,7 +408,7 @@ export function decide(game, seat, tier = 2) {
       // 低档随性炸；高档只在上面这些理由成立时才炸
       if (!oppAboutToWin && myCards > 8) {
         score -= (cfg.bombFloor) * 90;
-        if (Math.random() > cfg.bombFloor) score -= 80;
+        if (rnd() > cfg.bombFloor) score -= 80;
       }
     }
 
@@ -463,7 +476,7 @@ export function decide(game, seat, tier = 2) {
     }
 
     // 13) 随机扰动：低档次更随意
-    score += (Math.random() - 0.5) * 60 * cfg.noise;
+    score += (rnd() - 0.5) * 60 * cfg.noise;
 
     return { ...p, score };
   });
@@ -517,14 +530,14 @@ export function decide(game, seat, tier = 2) {
     if (!justified) {
       // 高档几乎不浪费炸弹；低档反而更随意（水平差距的一部分）
       const keepRate = cfg.bombFloor;             // 高档=0.85 → 85% 概率留着
-      if (Math.random() < keepRate) return { action: 'pass' };
+      if (rnd() < keepRate) return { action: 'pass' };
     }
   }
 
   // 弱档：如果这手会拆掉大牌且局面还早，考虑过
   if (!isLead && cfg.noise > 0.25) {
     const big = best.cards.some((c) => power(c, level) >= 15);
-    if (big && hand.length > 12 && Math.random() < 0.35 * cfg.noise) return { action: 'pass' };
+    if (big && hand.length > 12 && rnd() < 0.35 * cfg.noise) return { action: 'pass' };
   }
 
   return { action: 'play', cards: best.cards };
