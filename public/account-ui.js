@@ -60,6 +60,13 @@ async function renderAccount() {
     if (avatars?.length) _acctAvatars = avatars;
 
     body.innerHTML = `
+      <nav class="acct-tabs">
+        <button class="acct-tab on" data-acct-tab="profile">资料</button>
+        <button class="acct-tab" data-acct-tab="settings">设置</button>
+        <button class="acct-tab" data-acct-tab="security">安全</button>
+      </nav>
+
+      <div class="acct-pane on" data-acct-pane="profile">
       <div class="acct-profile">
         <div class="acct-avatar" id="acct-avatar-cur">${avatarOf(user.avatar)}</div>
         <div class="acct-id">
@@ -80,6 +87,21 @@ async function renderAccount() {
       </section>
 
       <section class="acct-sec">
+        <h4>我的战绩</h4>
+        <div class="acct-stats">
+          <div><b>${stats.total}</b><span>总场次</span></div>
+          <div><b>${stats.wins}</b><span>头游</span></div>
+          <div><b>${stats.winRate}%</b><span>头游率</span></div>
+          <div><b>${stats.top2Rate}%</b><span>前二率</span></div>
+        </div>
+        <div class="acct-ranks">
+          头游 ${stats.ranks[1]} · 二游 ${stats.ranks[2]} · 三游 ${stats.ranks[3]} · 末游 ${stats.ranks[4]}
+        </div>
+      </section>
+      </div>
+
+      <div class="acct-pane" data-acct-pane="settings">
+      <section class="acct-sec">
         <h4>游戏设置</h4>
         <div class="acct-hint">自动选手档次（对手 AI 强度）</div>
         <div class="acct-tiers" id="acct-tiers"></div>
@@ -99,20 +121,9 @@ async function renderAccount() {
         </div>
         <div id="acct-email-tip" class="acct-hint"></div>
       </section>
+      </div>
 
-      <section class="acct-sec">
-        <h4>我的战绩</h4>
-        <div class="acct-stats">
-          <div><b>${stats.total}</b><span>总场次</span></div>
-          <div><b>${stats.wins}</b><span>头游</span></div>
-          <div><b>${stats.winRate}%</b><span>头游率</span></div>
-          <div><b>${stats.top2Rate}%</b><span>前二率</span></div>
-        </div>
-        <div class="acct-ranks">
-          头游 ${stats.ranks[1]} · 二游 ${stats.ranks[2]} · 三游 ${stats.ranks[3]} · 末游 ${stats.ranks[4]}
-        </div>
-      </section>
-
+      <div class="acct-pane" data-acct-pane="security">
       <section class="acct-sec">
         <h4>改密码</h4>
         <input id="acct-old-pw" class="acct-input" type="password" placeholder="原密码" />
@@ -142,12 +153,28 @@ async function renderAccount() {
         <input id="acct-del-name" class="acct-input" placeholder="输入用户名 ${esc(user.username)} 以确认" />
         <button id="acct-del" class="danger small">永久注销</button>
       </section>
+      </div>
     `;
+    bindAcctTabs(body);
     renderAcctTiers();
     bindAccount(user);
   } catch (e) {
     body.innerHTML = `<div class="acct-loading">加载失败：${esc(e.message)}</div>`;
   }
+}
+
+// 账户菜单分页：资料 / 设置 / 安全
+function bindAcctTabs(root) {
+  const tabs = root.querySelectorAll('.acct-tab');
+  const panes = root.querySelectorAll('.acct-pane');
+  tabs.forEach((t) => {
+    t.onclick = () => {
+      const want = t.dataset.acctTab;
+      tabs.forEach((x) => x.classList.toggle('on', x === t));
+      panes.forEach((p) => p.classList.toggle('on', p.dataset.acctPane === want));
+      root.scrollTop = 0;   // 切页回到顶部（root 就是可滚动的 sheet-body）
+    };
+  });
 }
 
 // 游戏设置里的 AI 档次选择：读写 lib/app.js 里的全局 aiTier（localStorage 持久化）

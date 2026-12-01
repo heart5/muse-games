@@ -163,6 +163,20 @@ button.big { padding: 15px; font-size: 16px; }
   font-weight: 700;
 }
 
+/* 账户菜单分页（资料 / 设置 / 安全） */
+.acct-tabs {
+  display: flex; gap: 4px; margin: 0 0 12px;
+  border-bottom: 1px solid #24362c; padding-bottom: 0;
+}
+.acct-tab {
+  flex: 1; padding: 9px 6px 8px; font-size: 13.5px; cursor: pointer;
+  background: none; color: var(--muted); border: none;
+  border-bottom: 2px solid transparent; transition: all .15s;
+}
+.acct-tab.on { color: var(--gold); border-bottom-color: var(--gold); font-weight: 700; }
+.acct-pane { display: none; }
+.acct-pane.on { display: block; }
+
 /* 账户菜单里的 AI 档次选择（与大厅 tier-btn 同风格） */
 .acct-tiers { display: flex; gap: 6px; margin: 8px 0 6px; }
 .acct-tier {
