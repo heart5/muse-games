@@ -15,6 +15,15 @@
 import { enumeratePlays, estimateHands, decide as heuristicDecide, setRng } from './ai.js';
 import { buildDeck } from './rules.js';
 import { play as gamePlay, PHASE } from './game.js';
+import { loadValueModel, predictValue, recordFromGame } from './value_net.js';
+
+// 赢面预测器：模块顶层只加载一次。模型不存在时 VALUE_MODEL = null，
+// rollout 自动回退到原来的「打满 80 步 + payoff」路径（优雅降级）。
+const VALUE_MODEL = loadValueModel('data/value_model.json');
+export const HAS_VALUE_MODEL = !!VALUE_MODEL;
+// 混合权重：未分胜负 value 为主 0.6 / 原收益 0.4；12 步内打完以真实名次为主 0.2/0.8
+const VALUE_W_UNFINISHED = 0.6;
+const VALUE_W_FINISHED = 0.2;
 
 const BOMB = new Set(['bomb', 'four_kings', 'straight_flush']);
 let DECK_CACHE = null;
@@ -53,7 +62,15 @@ export function unknownPool(game, seat) {
  * 采样一个「世界」：把未知池随机分给除我之外的其它座位，各按剩余张数取牌
  * @returns {{hands: Object<number, Array>, sizes: Object<number, number>}}
  */
-export function sampleWorld(game, seat, rng) {
+export function sampleWorld(game, seat, rng, opts = {}) {
+  // 信念采样：调用方传入 beliefWorld（belief.js 提供）时，从粒子库里抽一个世界，
+  // 而不是均匀随机分牌。这是 guandan-rl 报告 §1 的原意——
+  // 让搜索在「符合已观测行为的对手手牌」上展开，而不是在完全无知的空间里平均。
+  // 失败/降级（粒子耗尽、信念不可用）一律回退到下面的均匀采样。
+  if (opts.beliefWorld) {
+    const w = opts.beliefWorld(rng);
+    if (w) return w;
+  }
   const pool = unknownPool(game, seat).slice();
   // Fisher-Yates
   for (let i = pool.length - 1; i > 0; i--) {
@@ -172,7 +189,10 @@ export function forkWorld(game, seat, world) {
     currentSeat: game.currentSeat,
     finished: (game.finished || []).slice(),
     finishRank: { ...(game.finishRank || {}) },
-    history: [],                  // rollout 内部历史不需要保留（省内存）
+    // 带上原局历史：value 预测器要用 played 算「出牌进度」特征，
+    // 清空会让该特征恒为 0（训练数据均值 0.753），导致预测严重失准。
+    // 这里只传引用，rollout 内 gamePlay 会 push 新记录，成本可忽略。
+    history: (game.history || []).slice(),
     seatPlays: {},
     responders: new Set(),
     phase: PHASE.PLAYING,
@@ -380,13 +400,16 @@ export function payoff(g, seat) {
  * 在给定世界里从当前局面跑到结束（或步数上限），返回最终收益
  */
 export function rollout(g, seat, maxSteps = 80) {
+  // 有模型：走短 rollout（默认 12 步），到步数上限仍未分胜负就用预测器估值收尾。
+  // 无模型：保持原行为，打满步数后走 payoff。
+  const stepsCap = VALUE_MODEL ? Math.min(maxSteps, 8) : maxSteps;
   let steps = 0;
-  while (g.phase === PHASE.PLAYING && steps < maxSteps) {
+  let finishedEarly = false;
+  while (g.phase === PHASE.PLAYING && steps < stepsCap) {
     const s = g.currentSeat;
     const mv = greedyMove(g, s);
     let res = gamePlay(g, s, mv.action === 'pass' ? null : mv.cards, mv.action);
     if (!res.ok) {
-      // 兜底：先试领出第一手，再试过
       const opts = enumeratePlays(g.hands[s] || [], g.level, g.lastPlay ? g.lastPlay.info : null);
       res = opts.length
         ? gamePlay(g, s, opts[0].cards, 'play')
@@ -394,10 +417,20 @@ export function rollout(g, seat, maxSteps = 80) {
       if (!res.ok) break;
     }
     steps++;
-    // 有任何一家走完就结束 rollout：终局信号才是要用的信号
-    if (res.finished || Object.keys(g.finishRank || {}).length > 0) break;
+    if (res.finished || Object.keys(g.finishRank || {}).length > 0) {
+      finishedEarly = true;
+      break;
+    }
   }
-  return payoff(g, seat);
+
+  const terminal = payoff(g, seat);
+  if (!VALUE_MODEL) return terminal;
+
+  // 预测器估值：value ∈ [0,1] 映射到 payoff 量纲 [-100,100]
+  const value = (predictValue(VALUE_MODEL, recordFromGame(g, seat)) - 0.5) * 200;
+  // 12 步内真打完 → 真实名次为主；否则以预测器估值为主
+  const w = finishedEarly ? VALUE_W_FINISHED : VALUE_W_UNFINISHED;
+  return w * value + (1 - w) * terminal;
 }
 
 function cardPower(c, level) {
@@ -432,7 +465,7 @@ export function mctsRank(game, seat, cands, opts = {}) {
 
   for (let k = 0; k < nWorlds; k++) {
     if (budgetMs !== Infinity && Date.now() > deadline) break;
-    const world = sampleWorld(game, seat, rng);
+    const world = sampleWorld(game, seat, rng, opts);
     used++;
     for (const c of result) {
       if (budgetMs !== Infinity && Date.now() > deadline) break;
@@ -555,7 +588,7 @@ function evalPass(game, seat, opts = {}) {
   let sum = 0, n = 0;
   for (let k = 0; k < nWorlds; k++) {
     if (budgetMs !== Infinity && Date.now() > deadline) break;
-    const world = sampleWorld(game, seat, rng);
+    const world = sampleWorld(game, seat, rng, opts);
     const g = forkWorld(game, seat, world);
     const r = gamePlay(g, seat, null, 'pass');
     if (!r.ok) { sum += -1000; n++; continue; }

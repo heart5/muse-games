@@ -10,6 +10,7 @@ import { identify, canBeat } from './identify.js';
 import { RANKS, isWild, buildDeck } from './rules.js';
 import { decideMCTS as mctsDecide } from './ai_mcts.js';
 import { solveEndgame } from './endgame.js';
+import { createBelief, updateBelief, probOpponentCanBeat, likelyHasBomb, makeBeliefWorld } from './belief.js';
 
 // ── 五档配置 ────────────────────────────────────────────────
 // level 越小越弱。每档在「搜索宽度 / 记牌 / 配合 / 随机性」上递进。
@@ -36,8 +37,8 @@ const CFG = {
   1: { mode: 'naive',  noise: 0.60, decomp: false, teamplay: false, endgame: false, countCards: false, blockAt: 0, bombFloor: 0.10, bombGuard: false, tieEps: 0,  thrift: 0 },
   2: { mode: 'simple', noise: 0.30, decomp: false, teamplay: true,  endgame: false, countCards: false, blockAt: 0, bombFloor: 0.45, bombGuard: true,  tieEps: 0,  thrift: 0 },
   3: { mode: 'decomp', noise: 0.16, decomp: true,  teamplay: true,  endgame: true,  countCards: false, blockAt: 3, bombFloor: 0.65, bombGuard: true,  tieEps: 0,  thrift: 0 },
-  4: { mode: 'decomp', noise: 0.08, decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 4, bombFloor: 0.80, bombGuard: true,  tieEps: 8,  thrift: 0, singleDigest: 6, mcts: true, mctsWorlds: 25, mctsBudget: 80 },
-  5: { mode: 'decomp', noise: 0,    decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 5, bombFloor: 0.50, bombGuard: true,  tieEps: 12, thrift: 0.2, singleDigest: 6, mcts: true, mctsWorlds: 25, mctsBudget: 80 },
+  4: { mode: 'decomp', noise: 0.08, decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 4, bombFloor: 0.80, bombGuard: true,  tieEps: 8,  thrift: 0, singleDigest: 6, mcts: true, mctsWorlds: 25, mctsBudget: 80, belief: false }, // 高手：MCTS 均匀采样（原基线）
+  5: { mode: 'decomp', noise: 0,    decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 5, bombFloor: 0.50, bombGuard: true,  tieEps: 12, thrift: 0.2, singleDigest: 6, mcts: true, mctsWorlds: 25, mctsBudget: 80, belief: true }, // 大师：MCTS + 信念世界采样
 };
 
 // 牌型的「难压程度」：越难被压，领出时越有价值
@@ -230,6 +231,111 @@ function playedIds(game) {
 }
 
 // 外面（别家手里）还剩多少张「大牌」：级牌、王、A
+// ── 信念推断：粒子滤波记牌（tier>=4）────────────────────────
+// 与 countCards 的区别：countCards 只数「外面还剩几张大牌」，
+// 信念给出的是「某个对手手里可能存在什么」的分布。
+// 实测预测对手能否压住 ≥65%（多数类基线 54%），单步 update 0.04ms。
+
+const BELIEF_KEY = '__guandanBelief';
+// 信念采样替代 MCTS 均匀采样的残局闸门：自己手牌 ≤14 张（已打出 ≥13 张）
+// 见 decide() 里的说明——开局无观测时信念有偏，必须等观测积累后才用。
+const BELIEF_MCTS_HAND_MAX = 14;
+
+// 一局一份，挂在 game 对象上随对局生命周期回收
+function getOrCreateBelief(game, seat) {
+  if (!game) return null;
+  let store = game[BELIEF_KEY];
+  if (!store || store.handCount === undefined) {
+    store = game[BELIEF_KEY] = { seats: {}, seenSeq: {}, handCount: (game.hands[seat] || []).length };
+  }
+  let b = store.seats[seat];
+  // 首次创建，或手牌数量回升（说明这是新一局，game 被复用了）→ 重建
+  if (!b || (game.hands[seat] || []).length > b.startCount) {
+    b = store.seats[seat] = { belief: createBelief(game, seat, { seed: (game.seed || 1) * 31 + seat }), startCount: (game.hands[seat] || []).length, seq: -1 };
+  }
+  return b;
+}
+
+// 把自上次调用以来新产生的历史动作喂给信念
+function syncBelief(entry, game, seat) {
+  if (!entry || !entry.belief) return;
+  const hist = game.history || [];
+  if (entry.seq < 0) entry.seq = Math.max(0, hist.length - 1);
+  if (entry.seq >= hist.length) return;
+  for (let i = entry.seq; i < hist.length; i++) {
+    const h = hist[i];
+    if (!h) continue;
+    if (h.action !== 'play' && h.action !== 'pass') continue;
+    // 自己的出牌也要喂给信念：其他家的粒子需要扣掉这些牌
+    // （见 belief.js updateBelief 里「我自己出牌」分支）。过牌不改变任何人手牌，可跳过。
+    // prevInfo：这一手之前场上是什么牌型。history 里没存，用「该手自身的上一手」
+    // ——对 pass 来说就是当前 lastPlay 的信息（若非同一座），对 play 无意义。
+    const prevInfo = h.action === 'pass' && game.lastPlay ? game.lastPlay.info : null;
+    try {
+      updateBelief(entry.belief, game, { seat: h.seat, action: h.action, cards: h.cards, info: h.info, prevInfo });
+    } catch (e) {
+      // 信念只是辅助信号，任何异常都降级为中性，绝不打断决策
+      entry.belief.degraded = true;
+    }
+  }
+  entry.seq = hist.length;
+}
+
+// ── 信念打分 ────────────────────────────────────────────────
+// 关键教训（v1 实测 40 局对打台 57.5/32.5/40.0，与不接信念完全一样）：
+//   probOpponentCanBeat 在开局恒为 1.0 —— 对手 27 张牌里几乎必然有一手能压单张。
+//   likelyHasBomb 在开局恒为 0.86 —— 27 张牌里几乎必然有 4 张同点。
+//   拿这两个绝对值去设阈值（<0.2 加分 / >0.6 扣分），所有候选都同分，加成恒定，
+//   排序不变 —— 等于没接。
+//
+// 改法：不再问「能不能」，改问「这手相对其它候选有多难被压」，即**组内归一化**。
+//   对全部候选算一遍被压概率，取最高/最低做尺度，信念只负责把候选分出层次。
+function beliefPressure(b, game, seat, playList) {
+  const level = game.level;
+  const opps = [(seat + 1) % 4, (seat + 3) % 4].filter((s) => !game.finishRank[s]);
+  if (!opps.length) return null;
+  const raw = playList.map((p) => {
+    let maxProb = 0;
+    for (const o of opps) {
+      const pr = probOpponentCanBeat(b, o, p.cards, level);
+      if (pr > maxProb) maxProb = pr;
+    }
+    return maxProb;
+  });
+  const lo = Math.min(...raw);
+  const hi = Math.max(...raw);
+  // 组内无区分度（全相等）：信念对这批候选没有信息量，返回 null 让上层跳过
+  if (!(hi - lo > 0.02)) return null;
+  return { raw, lo, hi };
+}
+
+function beliefScore(pressure, idx, game, seat, p, ctx) {
+  if (!pressure) return 0;
+  const { raw, lo, hi } = pressure;
+  const pr = raw[idx];
+  // 归一化到 0..1：0 = 这批里最难被压，1 = 最容易
+  const rel = (pr - lo) / (hi - lo);
+  let delta = 0;
+
+  // ① 领出：越难被压越值得出。区间 ±22，刻意小于手数项（×14）与牌力项。
+  if (ctx.isLead && !ctx.isBomb) delta += (0.5 - rel) * 44;
+
+  // ② 跟牌：被炸后牌型越短越亏。用「张数」这个与信念无关的确定量，
+  //    不再拿 likelyHasBomb 的绝对值设阈值 —— 开局它恒为 0.86，阈值永远成立。
+  if (!ctx.isLead && !ctx.isBomb && p.cards.length <= 2) delta -= 6;
+
+  // ③ 队友快走完：这手队友越容易接，越该让他出，我别抢
+  if (ctx.isLead && ctx.partnerCards <= 5 && !ctx.isBomb && p.cards.length <= 2) {
+    delta += rel * 8;
+  }
+
+  return delta;
+}
+
+const BOMB_TYPES = new Set(['bomb', 'four_kings', 'straight_flush']);
+
+function isBombType(t) { return t === 'bomb' || t === 'four_kings' || t === 'straight_flush'; }
+
 function countBigOutside(game, seat, level) {
   const gone = playedIds(game);
   const mine = new Set((game.hands[seat] || []).map((c) => c.id));
@@ -266,9 +372,28 @@ export function decide(game, seat, tier = 2) {
     const eg = solveEndgame(game, seat, game.level);
     if (eg && eg.score >= 2) return { action: eg.action, cards: eg.cards };
   }
+  // 信念推断（tier>=4）：粒子滤波记牌，**全程积累观测**。
+  // tier4/5 的决策由 MCTS 接管，信念的作用点是给 MCTS 提供世界采样源。
+  //
+  // ⚠️ 关键教训（实测：全程启用信念采样，tier5 vs tier3 从 67.5% 掉到 45%）：
+  //   开局没有任何出牌观测，信念≈均匀分布，却带着「逐家ESS排序分配+补足」的
+  //   系统性偏差替换了 MCTS 原本无偏的 unknownPool 采样 —— 搜索稳定收敛到错误结论。
+  //   因此只在残局启用：手牌 ≤14（已打出 ≥13 张，信念有观测），
+  //   而 ≤8 张的极残局由上面的 solveEndgame 先接管，不冲突。
+  //   已打出的牌全程喂给信念，闸门只控制「是否用它采样」，不控制积累。
+  const belief = cfg.belief ? getOrCreateBelief(game, seat) : null;
+  if (belief) syncBelief(belief, game, seat);
+  const beliefUsable = belief
+    && (game.hands[seat]?.length ?? 99) <= BELIEF_MCTS_HAND_MAX;
   // 4/5 档走 IS-MCTS（信息集蒙特卡洛），1~3 档保持原启发式作对照
   if (cfg.mcts) {
-    const r = mctsDecide(game, seat, { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919 });
+    const opts = { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919 };
+    // 残局且信念可用才切换采样源；否则沿用 MCTS 的均匀采样（无偏基线）
+    if (beliefUsable) {
+      const bw = makeBeliefWorld(belief.belief, game, seat);
+      if (bw) opts.beliefWorld = bw;
+    }
+    const r = mctsDecide(game, seat, opts);
     if (r) return { action: r.action, cards: r.cards };
   }
   const level = game.level;
@@ -337,7 +462,11 @@ export function decide(game, seat, tier = 2) {
     return Math.max(...remain.map((c) => power(c, level)));
   };
 
-  const scored = plays.map((p) => {
+  // 信念压力：对全部候选一次性算出「被对手压住的概率」，再组内归一化。
+  // 必须在 map 外算：信念只在候选之间做比较，绝对值没有意义（见 beliefScore 注释）。
+  const pressure = (belief && cfg.belief) ? beliefPressure(belief.belief, game, seat, plays) : null;
+
+  const scored = plays.map((p, pIdx) => {
     const isBomb = p.info.type === 'bomb' || p.info.type === 'four_kings' || p.info.type === 'straight_flush';
     let score = 0;
 
@@ -472,6 +601,12 @@ export function decide(game, seat, tier = 2) {
       if (maxP <= 10) score += 35;
     }
 
+    // 14) 信念加权（4 档起）：用粒子滤波估计「对手能不能压住这手」
+    //     幅度刻意保守（±25），不许盖过 1) 手数和 2) 牌力这两个主信号。
+    if (belief && cfg.belief) {
+      score += beliefScore(pressure, pIdx, game, seat, p, { isLead, isBomb, partnerCards });
+    }
+
     // 12) 前瞻：打完之后还有没有掌控力（4 档起）
     if (cfg.mode === 'count' || cfg.mode === 'master') {
       const followPower = canFollowAfter(p.cards);
@@ -526,7 +661,6 @@ export function decide(game, seat, tier = 2) {
   }
 
   // 炸弹兜底拦截：没有充分理由就不炸
-  const isBombType = (t) => t === 'bomb' || t === 'four_kings' || t === 'straight_flush';
   if (isBombType(best.info.type) && !isLead) {
     const oppMin = Math.min(
       ...[0, 1, 2, 3].filter((s) => s !== seat && (s + 2) % 4 !== seat)
