@@ -33,11 +33,11 @@ export function advanceLevel(lv, n) {
 let roomSeq = 1;
 
 export class Room {
-  constructor({ host, level = '2', aiTier = 2 }) {
+  constructor({ host, level = '2', aiTier = 4 }) {
     this.id = `room_${roomSeq++}`;
     this.hostId = host.id;
     this.level = level;            // 本局（一局）打的级数
-    this.aiTier = Math.max(1, Math.min(5, Number(aiTier) || 2));
+    this.aiTier = Math.max(1, Math.min(5, Number(aiTier) || 4));
     this.teamLevels = [level, level]; // 两队级数：0=东/西(偶数位) 1=南/北(奇数位)
     this.roundNo = 0;              // 本场已打局数（一场 = 从 2 打到过 A）
     this.lastResult = null;        // 上局结果，用于进贡

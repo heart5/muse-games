@@ -80,6 +80,13 @@ async function renderAccount() {
       </section>
 
       <section class="acct-sec">
+        <h4>游戏设置</h4>
+        <div class="acct-hint">自动选手档次（对手 AI 强度）</div>
+        <div class="acct-tiers" id="acct-tiers"></div>
+        <div class="acct-hint" id="acct-tier-desc"></div>
+      </section>
+
+      <section class="acct-sec">
         <h4>邮箱</h4>
         <div class="acct-hint">${user.email ? '已绑定：' + esc(user.email) : '绑定后可用邮箱免密登录、找回密码'}</div>
         <div class="acct-row">
@@ -136,10 +143,30 @@ async function renderAccount() {
         <button id="acct-del" class="danger small">永久注销</button>
       </section>
     `;
+    renderAcctTiers();
     bindAccount(user);
   } catch (e) {
     body.innerHTML = `<div class="acct-loading">加载失败：${esc(e.message)}</div>`;
   }
+}
+
+// 游戏设置里的 AI 档次选择：读写 lib/app.js 里的全局 aiTier（localStorage 持久化）
+function renderAcctTiers() {
+  const box = document.getElementById('acct-tiers');
+  if (!box || !window.MuseTiers) return;
+  const { list, get, set } = window.MuseTiers;
+  const cur = get();
+  box.innerHTML = list.map(
+    (t) => `<button class="acct-tier${t.id === cur.id ? ' on' : ''}" data-tier="${t.id}">${esc(t.name)}</button>`
+  ).join('');
+  const desc = document.getElementById('acct-tier-desc');
+  if (desc) desc.textContent = `${cur.name} · ${cur.desc}`;
+  box.querySelectorAll('.acct-tier').forEach((b) => {
+    b.onclick = () => {
+      set(Number(b.dataset.tier));
+      renderAcctTiers();
+    };
+  });
 }
 
 function esc(s) {

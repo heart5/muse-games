@@ -163,6 +163,19 @@ button.big { padding: 15px; font-size: 16px; }
   font-weight: 700;
 }
 
+/* 账户菜单里的 AI 档次选择（与大厅 tier-btn 同风格） */
+.acct-tiers { display: flex; gap: 6px; margin: 8px 0 6px; }
+.acct-tier {
+  flex: 1; padding: 9px 4px; font-size: 13px; cursor: pointer;
+  background: #1c2b24; color: #9fb5a8;
+  border: 1px solid #2a4034; border-radius: 8px;
+  transition: all .15s;
+}
+.acct-tier.on {
+  background: var(--green); color: #fff; border-color: var(--gold);
+  font-weight: 700;
+}
+
 /* ── 账户面板 ── */
 .sheet-mask {
   position: fixed; inset: 0; z-index: 90;

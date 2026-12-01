@@ -69,7 +69,7 @@ export function restoreRoom(snap, RoomClass) {
   room.hostId = snap.hostId;
   room.level = snap.level;
   room.levelBefore = snap.levelBefore ?? undefined;
-  room.aiTier = snap.aiTier ?? 2;
+  room.aiTier = snap.aiTier ?? 4;
   room.teamLevels = snap.teamLevels || [snap.level, snap.level];
   room.roundNo = snap.roundNo || 0;
   room.lastResult = snap.lastResult ?? null;

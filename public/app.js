@@ -218,7 +218,20 @@ const AI_TIERS = [
   { id: 4, name: '高手', desc: '记牌、配合队友、残局收口' },
   { id: 5, name: '大师', desc: '全量记牌 + 对手推断，几乎不失误' },
 ];
-let aiTier = Number(localStorage.getItem('aiTier') || 2);
+let aiTier = Number(localStorage.getItem('aiTier') || 4);
+if (!AI_TIERS.some((t) => t.id === aiTier)) aiTier = 4;
+
+// 供账户菜单里的「游戏设置」读写（account-ui.js 调用）
+window.MuseTiers = {
+  list: AI_TIERS,
+  get: () => AI_TIERS.find((t) => t.id === aiTier) || AI_TIERS[3],
+  set: (id) => {
+    const n = Math.max(1, Math.min(5, Number(id) || 4));
+    aiTier = n;
+    localStorage.setItem('aiTier', String(n));
+    if (typeof renderTierPicker === 'function') renderTierPicker();
+  },
+};
 
 function renderTierPicker() {
   const row = $('#tier-row');
