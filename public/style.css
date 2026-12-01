@@ -177,6 +177,16 @@ button.big { padding: 15px; font-size: 16px; }
 .acct-pane { display: none; }
 .acct-pane.on { display: block; }
 
+/* 资料页只读名片 */
+.acct-readonly > div {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 7px 0; border-bottom: 1px dashed #20302625;
+  font-size: 13px;
+}
+.acct-readonly > div:last-child { border-bottom: none; }
+.acct-readonly span { color: var(--muted); }
+.acct-readonly b { color: #d8e6dd; font-weight: 600; word-break: break-all; text-align: right; }
+
 /* 账户菜单里的 AI 档次选择（与大厅 tier-btn 同风格） */
 .acct-tiers { display: flex; gap: 6px; margin: 8px 0 6px; }
 .acct-tier {

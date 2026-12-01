@@ -68,21 +68,20 @@ async function renderAccount() {
 
       <div class="acct-pane on" data-acct-pane="profile">
       <div class="acct-profile">
-        <div class="acct-avatar" id="acct-avatar-cur">${avatarOf(user.avatar)}</div>
+        <div class="acct-avatar">${avatarOf(user.avatar)}</div>
         <div class="acct-id">
           <div class="acct-nick">${esc(user.nickname)}</div>
           <div class="acct-uname">@${esc(user.username)}</div>
         </div>
+        <button id="acct-to-settings" class="ghost small">编辑</button>
       </div>
 
       <section class="acct-sec">
-        <h4>资料</h4>
-        <div class="acct-row">
-          <input id="acct-nick-input" class="acct-input" maxlength="16" value="${esc(user.nickname)}" />
-          <button id="acct-nick-save" class="ghost small">改名</button>
-        </div>
-        <div class="acct-avatars" id="acct-avatars">
-          ${_acctAvatars.map((a, i) => `<button class="acct-av${String(i) === String(user.avatar) ? ' on' : ''}" data-av="${i}">${a}</button>`).join('')}
+        <h4>账号</h4>
+        <div class="acct-readonly">
+          <div><span>昵称</span><b>${esc(user.nickname)}</b></div>
+          <div><span>用户名</span><b>@${esc(user.username)}</b></div>
+          <div><span>邮箱</span><b>${user.email ? esc(user.email) : '未绑定'}</b></div>
         </div>
       </section>
 
@@ -101,6 +100,17 @@ async function renderAccount() {
       </div>
 
       <div class="acct-pane" data-acct-pane="settings">
+      <section class="acct-sec">
+        <h4>昵称与头像</h4>
+        <div class="acct-row">
+          <input id="acct-nick-input" class="acct-input" maxlength="16" value="${esc(user.nickname)}" />
+          <button id="acct-nick-save" class="ghost small">改名</button>
+        </div>
+        <div class="acct-avatars" id="acct-avatars">
+          ${_acctAvatars.map((a, i) => `<button class="acct-av${String(i) === String(user.avatar) ? ' on' : ''}" data-av="${i}">${a}</button>`).join('')}
+        </div>
+      </section>
+
       <section class="acct-sec">
         <h4>游戏设置</h4>
         <div class="acct-hint">自动选手档次（对手 AI 强度）</div>
@@ -166,6 +176,14 @@ async function renderAccount() {
 // 账户菜单分页：资料 / 设置 / 安全
 function bindAcctTabs(root) {
   const tabs = root.querySelectorAll('.acct-tab');
+  // 资料页右上角「编辑」→ 跳到设置页
+  const edit = root.querySelector('#acct-to-settings');
+  if (edit) {
+    edit.onclick = () => {
+      const t = root.querySelector('.acct-tab[data-acct-tab="settings"]');
+      if (t) t.click();
+    };
+  }
   const panes = root.querySelectorAll('.acct-pane');
   tabs.forEach((t) => {
     t.onclick = () => {
@@ -223,8 +241,9 @@ function bindAccount(user) {
         localStorage.setItem('muse_user', JSON.stringify(USER));
         document.querySelectorAll('.acct-av').forEach((x) => x.classList.remove('on'));
         b.classList.add('on');
-        const cur = $('#acct-avatar-cur');
-        if (cur) cur.textContent = avatarOf(d.user.avatar);
+        // 资料页是只读名片，换头像后要同步那边显示
+        const card = document.querySelector('.acct-pane[data-acct-pane="profile"] .acct-avatar');
+        if (card) card.textContent = avatarOf(d.user.avatar);
         toast('头像已更换');
       } catch (e) { toast(e.message); }
     };
