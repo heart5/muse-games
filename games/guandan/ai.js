@@ -9,6 +9,7 @@
 import { identify, canBeat } from './identify.js';
 import { RANKS, isWild, buildDeck } from './rules.js';
 import { decideMCTS as mctsDecide } from './ai_mcts.js';
+import { solveEndgame } from './endgame.js';
 
 // ── 五档配置 ────────────────────────────────────────────────
 // level 越小越弱。每档在「搜索宽度 / 记牌 / 配合 / 随机性」上递进。
@@ -260,6 +261,11 @@ function countJokersOutside(game, seat) {
  */
 export function decide(game, seat, tier = 2) {
   const cfg = tierCfg(tier);
+  // 残局精确求解（tier>=4）：手数≤8 且其余≤12 时试解；明显优于启发式首选才采用
+  if (cfg.mcts && cfg.endgame) {
+    const eg = solveEndgame(game, seat, game.level);
+    if (eg && eg.score >= 2) return { action: eg.action, cards: eg.cards };
+  }
   // 4/5 档走 IS-MCTS（信息集蒙特卡洛），1~3 档保持原启发式作对照
   if (cfg.mcts) {
     const r = mctsDecide(game, seat, { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919 });

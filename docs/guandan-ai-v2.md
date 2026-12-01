@@ -79,3 +79,58 @@ value_net.js + train_value.mjs（保留，label 改相对价值后可复用）�
 **预测器路线未死**：这是「有价值的负结果」——验证了便宜预测器替换贪心 rollout 此路不通，
 并留下完整管道和数据。若重启，先把 label 从绝对名次改成「同局多动作对比的相对价值」
 （见遗留建议②），再谈重训，不要直接复用绝对名次模型。
+
+## 残局求解与五路总账
+
+### 第五条路线：残局精确求解
+
+依据南大高阳团队冠军论文：掼蛋大动作空间下 MCCFR/DQN 失效，但残局状态空间骤减可精确求解。
+`endgame.js` 用纯递归 + Map 记忆化求「最少几手出清」。
+
+**工程达标**：单次求解最大 14ms、平均 1.6ms（预算 50ms）；残局前提触发率 41.7%；err=0。
+
+**收益为零**：bench 求解方 31 胜 vs 启发式 34 胜（**微负**）；40 局对打 tier5 vs tier3 = 67.5%，
+与接入前**完全持平**。
+
+**根因**：`minHands` 目标函数只算单方出清速度（代码注释原话「不做乐观/悲观假设，只优化自身出清速度」）。
+但掼蛋残局胜负不在跑得快，在压制对手 + 给队友递牌；单方出清速度最优 ≠ 4 人博弈最优，
+反而干扰启发式的对抗判断。掼蛋的核心难点（信息不完美 + 组队对抗）连残局都躲不开。
+
+**收窄**：仅在 `minHands ≤ 2`（两手内必走完、对手拦不住）时生效。收窄后 bench 求解方 35 vs 34（+1）、
+对局中实际触发率 **8.5%**（43/503）；40 局对打 tier5 低档胜率 32.5%（=67.5%，无回退）、err=0。
+
+### 五路总账
+
+| # | 路线 | 强度 | 结论 |
+|---|---|---|---|
+| ① | MCTS 从零选动作 | 52.5% | 搜索替代不了知识 |
+| ② | 牌型识别加固 | **67.5%** | **唯一真实落地；知识 > 搜索** |
+| ③ | 逻辑回归预测器 | 崩溃回退 | 局面分 ≠ 动作排序 |
+| ④ | LLM 选候选 | 30% | 语言常识 ≠ 结构推理 |
+| ⑤ | 残局精确求解 | 67.5% 持平 | 单方出清 ≠ 博弈最优，已收窄 |
+
+### 最终生效配置
+
+tier4/5 = 混合架构 MCTS（tier3 启发式筛 3~5 候选 + MCTS 验证）
++ identify 加固版（58 测试全绿）
++ 收窄后的残局求解（`minHands ≤ 2` 才生效）。
+worlds 25 / budget 80；value_model 已 disabled。
+
+### 最终交付物
+
+- `games/guandan/identify.js` + `identify.test.js` —— 58 测试，支持 3n 钢板、canBeat 空值守卫
+- `games/guandan/ai.js` —— 混合架构（启发式候选 + MCTS 验证）
+- `games/guandan/ai_mcts.js` —— IS-MCTS，rollout 定 tier2
+- `games/guandan/endgame.js` —— 残局求解（收窄版）
+- `data/selfplay_t3.jsonl` / `selfplay_t5.jsonl` —— 113 万条自我对弈数据，留作未来重训
+- `tools/gen_dataset.mjs` / `check_dataset.mjs` —— 数据管道
+- `games/guandan/value_net.js` + `tools/train_value.mjs` —— 预测器，label 改相对价值后可复用
+- `games/guandan/ai_llm.js` + `tools/llm_arena.mjs` —— LLM 评测管道，证伪留档
+- `tools/endgame_bench.mjs` —— 残局 bench
+- `docs/guandan-ai-v2.md` / `docs/guandan-ai-llm-tier6.md`
+
+### 一句话结论
+
+掼蛋 AI 强度线收工。**67.5% 是当前无 GPU 单机架构的务实上限**；
+再突破只有 SDMC（需 GPU + 专家对局数据 + 数天训练），属另一个量级的投入，
+归档为「未来可选方向」。
