@@ -70,3 +70,21 @@ node tools/check_contract.mjs        # 契约 19/19
 node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 58/58）
 node tools/baseline.mjs --games 120  # 确定性基线 + 权威值断言
 ```
+
+## 七、rollout 中立性决策（2026-12-06，L1-2a 定档）
+
+**决策：MCTS rollout 的模拟策略（`ai_mcts.js` 的 `greedyMove`）不消费风格旋钮，固定 tier2/3。**
+
+理由：
+- rollout 模拟的是**四家出牌**（含对手），是世界模拟器，不是"我"的决策。
+- 让风格污染 rollout = 假设对手也跟我一样激进/保守，这是**对手模型假设**，不是风格。
+- 保持中立 = 模拟器只回答"这个局面下大概会发生什么"，风格只作用于"我"的候选评估。
+- 后果可控：风格影响候选启发式（`heuristicDecide(game, seat, 3, styleKnobs)`），
+  已由 L1-2 接通；rollout 中立性是刻意设计，不是遗漏。
+
+**何时应重新考虑（触发条件，任一满足则单独 A/B 验证）**：
+1. L1-4 校准出的 aggressive/conservative 与 balanced 差异过大（如胜率差 >10 点）；
+2. 对局回放显示风格在与"对手也同风格"假设下明显更优；
+3. 引入真人对手数据后发现 rollout 中立性导致风格失效。
+
+验证要求：若改，必须 ≥400 局配对镜像 + 空对照 + 归属自检，并与当前基线对照。

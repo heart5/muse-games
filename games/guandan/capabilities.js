@@ -28,6 +28,13 @@ export const TIER_IDS = Object.freeze(Object.keys(TIER_CAPABILITIES).map(Number)
 //   topNext    领出策略位（CFG 当前无此键；出现即新增键，不覆盖既有值）
 export const STYLE_KNOBS = Object.freeze(['bombFloor', 'blockAt', 'teamplay', 'thrift', 'noise', 'topNext']);
 
+// 已接入 CFG 的旋钮（决策层实际可覆盖的子集）——**单一真源**。
+// 为什么不直接用 STYLE_KNOBS 判断：topNext 在契约里存在（对外可声明），
+// 但 ai.js 的 CFG 尚无对应键，必须被显式忽略而不是"未知键"。
+// 将来 topNext 接入 CFG 时：只把它移进本数组即可，ai.js 无需改动。
+// 不变式：STYLE_CFG_KNOBS ⊂ STYLE_KNOBS（check_style_axes 的 F 组断言）。
+export const STYLE_CFG_KNOBS = Object.freeze(['bombFloor', 'blockAt', 'teamplay', 'thrift', 'noise']);
+
 // 覆盖集语义（L1-1 立规矩，L1-4 校准前不变）：
 //   某个键**不出现** → 该风格对这个旋钮不作主张，沿用该局 CFG（tier 决定的值）；
 //   某个键**出现**   → 用预设值覆盖 CFG（bool/数值原样替换，不做插值）。

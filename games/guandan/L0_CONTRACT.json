@@ -11,7 +11,7 @@
     "games/guandan/ai.js": {
       "level": "P-1",
       "role": "v1/v2 共用决策底座",
-      "sha256": "9141e34fcef803bd870bc094700759831874a4f2e5d7233a55133d870533f22c"
+      "sha256": "d3b72a661526e8aba8a92d39ad05a669517336b60f8efbbe9e136e0dd0291cf2"
     },
     "games/guandan/belief.js": {
       "level": "P-1",
@@ -81,7 +81,7 @@
     "games/guandan/capabilities.js": {
       "level": "P-2",
       "role": "L0 能力/风格契约 schema",
-      "sha256": "5c413264e8bad05969278a9003e7e8b90ad5e22d786564a758e648bc111f590d"
+      "sha256": "c168614e539cbe582796e6d902579a841e588ff909e4e54a30226901d270a378"
     },
     "games/guandan/engines/index.js": {
       "level": "P-2",

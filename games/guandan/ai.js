@@ -12,6 +12,7 @@ import * as evaluation from './evaluation.js';
 import { decideMCTS as mctsDecide } from './ai_mcts.js';
 import { solveEndgame } from './endgame.js';
 import { createBelief, updateBelief, probOpponentCanBeat, likelyHasBomb, makeBeliefWorld } from './belief.js';
+import { STYLE_CFG_KNOBS } from './capabilities.js';
 
 // ── 五档配置 ────────────────────────────────────────────────
 // level 越小越弱。每档在「搜索宽度 / 记牌 / 配合 / 随机性」上递进。
@@ -57,7 +58,7 @@ function tierCfg(tier) {
 // 「本次决策有效配置」= 档位 CFG 的浅拷贝 + 覆盖集里出现的键原值替换；
 // 键不出现 = 沿用档位值（balanced = {} ⇒ 恒等）。
 // 覆盖只活在这一次 decide 调用的局部 cfg 里，全局 CFG 永不改动。
-const STYLE_CFG_KEYS = ['bombFloor', 'blockAt', 'teamplay', 'thrift', 'noise'];
+// 已接入 CFG 的旋钮清单来自 capabilities.js（单一真源），不再本地硬编码。
 const STYLE_DEBUG = process.env.GD_STYLE_DEBUG === '1';
 function effectiveCfg(tier, styleKnobs) {
   const base = tierCfg(tier);
@@ -69,7 +70,7 @@ function effectiveCfg(tier, styleKnobs) {
       if (STYLE_DEBUG) console.warn(`[style] topNext 忽略：CFG 无对应键（本次决策不影响）`);
       continue;
     }
-    if (!STYLE_CFG_KEYS.includes(k)) {
+    if (!STYLE_CFG_KNOBS.includes(k)) {
       if (STYLE_DEBUG) console.warn(`[style] 未知旋钮 ${k} 忽略`);
       continue;
     }

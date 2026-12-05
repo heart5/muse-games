@@ -33,11 +33,12 @@
 // 那是独立的 L0 修复，不在 L1-1 的自检范围内。
 
 import { isDeepStrictEqual } from 'node:util';
+import { readFileSync } from 'node:fs';
 import { createGame, play, PHASE } from '../games/guandan/game.js';
 import { decide, setRng, CFG } from '../games/guandan/ai.js';
 import { decideWith, decideWithAxes, registerEngine } from '../games/guandan/engines/index.js';
 import {
-  STYLE_KNOBS, STYLE_PRESETS, resolveStyleKnobs, strengthToTier,
+  STYLE_KNOBS, STYLE_CFG_KNOBS, STYLE_PRESETS, resolveStyleKnobs, strengthToTier,
 } from '../games/guandan/capabilities.js';
 import { makeSeedRng, arenaSeed } from './eval_core.mjs';
 
@@ -401,6 +402,22 @@ for (const seed of SEEDS.slice(0, 2)) {
 ck('E', `topNext 无 CFG 键：本次忽略且不影响决策（${e3same}/${e3n}）`,
   e3same === e3n && e3n > 0);
 
+// ── F) 单一真源（L1-2a）：旋钮清单只有 capabilities.js 一份 ─────────────
+{
+  const all = new Set(STYLE_KNOBS);
+  const cfgKeys = [...STYLE_CFG_KNOBS];
+  ck('F', 'STYLE_CFG_KNOBS 全部是 STYLE_KNOBS 的子集（不变式）',
+    cfgKeys.every((k) => all.has(k)) && cfgKeys.length > 0, cfgKeys.join(','));
+  ck('F', 'STYLE_CFG_KNOBS 恰好排除尚未接入 CFG 的 topNext',
+    !cfgKeys.includes('topNext') && STYLE_KNOBS.includes('topNext'),
+    `all=${STYLE_KNOBS.length} cfg=${cfgKeys.length}`);
+  // ai.js 不许再本地硬编码这份清单：源码里不得出现 STYLE_CFG_KEYS 标识符或字面量数组。
+  const aiSrc = readFileSync(new URL('../games/guandan/ai.js', import.meta.url), 'utf8');
+  ck('F', 'ai.js 从 capabilities.js 导入清单（无本地字面量 STYLE_CFG_KEYS）',
+    aiSrc.includes('STYLE_CFG_KNOBS') && !/const\s+STYLE_CFG_KEYS\s*=/.test(aiSrc)
+    && !/\['bombFloor'\s*,\s*'blockAt'/.test(aiSrc));
+}
+
 // ── 输出 ──────────────────────────────────────────────────────
 const bad = checks.filter((c) => !c.ok);
 if (AS_JSON) {
@@ -411,7 +428,7 @@ if (AS_JSON) {
   }, null, 2));
 } else {
   console.log('L1-1 风格轴自检（三轴解耦框架契约 + 零行为变化）');
-  for (const g of ['A', 'B', 'C', 'D', 'E']) {
+  for (const g of ['A', 'B', 'C', 'D', 'E', 'F']) {
     const list = checks.filter((c) => c.group === g);
     console.log(`  [${g}] ${list.filter((c) => c.ok).length}/${list.length}`);
     for (const c of list) console.log(`    ${c.ok ? 'OK ' : 'BAD'} ${c.name}${c.detail ? ` | ${c.detail}` : ''}`);
