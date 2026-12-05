@@ -1,0 +1,26 @@
+{
+  "name": "muse-games",
+  "version": "0.1.0",
+  "description": "Muse Games - 多游戏平台，掼蛋优先",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "platform",
+    "games/*"
+  ],
+  "scripts": {
+    "dev": "node platform/server.js",
+    "start": "node platform/server.js",
+    "test": "node --test platform/**/*.test.js games/**/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^10.6.1",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,438 @@
+// ── 账户面板 ─────────────────────────────────────────────
+const AVATARS_FALLBACK = ['🀄','🎴','♠️','♥️','♣️','♦️','🐯','🦊','🐼','🦁','🐲','🦅','🌰','🍀','⭐','🔥'];
+let _acctAvatars = AVATARS_FALLBACK;
+
+function apiFetch(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  const tk = localStorage.getItem('muse_token');
+  if (tk) headers.Authorization = 'Bearer ' + tk;
+  return fetch('/api/account' + path, { ...opts, headers }).then(async (r) => {
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || '请求失败');
+    return data;
+  });
+}
+
+// 数据库时间统一存 UTC（sqlite 的 datetime('now') 是 UTC，且不带时区标记），
+// 直接显示会比北京时间慢 8 小时。这里按 UTC 解析后转成用户本地时区。
+function fmtDeviceTime(s) {
+  if (!s) return '';
+  const t = Date.parse(String(s).replace(' ', 'T') + 'Z'); // 补 Z 才能按 UTC 解析
+  if (!Number.isFinite(t)) return String(s);
+  const d = new Date(t);
+  const p = (n) => String(n).padStart(2, '0');
+  const abs = `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  // 近期再加一句相对时间，比一串数字好用
+  const diff = Date.now() - t;
+  let rel = '';
+  if (diff >= 0) {
+    if (diff < 60e3) rel = '刚刚';
+    else if (diff < 3600e3) rel = `${Math.floor(diff / 60e3)} 分钟前`;
+    else if (diff < 86400e3) rel = `${Math.floor(diff / 3600e3)} 小时前`;
+    else if (diff < 7 * 86400e3) rel = `${Math.floor(diff / 86400e3)} 天前`;
+  }
+  return rel ? `${abs}（${rel}）` : abs;
+}
+
+function avatarOf(v) {
+  const i = Number(v);
+  return _acctAvatars[Number.isInteger(i) && i >= 0 && i < _acctAvatars.length ? i : 0];
+}
+
+// 房间状态变化时刷新设置面板（面板开着时退房/开局，只读态需要跟着变）
+window.refreshAcctSettings = function refreshAcctSettings() {
+  const mask = document.getElementById('account-mask');
+  if (!mask || mask.style.display === 'none') return;  // 面板没开就不用管
+  try {
+    renderAcctTiers();
+    renderAcctEngines();
+    renderAcctStyles();
+  } catch (e) { /* 面板刷新失败不影响主流程 */ }
+};
+
+window.openAccount = function openAccount() {
+  $('#account-mask').style.display = '';
+  renderAccount();
+};
+
+function closeAccount() {
+  $('#account-mask').style.display = 'none';
+}
+
+async function renderAccount() {
+  const body = $('#account-body');
+  body.innerHTML = '<div class="acct-loading">加载中…</div>';
+  try {
+    const [{ user, avatars }, stats, sess] = await Promise.all([
+      apiFetch('/me'),
+      apiFetch('/me/stats'),
+      apiFetch('/me/sessions'),
+    ]);
+    if (avatars?.length) _acctAvatars = avatars;
+
+    body.innerHTML = `
+      <nav class="acct-tabs">
+        <button class="acct-tab on" data-acct-tab="profile">资料</button>
+        <button class="acct-tab" data-acct-tab="settings">设置</button>
+        <button class="acct-tab" data-acct-tab="security">安全</button>
+      </nav>
+
+      <div class="acct-pane on" data-acct-pane="profile">
+      <div class="acct-profile">
+        <div class="acct-avatar">${avatarOf(user.avatar)}</div>
+        <div class="acct-id">
+          <div class="acct-nick">${esc(user.nickname)}</div>
+          <div class="acct-uname">@${esc(user.username)}</div>
+        </div>
+        <button id="acct-to-settings" class="ghost small">编辑</button>
+      </div>
+
+      <section class="acct-sec">
+        <h4>账号</h4>
+        <div class="acct-readonly">
+          <div><span>昵称</span><b>${esc(user.nickname)}</b></div>
+          <div><span>用户名</span><b>@${esc(user.username)}</b></div>
+          <div><span>邮箱</span><b>${user.email ? esc(user.email) : '未绑定'}</b></div>
+        </div>
+      </section>
+
+      <section class="acct-sec">
+        <h4>我的战绩</h4>
+        <div class="acct-stats">
+          <div><b>${stats.total}</b><span>总场次</span></div>
+          <div><b>${stats.wins}</b><span>头游</span></div>
+          <div><b>${stats.winRate}%</b><span>头游率</span></div>
+          <div><b>${stats.top2Rate}%</b><span>前二率</span></div>
+        </div>
+        <div class="acct-ranks">
+          头游 ${stats.ranks[1]} · 二游 ${stats.ranks[2]} · 三游 ${stats.ranks[3]} · 末游 ${stats.ranks[4]}
+        </div>
+      </section>
+      </div>
+
+      <div class="acct-pane" data-acct-pane="settings">
+      <section class="acct-sec">
+        <h4>昵称与头像</h4>
+        <div class="acct-row">
+          <input id="acct-nick-input" class="acct-input" maxlength="16" value="${esc(user.nickname)}" />
+          <button id="acct-nick-save" class="ghost small">改名</button>
+        </div>
+        <div class="acct-avatars" id="acct-avatars">
+          ${_acctAvatars.map((a, i) => `<button class="acct-av${String(i) === String(user.avatar) ? ' on' : ''}" data-av="${i}">${a}</button>`).join('')}
+        </div>
+      </section>
+
+      <section class="acct-sec">
+        <h4>游戏设置</h4>
+        <div class="acct-hint">自动选手档次（对手 AI 强度）</div>
+        <div class="acct-tiers" id="acct-tiers"></div>
+        <div class="acct-hint" id="acct-tier-desc"></div>
+        <div class="acct-locked-hint" id="acct-tier-lock" style="display:none"></div>
+        <div class="acct-hint" style="margin-top:10px">AI 引擎（决定用哪套算法，档次决定强度）</div>
+        <div class="acct-tiers" id="acct-engines"></div>
+        <div class="acct-hint" id="acct-engine-desc"></div>
+        <div class="acct-locked-hint" id="acct-engine-lock" style="display:none"></div>
+        <div class="acct-hint" style="margin-top:10px">AI 风格（对手命名风格，强度由档次决定）</div>
+        <div class="acct-tiers" id="acct-styles"></div>
+        <div class="acct-hint" id="acct-style-desc"></div>
+        <div class="acct-locked-hint" id="acct-style-lock" style="display:none"></div>
+      </section>
+
+      <section class="acct-sec">
+        <h4>邮箱</h4>
+        <div class="acct-hint">${user.email ? '已绑定：' + esc(user.email) : '绑定后可用邮箱免密登录、找回密码'}</div>
+        <div class="acct-row">
+          <input id="acct-email" class="acct-input" type="email" placeholder="${user.email ? esc(user.email) : '邮箱地址'}" />
+          <button id="acct-email-send" class="ghost small">发验证码</button>
+        </div>
+        <div class="acct-row">
+          <input id="acct-email-code" class="acct-input" placeholder="6 位验证码" />
+          <button id="acct-email-bind" class="ghost small">绑定</button>
+        </div>
+        <div id="acct-email-tip" class="acct-hint"></div>
+      </section>
+      </div>
+
+      <div class="acct-pane" data-acct-pane="security">
+      <section class="acct-sec">
+        <h4>改密码</h4>
+        <input id="acct-old-pw" class="acct-input" type="password" placeholder="原密码" />
+        <input id="acct-new-pw" class="acct-input" type="password" placeholder="新密码（至少 6 位）" />
+        <button id="acct-pw-save" class="ghost small">保存新密码</button>
+        <div class="acct-hint">改完密码后，其他设备会自动退出登录。</div>
+      </section>
+
+      <section class="acct-sec">
+        <h4>登录设备（${sess.sessions.length}）</h4>
+        <div class="acct-sessions">
+          ${sess.sessions.map((s) => `
+            <div class="acct-sess">
+              <div>
+                <div class="acct-sess-name">${esc(s.device)}${s.current ? ' <em>当前</em>' : ''}</div>
+                <div class="acct-sess-meta">${esc(fmtDeviceTime(s.lastSeen))}${s.ip ? ' · ' + esc(s.ip) : ''}</div>
+              </div>
+              ${s.current ? '' : `<button class="ghost small acct-kick" data-sid="${esc(s.id)}">下线</button>`}
+            </div>`).join('')}
+        </div>
+      </section>
+
+      <section class="acct-sec acct-danger">
+        <h4>注销账号</h4>
+        <div class="acct-hint">注销后无法恢复。战绩记录会保留但不再关联到你。</div>
+        <input id="acct-del-pw" class="acct-input" type="password" placeholder="密码" />
+        <input id="acct-del-name" class="acct-input" placeholder="输入用户名 ${esc(user.username)} 以确认" />
+        <button id="acct-del" class="danger small">永久注销</button>
+      </section>
+      </div>
+    `;
+    bindAcctTabs(body);
+    renderAcctTiers();
+    renderAcctEngines();
+    renderAcctStyles();
+    bindAccount(user);
+  } catch (e) {
+    body.innerHTML = `<div class="acct-loading">加载失败：${esc(e.message)}</div>`;
+  }
+}
+
+// 账户菜单分页：资料 / 设置 / 安全
+function bindAcctTabs(root) {
+  const tabs = root.querySelectorAll('.acct-tab');
+  // 资料页右上角「编辑」→ 跳到设置页
+  const edit = root.querySelector('#acct-to-settings');
+  if (edit) {
+    edit.onclick = () => {
+      const t = root.querySelector('.acct-tab[data-acct-tab="settings"]');
+      if (t) t.click();
+    };
+  }
+  const panes = root.querySelectorAll('.acct-pane');
+  tabs.forEach((t) => {
+    t.onclick = () => {
+      const want = t.dataset.acctTab;
+      tabs.forEach((x) => x.classList.toggle('on', x === t));
+      panes.forEach((p) => p.classList.toggle('on', p.dataset.acctPane === want));
+      root.scrollTop = 0;   // 切页回到顶部（root 就是可滚动的 sheet-body）
+    };
+  });
+}
+
+// 游戏设置权限：
+//   房主 + playing → 档位/引擎可改（即时生效），风格只读；
+//   房主 + waiting/finished/paused → 三项可改（作用于将来新建房间）；
+//   非房主 → 全部只读，显示当前房间实际值。
+function acctSettingsMode() {
+  const rs = (typeof roomState !== 'undefined') ? roomState : null;
+  // 不在任何房间：全部可编辑，只影响自己的本地偏好（下次新建房间生效）
+  if (!rs) return { mode: 'future', reason: '未在房间中：修改将作用于你新建的房间' };
+  const uid = Number(JSON.parse(localStorage.getItem('muse_user') || 'null')?.id);
+  // 在房间但不是房主：只读，显示当前房间实际值
+  if (rs.hostId == null || Number(rs.hostId) !== uid) {
+    return { mode: 'readonly', reason: '非房主：设置由房主控制，此处显示当前房间实际值' };
+  }
+  if (rs.status === 'playing') return { mode: 'live', reason: '对局中：档位/引擎即时生效，风格不可改' };
+  return { mode: 'future', reason: '当前无对局：修改将作用于你新建的房间' };
+}
+
+// 当前显示值：对局中（含非房主）显示房间实际值；否则显示自己的本地偏好
+function acctSettingValues(mode) {
+  const rs = (typeof roomState !== 'undefined') ? roomState : null;
+  const inRoom = rs && rs.status === 'playing';
+  // 防御：MuseStyles 由 app.js 定义，若加载顺序异常也不能让整个面板崩掉
+  const localStyle = window.MuseStyles ? window.MuseStyles.get().id : (localStorage.getItem('aiStyle') || 'aggressive');
+  return {
+    tier: inRoom ? (rs.aiTier ?? window.MuseTiers.get().id) : window.MuseTiers.get().id,
+    engine: inRoom ? (rs.aiEngine || 'v1') : window.MuseEngines.get().id,
+    style: inRoom ? (rs.aiStyle || 'aggressive') : localStyle,
+  };
+}
+
+function acctLockHint(id, text, mode) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.display = text ? '' : 'none';
+}
+
+// 档次：房主 playing/future 可改；非房主只读
+function renderAcctTiers() {
+  const box = document.getElementById('acct-tiers');
+  if (!box || !window.MuseTiers) return;
+  const { list, set } = window.MuseTiers;
+  const { mode, reason } = acctSettingsMode();
+  const locked = mode === 'readonly';
+  const vals = acctSettingValues(mode);
+  box.innerHTML = list.map(
+    (t) => `<button class="acct-tier${t.id === vals.tier ? ' on' : ''}${locked ? ' locked' : ''}" data-tier="${t.id}">${esc(t.name)}</button>`
+  ).join('');
+  const desc = document.getElementById('acct-tier-desc');
+  if (desc) desc.textContent = `${list.find((t) => t.id === vals.tier)?.name || vals.tier} · ${list.find((t) => t.id === vals.tier)?.desc || ''}`;
+  acctLockHint('acct-tier-lock', locked ? reason : '', mode);
+  if (locked) return;
+  box.querySelectorAll('.acct-tier').forEach((b) => {
+    b.onclick = () => { set(Number(b.dataset.tier)); renderAcctTiers(); };
+  });
+}
+
+// 引擎：房主 playing/future 可改；非房主只读
+function renderAcctEngines() {
+  const box = document.getElementById('acct-engines');
+  if (!box || !window.MuseEngines) return;
+  const { list, set } = window.MuseEngines;
+  const { mode, reason } = acctSettingsMode();
+  const locked = mode === 'readonly';
+  const vals = acctSettingValues(mode);
+  box.innerHTML = list.map(
+    (e) => `<button class="acct-tier${e.id === vals.engine ? ' on' : ''}${locked ? ' locked' : ''}" data-engine="${e.id}">${esc(e.name)}</button>`
+  ).join('');
+  const desc = document.getElementById('acct-engine-desc');
+  if (desc) desc.textContent = `${list.find((e) => e.id === vals.engine)?.name || vals.engine} · ${list.find((e) => e.id === vals.engine)?.desc || ''}`;
+  acctLockHint('acct-engine-lock', locked ? reason : '', mode);
+  if (locked) return;
+  box.querySelectorAll('.acct-tier').forEach((b) => {
+    b.onclick = () => { set(b.dataset.engine); renderAcctEngines(); };
+  });
+}
+
+// 风格：仅房主且无对局（future）可改；对局中（含房主）与非房主只读
+function renderAcctStyles() {
+  const box = document.getElementById('acct-styles');
+  if (!box || !window.MuseStyles) return;
+  const { list, set } = window.MuseStyles;
+  const { mode, reason } = acctSettingsMode();
+  const locked = mode !== 'future';
+  const vals = acctSettingValues(mode);
+  box.innerHTML = list.map(
+    (x) => `<button class="acct-tier${x.id === vals.style ? ' on' : ''}${locked ? ' locked' : ''}" data-style="${x.id}">${esc(x.name)}</button>`
+  ).join('');
+  const desc = document.getElementById('acct-style-desc');
+  if (desc) desc.textContent = `${list.find((x) => x.id === vals.style)?.name || vals.style} · ${list.find((x) => x.id === vals.style)?.desc || ''}`;
+  acctLockHint('acct-style-lock', locked
+    ? (mode === 'live' ? '对局中风格不可改（已分配到座位）' : reason)
+    : '', mode);
+  if (locked) return;
+  box.querySelectorAll('.acct-tier').forEach((b) => {
+    b.onclick = () => { set(b.dataset.style); renderAcctStyles(); };
+  });
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function bindAccount(user) {
+  // 改昵称
+  $('#acct-nick-save').onclick = async () => {
+    const v = $('#acct-nick-input').value.trim();
+    try {
+      const d = await apiFetch('/me/nickname', { method: 'PATCH', body: JSON.stringify({ nickname: v }) });
+      USER = { ...USER, ...d.user };
+      localStorage.setItem('muse_user', JSON.stringify(USER));
+      $('#user-name').textContent = USER.nickname || USER.username;
+      toast('昵称已更新');
+      renderAccount();
+    } catch (e) { toast(e.message); }
+  };
+
+  // 换头像
+  document.querySelectorAll('.acct-av').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        const d = await apiFetch('/me/avatar', { method: 'PATCH', body: JSON.stringify({ avatar: b.dataset.av }) });
+        USER = { ...USER, ...d.user };
+        localStorage.setItem('muse_user', JSON.stringify(USER));
+        document.querySelectorAll('.acct-av').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+        // 资料页是只读名片，换头像后要同步那边显示
+        const card = document.querySelector('.acct-pane[data-acct-pane="profile"] .acct-avatar');
+        if (card) card.textContent = avatarOf(d.user.avatar);
+        toast('头像已更换');
+      } catch (e) { toast(e.message); }
+    };
+  });
+
+  // 绑定邮箱
+  const emTip = $('#acct-email-tip');
+  $('#acct-email-send').onclick = async () => {
+    const email = $('#acct-email').value.trim();
+    if (!email) return toast('请填写邮箱');
+    try {
+      const d = await fetch('/api/email-auth/send-code', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, purpose: 'bind' }),
+      }).then((r) => r.json());
+      if (!d.ok) throw new Error(d.error);
+      emTip.textContent = d.devMode ? `开发模式：验证码 ${d.devCode}` : '验证码已发送，请查收邮件';
+    } catch (e) { emTip.textContent = e.message; }
+  };
+  $('#acct-email-bind').onclick = async () => {
+    const email = $('#acct-email').value.trim();
+    const code = $('#acct-email-code').value.trim();
+    try {
+      const d = await apiFetch('/me/email', { method: 'POST', body: JSON.stringify({ email, code }) });
+      USER = { ...USER, ...d.user };
+      localStorage.setItem('muse_user', JSON.stringify(USER));
+      toast('邮箱已绑定');
+      renderAccount();
+    } catch (e) { emTip.textContent = e.message; }
+  };
+
+  // 改密码
+  $('#acct-pw-save').onclick = async () => {
+    const oldPassword = $('#acct-old-pw').value;
+    const newPassword = $('#acct-new-pw').value;
+    if (!oldPassword || !newPassword) return toast('请填写原密码和新密码');
+    try {
+      await apiFetch('/me/password', { method: 'PATCH', body: JSON.stringify({ oldPassword, newPassword }) });
+      toast('密码已修改，其他设备已下线');
+      $('#acct-old-pw').value = '';
+      $('#acct-new-pw').value = '';
+      renderAccount();
+    } catch (e) { toast(e.message); }
+  };
+
+  // 踢设备
+  document.querySelectorAll('.acct-kick').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('让这台设备下线？')) return;
+      try {
+        await apiFetch('/me/sessions/' + encodeURIComponent(b.dataset.sid), { method: 'DELETE' });
+        toast('已下线');
+        renderAccount();
+      } catch (e) { toast(e.message); }
+    };
+  });
+
+  // 注销
+  $('#acct-del').onclick = async () => {
+    const password = $('#acct-del-pw').value;
+    const confirm = $('#acct-del-name').value.trim();
+    if (!password || !confirm) return toast('请填写密码并输入用户名');
+    if (!globalThis.confirm('这一步不可撤销，确定永久注销账号？')) return;
+    try {
+      await apiFetch('/me', { method: 'DELETE', body: JSON.stringify({ password, confirm }) });
+      localStorage.removeItem('muse_token');
+      localStorage.removeItem('muse_user');
+      alert('账号已注销');
+      location.reload();
+    } catch (e) { toast(e.message); }
+  };
+}
+
+// 绑定改为事件委托：挂在 document 上，不依赖元素在脚本执行时是否存在。
+// 这样无论 script 放在 DOM 前/后、无论是否命中浏览器缓存，都不会因为
+// 元素为 null 而抛错中断（这正是之前手机端点「账户」没反应的根因）。
+function bindAccountEvents() {
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#btn-account')) { openAccount(); return; }
+    if (t.closest('#btn-account-close')) { closeAccount(); return; }
+    if (t.id === 'account-mask') { closeAccount(); return; }
+  });
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bindAccountEvents);
+} else {
+  bindAccountEvents();
+}

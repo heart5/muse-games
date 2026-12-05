@@ -1,0 +1,72 @@
+{
+  "version": "1.0",
+  "date": "2026-12-05",
+  "note": "受保护模块与共享服务的 SHA-256 契约；改动须先声明、附证据、更新本文件。见 docs/guandan-l0-governance.md",
+  "files": {
+    "games/guandan/ai_mcts.js": {
+      "level": "P-1",
+      "role": "v1 搜索核心（受保护参考实现）",
+      "sha256": "161dec5df3508b28f7382d0526c85a41170e9676512f54d3b925938fa0014738"
+    },
+    "games/guandan/ai.js": {
+      "level": "P-1",
+      "role": "v1/v2 共用决策底座",
+      "sha256": "c6b4316d08a9297a29f0db46acc865b7a9f2d9ce49aa678e9b39dda71e03a1f9"
+    },
+    "games/guandan/belief.js": {
+      "level": "P-1",
+      "role": "v1/v2 共用信念底座",
+      "sha256": "6f474028b972140591d9a2de77a09ade579f8669c1ca7355c9688539b456c5d7"
+    },
+    "games/guandan/endgame.js": {
+      "level": "P-1",
+      "role": "v1/v2 共用残局求解",
+      "sha256": "dabcb830ff5eab36e84dd9fe9b4c930325c910602bc2f0fc07eb4677725c2792"
+    },
+    "games/guandan/evaluation.js": {
+      "level": "P-2",
+      "role": "L0 唯一牌力出口",
+      "sha256": "3b34bbdb49f2dd0347e92342c2c3bf0da0249afd6e30d24265ed7e8c62877df3"
+    },
+    "games/guandan/rules.js": {
+      "level": "P-2",
+      "role": "规则识别与兼容别名",
+      "sha256": "1a148db6b7127e4ba329a7ca0c27882b9897257c01acc505da194000c424ad63"
+    },
+    "games/guandan/identify.js": {
+      "level": "P-2",
+      "role": "牌型识别（58/58 门禁）",
+      "sha256": "0eee3cbd4cead728c4cd4b086d2cb281639cbe936f1fb0b547722bdc412fe2b1"
+    },
+    "games/guandan/engines/v2/featB35.js": {
+      "level": "P-2",
+      "role": "B 线特征牌力兼容别名",
+      "sha256": "1c12cf894efcca42a7c04ab5e156182cddfaf4366ece15000efd0573ff6f2596"
+    },
+    "games/guandan/engines/v2.js": {
+      "level": "P-2",
+      "role": "v2 引擎入口（双端已对齐）",
+      "sha256": "ad4bbf8f52dece1b54d9997fd2663c81a9af9015cdf2695086c02829d4b4ee71"
+    },
+    "games/guandan/engines/v2/compo.js": {
+      "level": "P-2",
+      "role": "v2 组牌层（双端已对齐）",
+      "sha256": "b32a2408daa49f4ac2a90222df4c43dda68c5608d7619685f7409177f90044c6"
+    },
+    "games/guandan/engines/v2/role.js": {
+      "level": "P-2",
+      "role": "v2 角色层（双端已对齐）",
+      "sha256": "5ebbf4599cf80caae03a14ad62989cf0332c62b014639f7b8f577ac05a25d929"
+    },
+    "games/guandan/engines/v2/mlbel.js": {
+      "level": "P-2",
+      "role": "v2 ML 信念层（双端已对齐）",
+      "sha256": "1d3738ee7f7b0f13f827a9fe4418b0897250f8ff10b924376107d9d40164267f"
+    },
+    "tools/bc_runtime.mjs": {
+      "level": "P-2",
+      "role": "BC 推理运行时（牌力已转调 evaluation）",
+      "sha256": "0232729bd1e3187e73e1ad0700f0aa40dc2c9ca28f8ee4592df9839b54481efe"
+    }
+  }
+}

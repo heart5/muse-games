@@ -1,0 +1,11 @@
+node_modules/
+*.log
+.env
+data/
+.DS_Store
+
+# 历史备份文件不入库（2026-12-05 治理）
+*.bak*
+
+# runtime pid/log artifacts
+logs/

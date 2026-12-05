@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Muse Games · 掼蛋</title>
+<link rel="stylesheet" href="/style.css?v=1796308346878">
+<link rel="stylesheet" href="/table.css?v=1796308346878">
+</head>
+<body>
+<div id="app">
+  <!-- 登录页 -->
+  <section id="view-login" class="view active">
+    <div class="login-box">
+      <h1>Muse Games</h1>
+      <p class="sub">掼蛋 · 三风格 AI 陪练</p>
+      <div class="tabs">
+        <button class="tab active" data-tab="login">登录</button>
+        <button class="tab" data-tab="register">注册</button>
+        <button class="tab" data-tab="email">邮箱</button>
+      </div>
+      <input id="username" placeholder="用户名" autocomplete="username">
+      <input id="password" type="password" placeholder="密码" autocomplete="current-password">
+      <input id="nickname" placeholder="昵称（可选）" style="display:none">
+      <button id="btn-auth" class="primary">登录</button>
+
+      <div id="email-pane" style="display:none">
+        <div class="email-modes">
+          <button class="tab active" data-email-mode="register">邮箱注册</button>
+          <button class="tab" data-email-mode="login">免密登录</button>
+          <button class="tab" data-email-mode="reset">找回密码</button>
+        </div>
+        <input id="em-email" type="email" placeholder="邮箱">
+        <div id="em-code-row">
+          <input id="em-code" placeholder="6 位验证码" inputmode="numeric" maxlength="6">
+          <button id="em-send" class="ghost small">发验证码</button>
+        </div>
+        <div id="em-extra">
+          <input id="em-username" placeholder="用户名 3-20 字">
+          <input id="em-pass" type="password" placeholder="密码（至少 6 位）">
+        </div>
+        <button id="em-submit" class="primary">注册并登录</button>
+        <p id="em-tip" class="error"></p>
+      </div>
+      <p id="auth-error" class="error"></p>
+    </div>
+  </section>
+
+  <!-- 大厅 -->
+  <section id="view-lobby" class="view">
+    <header class="topbar">
+      <span class="brand">Muse Games</span>
+      <span id="user-name" class="user"></span>
+      <button id="btn-account" class="ghost small" onclick="var m=document.getElementById('account-mask');if(m)m.style.display='flex';if(window.openAccount)window.openAccount()">账户</button>
+      <button id="btn-logout" class="ghost small">退出</button>
+    </header>
+    <div class="lobby-body">
+      <div class="lobby-actions">
+        <button id="btn-create" class="primary big">创建房间</button>
+        <button id="btn-refresh" class="ghost">刷新</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-panel="rooms">房间</button>
+        <button class="tab" data-panel="rankings">排行榜</button>
+        <button class="tab" data-panel="matches">我的战绩</button>
+      </div>
+      <div id="panel-rooms" class="panel active">
+        <div id="room-list" class="room-list"></div>
+      </div>
+      <div id="panel-rankings" class="panel">
+        <div id="rank-list" class="rank-list"></div>
+      </div>
+      <div id="panel-matches" class="panel">
+        <div id="match-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 牌桌 -->
+  <section id="view-table" class="view">
+    <header class="topbar">
+      <span class="brand">掼蛋 · <span id="table-level">2</span></span>
+      <span id="table-status" class="status"></span>
+      <button id="btn-dissolve" class="ghost small" style="display:none">解散</button>
+      <button id="btn-suspend" class="ghost small">封盘</button>
+      <button id="btn-leave" class="ghost small">退出</button>
+    </header>
+    <!-- 双方级数：两枚小徽章左右并排贴在桌面中央 -->
+    <div class="table-wrap" id="table-wrap">
+      <div class="seats" id="seats"></div>
+      <div class="paused-mask" id="paused-mask" style="display:none">
+        <div class="paused-box">
+          <div class="paused-title">已封盘</div>
+          <div class="paused-sub" id="paused-sub"></div>
+          <button id="btn-resume" class="primary">恢复牌局</button>
+        </div>
+      </div>
+    </div>
+    <!-- 桌面锚点层：相对整屏固定，不随手牌/计时条伸缩而漂移。
+         四向出牌 + 级数徽章 + 待压提示都挂这里，摊牌仍在各自头像下。 -->
+    <div class="table-anchor" id="table-anchor">
+      <div class="play-top" id="play-top"></div>
+      <!-- 左右出牌：独立定位在徽章两侧，不进徽章行，徽章宽度恒定 -->
+      <div class="play-left-slot" id="play-left-slot"></div>
+      <div class="level-center" id="level-center">
+        <div class="lv-badge" id="lv-mine" style="display:none"></div>
+        <span class="lv-sep"></span>
+        <div class="lv-badge" id="lv-rival" style="display:none"></div>
+      </div>
+      <div class="play-right-slot" id="play-right-slot"></div>
+      <div class="self-play-center" id="self-play-center"></div>
+      <div class="center"><div id="last-play" class="last-play"></div></div>
+    </div>
+    <div class="self-area">
+      <div class="turn-countdown" id="turn-countdown"></div>
+      <div class="analysis" id="analysis" style="display:none">
+        <div class="analysis-head">
+          <span>牌局分析</span>
+          <button id="btn-analyze-close" class="ghost small">收起</button>
+        </div>
+        <div id="analysis-body" class="analysis-body"></div>
+      </div>
+      <div class="tribute-banner" id="tribute-banner" style="display:none"></div>
+      <div class="myhand" id="myhand"></div>
+      <div class="actions-row" id="actions-row">
+        <button id="btn-start" class="primary" style="display:none">开始（AI 补满）</button>
+        <button id="btn-next" class="primary" style="display:none">下一局</button>
+        <button id="btn-hint" class="ghost">提示</button>
+        <button id="btn-play" class="primary">出牌</button>
+        <button id="btn-pass" class="ghost">不要</button>
+      </div>
+      <div class="self-seat" id="self-seat"></div>
+    </div>
+  </section>
+
+  <!-- 复盘 -->
+  <section id="view-replay" class="view">
+    <header class="topbar">
+      <span class="brand">复盘</span>
+      <button id="btn-back" class="ghost small">返回</button>
+    </header>
+    <div class="replay-body">
+      <div id="replay-controls" class="replay-controls">
+        <button id="btn-replay-prev" class="ghost">上一步</button>
+        <span id="replay-progress"></span>
+        <button id="btn-replay-next" class="ghost">下一步</button>
+      </div>
+      <div id="replay-feed" class="replay-feed"></div>
+    </div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+</div>
+<script src="/app.js?v=1796308346878"></script>
+<script src="/account-ui.js?v=1796308346878"></script>
+<script src="/email-ui.js?v=1796308346878"></script>
+  <!-- 账户面板 -->
+  <div class="sheet-mask" id="account-mask" style="display:none">
+    <div class="sheet">
+      <div class="sheet-head">
+        <span>账户</span>
+        <button id="btn-account-close" class="ghost small">关闭</button>
+      </div>
+      <div class="sheet-body" id="account-body"></div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,3 @@
+{"at":"2026-12-05T12:00:00.000Z","games":120,"tiers":"3,5","lowWinRate":45.0,"low":54,"high":66,"err":0,"codeHash":"65792d2a3f04","seconds":94.3,"assert":null,"note":"L0-finish 集群验证；权威 45.7%±5"}
+{"at":"2026-12-05T12:05:00.000Z","games":40,"tiers":"3,5","lowWinRate":47.5,"low":19,"high":21,"err":0,"codeHash":"65792d2a3f04","seconds":73.6,"assert":{"authority":45.7,"tolerance":5,"diff":1.8,"passed":true},"note":"baseline.mjs --json 门禁断言"}
+{"at":"2026-12-05T13:11:13.933Z","games":120,"tiers":"3,5","lowWinRate":44.2,"low":53,"high":67,"err":0,"codeHash":"aaa6d495a253","seconds":391.3,"assert":{"authority":45.7,"tolerance":5,"diff":1.5,"passed":true}}

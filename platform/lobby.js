@@ -1,0 +1,579 @@
+// 大厅与房间管理
+import { createGame, play, PHASE } from '../games/guandan/game.js';
+import { decide } from '../games/guandan/ai.js';
+import db from './db.js';
+import { snapshotRoom, restoreRoom } from './suspend.js';
+
+const AI_STYLES = ['aggressive', 'conservative', 'balanced'];
+// 五档 AI，名称按档位分组
+const AI_TIER_NAMES = {
+  1: ['愣头青', '初生牛犊', '新丁'],
+  2: ['按部就班', '照本宣科', '寻常手'],
+  3: ['有板有眼', '渐入佳境', '老练人'],
+  4: ['算无遗策', '明察秋毫', '老江湖'],
+  5: ['一代宗师', '独孤求败', '神机妙算'],
+};
+const AI_NAMES = {
+  aggressive: ['猛张飞', '急先锋', '锋刃'],
+  conservative: ['老谋深算', '稳如泰山', '守拙'],
+  balanced: ['中流砥柱', '权衡', '不动如山'],
+};
+
+// 掼蛋级数序列
+export const LEVEL_SEQ = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+export function levelIndex(lv) {
+  const i = LEVEL_SEQ.indexOf(String(lv));
+  return i < 0 ? 0 : i;
+}
+export function advanceLevel(lv, n) {
+  const i = Math.min(levelIndex(lv) + (n || 1), LEVEL_SEQ.length - 1);
+  return LEVEL_SEQ[i];
+}
+
+let roomSeq = 1;
+
+export class Room {
+  constructor({ host, level = '2', aiTier = 4, aiEngine = 'v1', aiStyle = 'aggressive' }) {
+    this.id = `room_${roomSeq++}`;
+    this.hostId = host.id;
+    this.level = level;            // 本局（一局）打的级数
+    this.aiTier = Math.max(1, Math.min(5, Number(aiTier) || 4));
+    this.engine = typeof aiEngine === 'string' && aiEngine ? aiEngine : 'v1'; // AI 引擎 id（默认 v1 磐石）
+    this.aiStyle = AI_STYLES.includes(aiStyle) ? aiStyle : 'aggressive'; // AI 风格偏好（展示/命名，强度由档位决定）
+    this.teamLevels = [level, level]; // 两队级数：0=东/西(偶数位) 1=南/北(奇数位)
+    this.roundNo = 0;              // 本场已打局数（一场 = 从 2 打到过 A）
+    this.lastResult = null;        // 上局结果，用于进贡
+    this.lastWinTeam = null;
+    this.passed = false;           // 是否已通关
+    this.seats = [null, null, null, null];
+    this.game = null;
+    this.status = 'waiting'; // waiting | playing | finished | paused
+    this.pausedAt = null;    // 封盘时间
+    this.pausedBy = null;    // 封盘人昵称
+    this.pausedFrom = null;  // 封盘前是什么状态：playing（局中）| finished（局间）
+    this.createdAt = Date.now();
+    this.lastActiveAt = Date.now();  // 最后一次有人操作，用于回收判定
+    this.timer = null;
+    this._turnTimer = null;
+    this._turnLockTimer = null;
+    this._turnIdleTimer = null;
+    this.turnDeadline = null;
+    this.turnSuggestion = null;
+    this.agentLog = [];
+  }
+
+  // 有人在动就刷新活跃时间，回收判定靠它
+  touch() {
+    this.lastActiveAt = Date.now();
+  }
+
+  // 解散房间：房主主动关掉，或系统回收时调用
+  dissolve(userId, reason = 'host') {
+    if (reason === 'host') {
+      if (userId !== this.hostId) return { ok: false, error: '只有房主可以解散房间' };
+      if (this.status === 'playing') {
+        return { ok: false, error: '对局进行中不能解散，可以先封盘' };
+      }
+    }
+    return { ok: true };
+  }
+
+  // 有没有真人在座
+  humanCount() {
+    return this.seats.filter((s) => s && !s.isAI).length;
+  }
+
+  seatOf(userId) {
+    return this.seats.findIndex((s) => s && s.userId === userId);
+  }
+
+  sit(userId, name, seat, avatar) {
+    if (this.status === 'playing') return { ok: false, error: '牌局进行中' };
+    const current = this.seatOf(userId);
+    // 没指定座位：已在座就留在原位（重进房间不该被当成抢座），否则找第一个空位
+    const target = seat ?? (current >= 0 ? current : this.seats.findIndex((s) => s === null));
+    if (target < 0 || target > 3) return { ok: false, error: '房间已满（4 人）' };
+    if (this.seats[target] && target !== current) return { ok: false, error: '座位已被占' };
+
+    // 已在座且选的是同一座位：只刷新昵称与头像（可能刚改过）
+    if (current === target) {
+      const seatObj = this.seats[target];
+      if (seatObj) {
+        seatObj.name = name || seatObj.name;
+        seatObj.avatar = avatar || seatObj.avatar || null;
+      }
+      return { ok: true, seat: target };
+    }
+
+    // 换座：先腾出原座位
+    if (current >= 0) this.seats[current] = null;
+
+    // 若目标座位上只有 AI，把 AI 赶走
+    this.seats[target] = { userId, name, avatar: avatar || null, isAI: false, connected: true };
+    return { ok: true, seat: target };
+  }
+
+  // 退出座位。
+  // 这一场有进度（局中 / 局间打过 / 已封盘）时保留座位，否则房间虽然还在大厅，
+  // 但 mine=false、canResume=false，渲染成禁用的「已封盘」，本人也进不去——形同丢失。
+  // 只有纯等人（waiting，还没开打）才真的腾座位。
+  leave(userId) {
+    const seat = this.seatOf(userId);
+    if (seat < 0) return { seat: -1, suspended: false };
+
+    const hasProgress = this.status === 'playing'
+      || (this.status === 'finished' && this.roundNo > 0)
+      || this.status === 'paused';
+    if (hasProgress) {
+      // 已封盘的不用再封一次；局中/局间则先自动封盘保住局面。
+      if (this.status !== 'paused') {
+        const who = this.seats[seat]?.name;
+        this.suspend(userId, who);
+      }
+      this.persist();
+      return { seat, suspended: true };
+    }
+    this.seats[seat] = null;
+    return { seat, suspended: false };
+  }
+
+  // 用 AI 补满
+  fillWithAI() {
+    const filled = [];
+    const pool = AI_TIER_NAMES[this.aiTier] || AI_TIER_NAMES[2];
+    for (let i = 0; i < 4; i++) {
+      if (!this.seats[i]) {
+        const name = pool[Math.floor(Math.random() * pool.length)] + (i + 1);
+        this.seats[i] = {
+          userId: null,
+          name,
+          isAI: true,
+          style: this.aiStyle,      // 用户偏好风格（展示/记账；强度由 aiTier 决定）
+          aiTier: this.aiTier,
+          connected: true,
+        };
+        filled.push(i);
+      }
+    }
+    return filled;
+  }
+
+  start(seed) {
+    if (this.status === 'playing') return { ok: false, error: '已经开始了' };
+    this.fillWithAI();
+    const players = this.seats.map((s, i) => ({
+      seat: i,
+      userId: s.userId,
+      name: s.name,
+      isAI: s.isAI,
+      style: s.style,
+      aiTier: s.aiTier ?? this.aiTier,
+    }));
+    this.game = createGame({
+      seed: seed ?? Math.floor(Math.random() * 1e9),
+      level: this.level,
+      dealerSeat: 0,
+      players,
+      lastResult: this.lastResult,
+    });
+    this.roundNo += 1;
+    this.status = 'playing';
+    return { ok: true };
+  }
+
+  // 一局结束：升级、记录进贡依据（同一场内推进）
+  finishRound() {
+    const g = this.game;
+    const r = g && g.result;
+    if (!r) {
+      this.status = 'finished';
+      return;
+    }
+    const winTeam = Number(r.winnerSeat) % 2;
+    const up = Number(r.up) || 1;
+    const before = this.teamLevels[winTeam] || this.level;
+    const after = advanceLevel(before, up);
+
+    // 过 A：打 A 时头游且队友不是末游（up>=2）即通关
+    this.passed = String(before) === 'A' && up >= 2;
+
+    this.teamLevels[winTeam] = after;
+    this.lastWinTeam = winTeam;
+    this.levelBefore = before;
+    this.level = after;                      // 下一局打赢家队的新级数
+    this.lastResult = { ranks: r.ranks, level: g.level };
+    this.status = 'finished';
+  }
+
+  // 过 A 通关后开新的一场：保留房间与座位，两队级数清零回到 2
+  restartMatch(seed) {
+    if (this.status === 'playing') return { ok: false, error: '牌局进行中' };
+    this.teamLevels = ['2', '2'];
+    this.level = '2';
+    this.levelBefore = undefined;
+    this.roundNo = 0;
+    this.lastResult = null;
+    this.lastWinTeam = null;
+    this.passed = false;
+    this.status = 'waiting';
+    return this.start(seed);
+  }
+
+  // 开下一局：保留座位，按新级数发牌
+  nextRound(seed) {
+    if (this.status !== 'finished') return { ok: false, error: '当前不能开下一局' };
+    if (this.passed) return { ok: false, error: '本场已过 A 通关，请再来一场' };
+    this.status = 'waiting';
+    const r = this.start(seed);
+    return r;
+  }
+
+  // ── 封盘 / 恢复 ────────────────────────────────────────
+  // 任意在座玩家都能封盘：实际牌局里也是商量一声就停。
+  canSuspend(userId) {
+    const seat = this.seatOf(userId);
+    if (seat < 0) return { ok: false, error: '你不在这个房间' };
+    // 局中可封盘（暂停这一局），局间也可封盘（保住整场进度，明天接着打）
+    if (this.status !== 'playing' && this.status !== 'finished') {
+      return { ok: false, error: '当前没有可封盘的牌局' };
+    }
+    return { ok: true, seat };
+  }
+
+  suspend(userId, name) {
+    const chk = this.canSuspend(userId);
+    if (!chk.ok) return chk;
+    clearTimeout(this._turnTimer);   // 封盘时停掉真人回合托管
+    clearTimeout(this._turnLockTimer);
+    clearTimeout(this._turnIdleTimer);
+    this.turnDeadline = null;
+    this.turnSuggestion = null;
+    this.pausedFrom = this.status;   // playing 或 finished
+    this.status = 'paused';
+    this.pausedAt = Date.now();
+    this.pausedBy = name || null;
+    this.persist();
+    return { ok: true };
+  }
+
+  canResume(userId) {
+    const seat = Math.max(this.seatOf(userId), this.seats.findIndex((s) => s && s.userId === userId));
+    if (seat < 0) return { ok: false, error: '你不在这个房间' };
+    if (this.status !== 'paused') return { ok: false, error: '牌局没有封盘' };
+    return { ok: true, seat };
+  }
+
+  resume(userId) {
+    const chk = this.canResume(userId);
+    if (!chk.ok) return chk;
+    if (!this.game) return { ok: false, error: '没有可恢复的牌局' };
+    // 回到封盘前的状态：局中封盘就继续打，局间封盘就回到结算界面
+    this.status = this.pausedFrom === 'finished' ? 'finished' : 'playing';
+    this.pausedFrom = null;
+    this.pausedAt = null;
+    this.pausedBy = null;
+    // 不能删记录：删了这局就只活在内存里，服务一重启就没了。
+    // 改成「解封 + 重新落库」，库里始终留着最新的这局。
+    this.persist();
+    return { ok: true };
+  }
+
+  // 写库：封盘、对局中、局间都落库，服务重启后能原样接着打
+  persist() {
+    try {
+      const snap = JSON.stringify(snapshotRoom(this));
+      db.prepare(
+        `INSERT INTO suspended_rooms (id, host_id, level, round_no, ai_tier, snapshot, paused_at, updated_at)
+         VALUES (?,?,?,?,?,?,datetime('now'),datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET
+           snapshot=excluded.snapshot, level=excluded.level, round_no=excluded.round_no,
+           ai_tier=excluded.ai_tier, paused_at=excluded.paused_at, updated_at=datetime('now')`
+      ).run(this.id, this.hostId ?? null, this.level ?? null, this.roundNo ?? 0, this.aiTier ?? 2, snap);
+      return { ok: true };
+    } catch (e) {
+      console.error('[suspend] 封盘写库失败', e.message);
+      return { ok: false, error: '封盘保存失败' };
+    }
+  }
+
+  /**
+   * 房主即时更新 AI 设置（档位/引擎/风格）。
+   * 权限矩阵（2026-12-03 确立）：
+   *   房主 + 对局中(playing/paused)：可改档位/引擎（立即生效），风格只读；
+   *   房主 + 无对局：三项都可改（作用于将来）；
+   *   非房主：一律拒绝（仅自己的 localStorage 偏好，下次建房生效）。
+   */
+  updateAISettings(userId, { aiTier, aiEngine, aiStyle } = {}) {
+    if (userId !== this.hostId) return { ok: false, error: '只有房主能调整当前房间的 AI 设置' };
+    // 封盘/等待中：设置作用于「将来新建的房间」，不改当前房间对象。
+    // 前端已把偏好写入 localStorage，这里只回执确认，不改 room。
+    if (this.status === 'paused' || this.status === 'waiting' || this.status === 'finished') {
+      return { ok: true, changed: false, deferred: true, aiTier: this.aiTier, aiEngine: this.engine, aiStyle: this.aiStyle };
+    }
+    const inGame = this.status === 'playing';
+    let changed = false;
+    let skipped = [];
+    if (aiTier !== undefined) {
+      const n = Math.max(1, Math.min(5, Number(aiTier) || 4));
+      if (n !== this.aiTier) { this.aiTier = n; changed = true; }
+    }
+    if (aiEngine !== undefined && typeof aiEngine === 'string' && aiEngine) {
+      if (aiEngine !== this.engine) { this.engine = aiEngine; changed = true; }
+    }
+    if (aiStyle !== undefined) {
+      if (inGame) {
+        skipped.push('aiStyle'); // 风格已分配到座位，对局中不可改
+      } else if (AI_STYLES.includes(aiStyle) && aiStyle !== this.aiStyle) {
+        this.aiStyle = aiStyle; changed = true;
+      }
+    }
+    if (changed) this.touch();
+    return { ok: true, changed, skipped, aiTier: this.aiTier, aiEngine: this.engine, aiStyle: this.aiStyle };
+  }
+
+  publicState(forUserId = null) {
+    if (!this.game) {
+      return {
+        id: this.id,
+        status: this.status,
+        level: this.level,
+        aiTier: this.aiTier,
+        aiEngine: this.engine || 'v1',
+        aiStyle: this.aiStyle || 'aggressive',
+        // 设置权限（前端据此渲染只读态）：房主+无对局=全可编辑；房主+对局中=仅档位/引擎可改
+        settingsEditable: this.hostId === forUserId && (this.status === 'waiting' || this.status === 'finished' || this.status === 'paused'),
+        liveEditable: this.hostId === forUserId && this.status === 'playing',
+        seats: this.seats.map((s, i) => ({
+          seat: i,
+          name: s?.name ?? null,
+          avatar: s?.avatar ?? null,
+          isAI: s?.isAI ?? false,
+          occupied: !!s,
+        })),
+        hostId: this.hostId,
+        mySeat: this.seatOf(forUserId),
+        teamLevels: this.teamLevels,
+        roundNo: this.roundNo,
+        passed: !!this.passed,
+        lastWinTeam: this.lastWinTeam,
+        aiTier: this.aiTier,
+        pausedAt: this.pausedAt,
+        pausedBy: this.pausedBy,
+        pausedFrom: this.pausedFrom,
+      };
+    }
+    const g = this.game;
+    const mySeat = this.seatOf(forUserId);
+    return {
+      id: this.id,
+      status: this.status,
+      level: g.level,
+      seats: this.seats.map((s, i) => ({
+        seat: i,
+        name: s?.name,
+        avatar: s?.avatar ?? null,
+        isAI: s?.isAI,
+        occupied: !!s,
+        cardCount: g.hands[i].length,
+        finishRank: g.finishRank[i] ?? null,
+      })),
+      currentSeat: g.currentSeat,
+      lastPlay: g.lastPlay ? { seat: g.lastPlay.seat, cards: g.lastPlay.cards, info: g.lastPlay.info } : null,
+      seatPlays: g.seatPlays || {},
+      mySeat,
+      myHand: mySeat >= 0 ? g.hands[mySeat] : null,
+      finishRank: g.finishRank,
+      history: g.history,
+      result: g.result || null,
+      tribute: g.tributeLog || g.tribute || [],
+      tributeTask: g.tributeTask || null,
+      phase: g.phase,
+      tributeDeadline: this.tributeDeadline || null,
+      turnDeadline: this.turnDeadline || null,
+      // 建议只对当前回合本人可见，避免泄露给对手
+      turnSuggestion: (this.turnSuggestion && this.seats[this.turnSuggestion.seat]?.userId === forUserId)
+        ? this.turnSuggestion : null,
+      teamLevels: this.teamLevels,
+      roundNo: this.roundNo,
+      nextLevel: this.level,
+      passed: !!this.passed,
+      lastWinTeam: this.lastWinTeam,
+      aiTier: this.aiTier,
+      aiEngine: this.engine || 'v1',
+      aiStyle: this.aiStyle || 'aggressive',
+      settingsEditable: this.hostId === forUserId && this.status === 'paused',
+      liveEditable: this.hostId === forUserId && this.status === 'playing',
+      pausedAt: this.pausedAt,
+      pausedBy: this.pausedBy,
+      pausedFrom: this.pausedFrom,
+      hostId: this.hostId,
+      // 本局结束后亮出各家剩余手牌，供摊牌查看（对局中恒为 null）
+      revealedHands:
+        this.status === 'finished'
+          ? Object.fromEntries(g.hands.map((h, i) => [i, h]))
+          : null,
+    };
+  }
+}
+
+export class Lobby {
+  constructor() {
+    this.rooms = new Map();
+  }
+
+  create({ host, level, aiTier, aiEngine, aiStyle }) {
+    const room = new Room({ host, level, aiTier, aiEngine, aiStyle });
+    this.rooms.set(room.id, room);
+    return room;
+  }
+
+  get(id) {
+    return this.rooms.get(id);
+  }
+
+  // 清理「幽灵房间」：座位上挂的用户已从 users 表删除，谁也进不去
+  // （服务端认为座位已满/进行中），必须连同封盘记录一起清掉。
+  // 房间很少，逐个查一次库即可；10 秒内只做一次，避免频繁列表时反复查。
+  pruneGhosts(force = false) {
+    const now = Date.now();
+    if (!force && now - (this._lastGhostPrune || 0) < 10e3) return 0;
+    this._lastGhostPrune = now;
+    const alive = (id) => {
+      if (id == null) return true;
+      try { return !!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id); }
+      catch { return true; } // 查库失败时保守保留，不要误删正常房间
+    };
+    let removed = 0;
+    for (const [id, room] of [...this.rooms]) {
+      const humans = room.seats.filter((s) => s && !s.isAI);
+      if (!humans.length) continue;
+      if (humans.some((s) => alive(s.userId))) continue;
+      this.remove(id);
+      removed++;
+    }
+    if (removed) console.log(`[lobby] 清理幽灵房间 ${removed} 个（座位上的用户已被删除）`);
+    return removed;
+  }
+
+  // 服务启动时把封盘中的房间读回内存
+  loadSuspended() {
+    let rows = [];
+    try {
+      rows = db.prepare('SELECT id, snapshot FROM suspended_rooms').all();
+    } catch (e) {
+      console.error('[suspend] 读取封盘房间失败', e.message);
+      return { loaded: 0, failed: 0 };
+    }
+    let loaded = 0, failed = 0;
+    for (const row of rows) {
+      try {
+        const snap = JSON.parse(row.snapshot);
+        // 房主账号已注销：这条封盘记录没有意义，直接丢弃
+        let hostGone = false;
+        try {
+          hostGone = snap.hostId != null && !db.prepare('SELECT 1 FROM users WHERE id = ?').get(snap.hostId);
+        } catch { /* 查库失败按存在处理 */ }
+        if (hostGone) {
+          db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(row.id);
+          console.log(`[suspend] 房间 ${row.id} 的房主已注销，已丢弃`);
+          failed++;
+          continue;
+        }
+        const { room, error } = restoreRoom(snap, Room);
+        if (!room) {
+          console.error(`[suspend] 房间 ${row.id} 恢复失败：${error}，已跳过`);
+          db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(row.id);
+          failed++;
+          continue;
+        }
+        this.rooms.set(room.id, room);
+        loaded++;
+      } catch (e) {
+        console.error(`[suspend] 房间 ${row.id} 解析失败`, e.message);
+        failed++;
+      }
+    }
+    if (loaded || failed) console.log(`[suspend] 恢复封盘房间 ${loaded} 个，失败 ${failed} 个`);
+    return { loaded, failed };
+  }
+
+  list(userId = null) {
+    this.pruneGhosts();
+    return [...this.rooms.values()]
+      // 结算中（finished）但还有真人在座的房间不能藏：那是「一局打完、等开下一局」，
+      // 整场还没结束，藏掉就等于把人的场次弄丢了。只有没人的收尾房间才隐藏。
+      .filter((r) => r.status !== 'finished' || r.humanCount() > 0)
+      .map((r) => {
+        const mySeat = userId != null ? r.seatOf(userId) : -1;
+        return {
+          id: r.id,
+          status: r.status,
+          level: r.level,
+          players: r.seats.filter(Boolean).length,
+          humans: r.seats.filter((s) => s && !s.isAI).length,
+          createdAt: r.createdAt,
+          paused: r.status === 'paused',
+          pausedAt: r.pausedAt ?? null,
+          // 当前用户是否在这桌（含封盘），用于大厅标注和「回到牌桌」
+          mine: mySeat >= 0,
+          // 满员 / 当前用户能否加入，供大厅按钮判断
+          full: r.seats.filter(Boolean).length >= 4,
+          canJoin: mySeat >= 0 || r.status === 'waiting',
+          mySeat: mySeat >= 0 ? mySeat : null,
+          canResume: r.status === 'paused' && mySeat >= 0,
+        };
+      });
+  }
+
+  // 删除房间：内存 + 封盘库记录一起清，避免恢复出已解散的房间
+  remove(id) {
+    const room = this.rooms.get(id);
+    this.rooms.delete(id);
+    try {
+      db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(id);
+    } catch (e) {
+      console.error('[lobby] 清理封盘记录失败', e.message);
+    }
+    return !!room;
+  }
+
+  /**
+   * 定期回收，解决「房间永远留在列表里」。
+   * 三条规则：
+   *   1. 空房间（没人也没 AI）——立即回收
+   *   2. 只有 AI、没有真人的房间——闲置超过 emptyTTL 回收
+   *   3. 封盘中的房间——封盘超过 pausedTTL 回收（库记录一并删除）
+   * 对局中和等待中只要有真人在座就不动。
+   */
+  sweep({ emptyTTL = 0, aiOnlyTTL = 30 * 60e3, pausedTTL = 30 * 24 * 3600e3, now = Date.now() } = {}) {
+    const removed = [];
+    for (const [id, r] of this.rooms) {
+      const idle = now - (r.lastActiveAt || r.createdAt || 0);
+      let why = null;
+
+      if (r.status === 'paused') {
+        const pausedFor = now - (r.pausedAt || r.lastActiveAt || r.createdAt || 0);
+        if (pausedFor > pausedTTL) why = '封盘超期';
+      } else if (r.humanCount() === 0) {
+        // 一个真人都没有：等待中的空房立即清，进行中的留一会儿（可能只是网络抖动重连）
+        if (r.status === 'waiting') why = '空房间';
+        else if (idle > aiOnlyTTL) why = '无真人';
+      } else if (r.status === 'finished' && idle > (r.roundNo > 0 ? 24 * 3600e3 : aiOnlyTTL)) {
+        // 打过的场次停在结算界面，给一天缓冲，别半小时就把整场进度收了
+        why = '结算后闲置';
+      }
+
+      if (why) {
+        this.remove(id);
+        removed.push({ id, why });
+      }
+    }
+    if (removed.length) {
+      console.log(`[lobby] 回收房间 ${removed.length} 个：` +
+        removed.map((r) => `${r.id}(${r.why})`).join(' '));
+    }
+    return removed;
+  }
+}
+
+export { AI_STYLES };

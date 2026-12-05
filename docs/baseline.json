@@ -1,0 +1,30 @@
+{
+  "id": "tier3_vs_tier5_deterministic",
+  "description": "当前确定性口径权威基线（铁律 11 Artifact 化）",
+  "authority": "治理简报 §31 / 总控裁定",
+  "tiers": "3,5",
+  "games": 480,
+  "engine": "v1",
+  "method": {
+    "mctsBudget": "1e9",
+    "pairing": "配对镜像（正反手各半）",
+    "selfcheck": "归属自检 A@B / B@A 互补",
+    "seedSource": "eval_core.mjs arenaSeed",
+    "tool": "node tools/baseline.mjs"
+  },
+  "lowWinRate": 45.7,
+  "tolerancePoints": 5,
+  "verifiedRuns": [
+    {
+      "date": "2026-12-05",
+      "games": 120,
+      "lowWinRate": 45.0,
+      "low": 54,
+      "high": 66,
+      "err": 0,
+      "codeHash": "65792d2a3f04",
+      "nodes": 5
+    }
+  ],
+  "note": "45.7% 为总控裁定的权威值；任何门禁以本文件 tolerancePoints 为容差，超出即失败。"
+}
