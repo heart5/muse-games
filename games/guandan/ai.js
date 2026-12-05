@@ -52,6 +52,35 @@ function tierCfg(tier) {
   return CFG[Math.max(1, Math.min(5, Math.floor(t)))] || CFG[2];
 }
 
+// ── L1-2：本次决策的有效配置（局部覆盖，不改全局 CFG）──────────
+// 风格轴 STYLE_KNOBS 里除 topNext 外，每个键在 CFG 里都有同名字段。
+// 「本次决策有效配置」= 档位 CFG 的浅拷贝 + 覆盖集里出现的键原值替换；
+// 键不出现 = 沿用档位值（balanced = {} ⇒ 恒等）。
+// 覆盖只活在这一次 decide 调用的局部 cfg 里，全局 CFG 永不改动。
+const STYLE_CFG_KEYS = ['bombFloor', 'blockAt', 'teamplay', 'thrift', 'noise'];
+const STYLE_DEBUG = process.env.GD_STYLE_DEBUG === '1';
+function effectiveCfg(tier, styleKnobs) {
+  const base = tierCfg(tier);
+  if (!styleKnobs || typeof styleKnobs !== 'object') return base;
+  const cfg = { ...base };
+  for (const k of Object.keys(styleKnobs)) {
+    if (k === 'topNext') {
+      // CFG 无对应键：本步只忽略并记 debug，不接决策（L1-4 再校准）。
+      if (STYLE_DEBUG) console.warn(`[style] topNext 忽略：CFG 无对应键（本次决策不影响）`);
+      continue;
+    }
+    if (!STYLE_CFG_KEYS.includes(k)) {
+      if (STYLE_DEBUG) console.warn(`[style] 未知旋钮 ${k} 忽略`);
+      continue;
+    }
+    cfg[k] = styleKnobs[k]; // bool / 数值原样替换，不插值
+  }
+  // bombGuard 联动：blockAt>0 时 bombGuard=true（沿用 CFG 既有语义）。
+  // 无论 blockAt 来自档位还是覆盖，只要最终 >0 就强制开守卫。
+  if (cfg.blockAt > 0) cfg.bombGuard = true;
+  return cfg;
+}
+
 // 牌力评价统一到 L0 共享服务层（仅转调，量纲保持原样：王 17/16、万能牌 15.5、级牌 15）
 function power(c, level) {
   return evaluation.power(c, level);
@@ -364,10 +393,12 @@ function countJokersOutside(game, seat) {
  * @param {object} game
  * @param {number} seat
  * @param {number|string} tier 1..5
+ * @param {object} [styleKnobs] 本次决策的风格旋钮覆盖集（L1-2 生效）。
+ *   不传 / {} = 沿用档位 CFG（恒等映射，零行为变化）。
  * @returns {{action:'play'|'pass', cards?:Array}}
  */
-export function decide(game, seat, tier = 2) {
-  const cfg = tierCfg(tier);
+export function decide(game, seat, tier = 2, styleKnobs) {
+  const cfg = effectiveCfg(tier, styleKnobs);
   // 残局精确求解（tier>=4）：手数≤8 且其余≤12 时试解；明显优于启发式首选才采用
   if (cfg.mcts && cfg.endgame) {
     const eg = solveEndgame(game, seat, game.level);
@@ -388,7 +419,7 @@ export function decide(game, seat, tier = 2) {
     && (game.hands[seat]?.length ?? 99) <= BELIEF_MCTS_HAND_MAX;
   // 4/5 档走 IS-MCTS（信息集蒙特卡洛），1~3 档保持原启发式作对照
   if (cfg.mcts) {
-    const opts = { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919 };
+    const opts = { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919, styleKnobs };
     // 残局且信念可用才切换采样源；否则沿用 MCTS 的均匀采样（无偏基线）
     if (beliefUsable) {
       const bw = makeBeliefWorld(belief.belief, game, seat);

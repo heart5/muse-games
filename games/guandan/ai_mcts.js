@@ -592,7 +592,9 @@ export function decideMCTS(game, seat, opts = {}) {
     cands.push(o);
   };
 
-  const heur = heuristicDecide(game, seat, 3);
+  // L1-2：候选启发式用本次决策的 styleKnobs（若调用方传入），让风格真的影响
+  // tier4/5 的 MCTS 候选集；rollout 内部策略仍固定 tier2，不接风格（中立世界）。
+  const heur = heuristicDecide(game, seat, 3, opts.styleKnobs);
   if (heur && heur.cards) {
     const ids = new Set(heur.cards.map((c) => c.id));
     const match = opts2.find((o) => o.cards.length === heur.cards.length

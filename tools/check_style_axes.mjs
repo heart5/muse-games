@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// L1-1 自检：三轴解耦「立框架契约」+ 零行为变化证明。
+// L1-1 自检 + L1-2 扩展：三轴解耦「立框架契约」+ 零行为变化 + 覆盖真生效证明。
 //
 // 用法: node tools/check_style_axes.mjs [--games 4] [--upto 8] [--json]
 // 退出码 0 = 全部通过；1 = 有不一致。
 //
-// 四组断言：
+// 五组断言：
 //   A) 契约口径：resolveStyleKnobs('balanced') 恒等映射（{}）；
 //      未知 style 回退 balanced（返回 {}、只 warn 一次、返回新对象不共享）；
 //      覆盖集键 ⊆ STYLE_KNOBS；aggressive/conservative 仍为空占位（L1-4 前禁止猜值）。
@@ -16,6 +16,9 @@
 //      每个局面用多个 RNG seed 重复，消耗噪声与 MCTS 随机源。
 //   D) 对局级字节一致：整局全程 decideWithAxes(...,'balanced') vs 全程 decideWith，
 //      动作日志 + 手牌 + 阶段 + 结果逐字节一致（两条独立对局，各自从同 seed、同 RNG 起跑）。
+//   E) L1-2 覆盖真生效：E1 balanced 空覆盖 {} 逐字节一致；E2 {noise:0} 覆盖 CFG
+//      原 noise=0.6 在同 seed tier1 下决策差异 >0（证明不是 no-op，全局 CFG 不变）；
+//      E3 topNext 无 CFG 键 → 忽略且不影响决策。
 //
 // 关于「逐字节」的严谨口径：
 //   引擎内部有状态兜底读取量（ai.js 里 ai_mcts.js 的 IS_STATS 全局探针、
@@ -273,6 +276,131 @@ ck('D', `对局级字节一致（${ENGINE_IDS.length} 引擎 × ${TIER_SETS.leng
 ck('D', '样本非空（每局完成、平均步数 > 40）',
   fullErr.length === 0 && avgSteps > 40, `平均步数 ${avgSteps.toFixed(1)}`);
 
+// ── E) L1-2 决策层真消费 styleKnobs ───────────────────────────
+//   E1) balanced（styleKnobs={}）下，decideWithAxes(...,'balanced') 与
+//       decideWith 不传覆盖集仍逐字节一致（C/D 已覆盖，这里在决策层再确认一次）。
+//   E2) 覆盖真的影响决策：同 seed 下 tier1 用 {noise:0} 覆盖 CFG 原 noise=0.6，
+//       决策差异数必须 >0（证明覆盖不是 no-op）。用多 seed × 多局面 × 4 座位累积。
+//   注意：game 含闭包不能 structuredClone，沿用 C 组的「同 seed + 同动作序列重建」口径。
+
+// E1: {} 显式空覆盖 = 无覆盖（局部 cfg 等于原 cfg）
+let e1n = 0, e1same = 0;
+const e1diff = [];
+for (const id of ENGINE_IDS) {
+  for (const tiers of TIER_SETS) {
+    for (const seed of SEEDS) {
+      const g0 = newGame(seed, tiers);
+      const actions = [];
+      advance(g0, Math.min(UPTO + 3, 10), actions);
+      for (const rep of RNG_SEEDS.slice(0, 2)) {
+        for (let seat = 0; seat < 4; seat++) {
+          const tier = tiers[seat] ?? 2;
+          const rngSeed = (seed * 1000 + rep * 7 + seat) >>> 0;
+          // replay() 内部 newGame() 会重置 RNG → 必须在 replay 之后再 setRng
+          const ga = replay(seed, tiers, actions);
+          setRng(makeSeedRng(rngSeed));
+          const a = bytes(decideWith(id, ga, seat, tier, {}));
+          const gb = replay(seed, tiers, actions);
+          setRng(makeSeedRng(rngSeed));
+          const b = bytes(decideWith(id, gb, seat, tier));
+          e1n++;
+          if (a === b) e1same++;
+          else if (e1diff.length < 3) e1diff.push(`${id} seat${seat} tier${tier} ${a}!=${b}`);
+        }
+      }
+    }
+  }
+}
+ck('E', `balanced 空覆盖 {} 与不传覆盖逐字节一致（${e1same}/${e1n}）`,
+  e1same === e1n && e1n > 0, e1diff.join('; '));
+
+// E2: 覆盖真的影响决策——{noise:0} vs CFG 原 noise=0.6，tier1
+// 探针：noise 直接参与 1 档「随机选牌」与分数扰动；覆盖成 0 必改行为。
+const baseNoise = CFG[1].noise;
+ck('E', 'CFG[1].noise 探针基准为 0.6（L1-2 覆盖对照前提）', baseNoise === 0.6, `noise=${baseNoise}`);
+
+// 直接探针：同一初始局面、同一 RNG seed，tier1 原 noise=0.6 会随机挑牌，
+// 覆盖 noise=0 必选最小。多 seed 累积差异数 >0 即证明覆盖真的影响决策。
+let e2directN = 0, e2directDiff = 0;
+const e2directSamples = [];
+for (const seed of SEEDS) {
+  const tiers = [1, 1, 1, 1];
+  for (let rep = 0; rep < RNG_SEEDS.length; rep++) {
+    for (let seat = 0; seat < 4; seat++) {
+      const rngSeed = (seed * 1000 + rep * 7 + seat) >>> 0;
+      const ga = replay(seed, tiers, []); // 初始局面（未走一步），noise 路径最活跃
+      setRng(makeSeedRng(rngSeed));
+      const a = bytes(decideWith('v1', ga, seat, 1));
+      const gb = replay(seed, tiers, []);
+      setRng(makeSeedRng(rngSeed));
+      const b = bytes(decideWith('v1', gb, seat, 1, { noise: 0 }));
+      e2directN++;
+      if (a !== b) {
+        e2directDiff++;
+        if (e2directSamples.length < 3) e2directSamples.push(`seed${seed} seat${seat} rng${rep}: ${a} != ${b}`);
+      }
+    }
+  }
+}
+let e2n = 0, e2diff = 0;
+const e2samples = [];
+// 只用 tier1 座位（用全 tier1 档位组合保证都有 1 档决策）
+const t1Sets = TIER_SETS.filter((t) => t.includes(1));
+for (const seed of SEEDS) {
+  for (const tiers of t1Sets) {
+    const g0 = newGame(seed, tiers);
+    const actions = [];
+    advance(g0, Math.min(UPTO + 5, 12), actions);
+    for (let rep = 0; rep < RNG_SEEDS.length; rep++) {
+      for (let seat = 0; seat < 4; seat++) {
+        if (tiers[seat] !== 1) continue;
+        const rngSeed = (seed * 1000 + rep * 7 + seat) >>> 0;
+        // replay() 内部会重置 RNG → 必须在每次 replay 之后再 setRng
+        // 原路径（CFG 原 noise=0.6）：不传覆盖
+        const ga = replay(seed, tiers, actions);
+        setRng(makeSeedRng(rngSeed));
+        const a = bytes(decideWith('v1', ga, seat, 1));
+        // 覆盖路径：noise=0（原值替换，不插值）
+        const gb = replay(seed, tiers, actions);
+        setRng(makeSeedRng(rngSeed));
+        const b = bytes(decideWith('v1', gb, seat, 1, { noise: 0 }));
+        e2n++;
+        if (a !== b) {
+          e2diff++;
+          if (e2samples.length < 3) e2samples.push(`seed${seed} seat${seat}: ${a} != ${b}`);
+        }
+      }
+    }
+  }
+}
+ck('E', `覆盖真的影响决策（初始局面直接探针）：{noise:0} vs 原 0.6 差异数 >0（${e2directDiff}/${e2directN}）`,
+  e2directDiff > 0, e2directDiff ? e2directSamples.join('; ') : '零差异 → 覆盖未生效（no-op）');
+ck('E', `覆盖真的影响决策（推进后快照，辅助）：{noise:0} vs 原 0.6 差异数 >0（${e2diff}/${e2n}）`,
+  e2diff > 0, e2diff ? e2samples.join('; ') : '零差异 → 覆盖未生效（no-op）');
+// 全局 CFG 未被污染：覆盖只作用本次决策
+ck('E', '覆盖后全局 CFG[1].noise 仍为 0.6（未改全局）', CFG[1].noise === 0.6, `noise=${CFG[1].noise}`);
+// topNext 无 CFG 键：确认不抛错、不影响决策（本次忽略）
+let e3n = 0, e3same = 0;
+for (const seed of SEEDS.slice(0, 2)) {
+  const tiers = [1, 2, 3, 4];
+  const g0 = newGame(seed, tiers);
+  const actions = [];
+  advance(g0, Math.min(UPTO, 8), actions);
+  for (let seat = 0; seat < 4; seat++) {
+    const rngSeed = (seed * 1000 + seat) >>> 0;
+    const ga = replay(seed, tiers, actions);
+    setRng(makeSeedRng(rngSeed));
+    const a = bytes(decideWith('v1', ga, seat, tiers[seat]));
+    const gb = replay(seed, tiers, actions);
+    setRng(makeSeedRng(rngSeed));
+    const b = bytes(decideWith('v1', gb, seat, tiers[seat], { topNext: true }));
+    e3n++;
+    if (a === b) e3same++;
+  }
+}
+ck('E', `topNext 无 CFG 键：本次忽略且不影响决策（${e3same}/${e3n}）`,
+  e3same === e3n && e3n > 0);
+
 // ── 输出 ──────────────────────────────────────────────────────
 const bad = checks.filter((c) => !c.ok);
 if (AS_JSON) {
@@ -283,7 +411,7 @@ if (AS_JSON) {
   }, null, 2));
 } else {
   console.log('L1-1 风格轴自检（三轴解耦框架契约 + 零行为变化）');
-  for (const g of ['A', 'B', 'C', 'D']) {
+  for (const g of ['A', 'B', 'C', 'D', 'E']) {
     const list = checks.filter((c) => c.group === g);
     console.log(`  [${g}] ${list.filter((c) => c.ok).length}/${list.length}`);
     for (const c of list) console.log(`    ${c.ok ? 'OK ' : 'BAD'} ${c.name}${c.detail ? ` | ${c.detail}` : ''}`);

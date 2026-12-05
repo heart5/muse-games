@@ -58,10 +58,12 @@ export const meta = Object.freeze({
 
 /**
  * 统一决策接口（与 v1 同签名）：
- *   decide(game, seat, tier=2) -> { action:'play'|'pass', cards? }
+ *   decide(game, seat, tier=2, styleKnobs?) -> { action:'play'|'pass', cards? }
  * 进贡阶段返回 { action:'tribute', card, reason }。
+ * @param {object} [styleKnobs] 本次决策的风格旋钮覆盖集（L1-2 透传给 core 回落层）。
+ *   贡还（trib）/ 残局（endgame）/ 角色（role）层不读 CFG，无需覆盖。
  */
-export function decide(game, seat, tier = 2) {
+export function decide(game, seat, tier = 2, styleKnobs) {
   // 1) 贡还窗口：进贡无选择权（强制最大牌），只有还贡走知识层策略
   if (game.phase === PHASE.TRIBUTE && game.tributeTask && game.tributeTask.from === seat) {
     const t = game.tributeTask;
@@ -105,7 +107,7 @@ export function decide(game, seat, tier = 2) {
     // 改为便宜跟牌。只动 pass→play 一个决策维度，收益归因干净（§25）。
     // 插入点在 tier2 回落之前？不——需要 tier2 的 pass 结论，所以包在回落外层：
     if (layerOn('mlbel')) {
-      const t2 = tier2Decide(game, seat, tier);
+      const t2 = tier2Decide(game, seat, tier, styleKnobs);
       const ml = t2 ? mlFollow(game, seat, tier, t2.action === 'pass' ? 'pass' : { cards: t2.cards }) : null;
       if (ml) return ml;
       if (t2) return { ...t2, reason: '回落 tier2 启发式' };
@@ -121,12 +123,12 @@ export function decide(game, seat, tier = 2) {
     // 3) 回落 core 启发式（跟牌/非改选场景，非法动作风险为零）
     // 2026-12-04 修 bug：原来硬编码 tier=2，导致传入的档位被忽略，
     // 「v2 档位3」实际跑的是 2 档逻辑，档位设置对 v2 完全无效。
-    const mv = tier2Decide(game, seat, tier);
+    const mv = tier2Decide(game, seat, tier, styleKnobs);
     if (mv) return { ...mv, reason: '回落 tier2 启发式' };
   }
 
   // 兜底（不应到达）
-  return tier2Decide(game, seat, tier) || { action: 'pass' };
+  return tier2Decide(game, seat, tier, styleKnobs) || { action: 'pass' };
 }
 
 // 贡还阶段专用口：生产 ws.js 的 AI 代选直接调它（不经 decide）。

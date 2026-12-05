@@ -6,12 +6,12 @@
     "games/guandan/ai_mcts.js": {
       "level": "P-1",
       "role": "v1 搜索核心（受保护参考实现）",
-      "sha256": "89afcbdc0da194ce21a9354c850f0e6a80aeab17eab95992394a0e2f85ec0910"
+      "sha256": "f5bdaa55e7ccb15e7461e7f86cc6f732bb40575937128063dd18c6779cbce6a5"
     },
     "games/guandan/ai.js": {
       "level": "P-1",
       "role": "v1/v2 共用决策底座",
-      "sha256": "c6b4316d08a9297a29f0db46acc865b7a9f2d9ce49aa678e9b39dda71e03a1f9"
+      "sha256": "9141e34fcef803bd870bc094700759831874a4f2e5d7233a55133d870533f22c"
     },
     "games/guandan/belief.js": {
       "level": "P-1",
@@ -46,7 +46,7 @@
     "games/guandan/engines/v2.js": {
       "level": "P-2",
       "role": "v2 引擎入口（双端已对齐）",
-      "sha256": "ad4bbf8f52dece1b54d9997fd2663c81a9af9015cdf2695086c02829d4b4ee71"
+      "sha256": "cb6be268303e959871be59b0096259bf6ba8c6b595e902793d6e7951f9b4ebd4"
     },
     "games/guandan/engines/v2/compo.js": {
       "level": "P-2",
@@ -96,7 +96,7 @@
     "games/guandan/engines/v1.js": {
       "level": "P-2",
       "role": "v1 磐石 facade（默认生产引擎）",
-      "sha256": "f7d43079d9337b9765ee99d8a1404bae1aec71a3c834ac5997370675b9e18e87"
+      "sha256": "2baed512275d09466358ffa2eb414224fcca0548d9d40c035a25d55a420bac0f"
     }
   }
 }

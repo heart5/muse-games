@@ -19,13 +19,14 @@ export const meta = Object.freeze({
 
 /**
  * 统一决策接口。新引擎必须实现同样签名：
- *   decide(game, seat, tier=2) -> { action:'play'|'pass', cards? }
+ *   decide(game, seat, tier=2, styleKnobs?) -> { action:'play'|'pass', cards? }
  * @param {object} game
  * @param {number} seat
  * @param {number|string} tier 1..5
+ * @param {object} [styleKnobs] 本次决策的风格旋钮覆盖集（L1-2 真传给 core）
  */
-export function decide(game, seat, tier = 2) {
-  return coreDecide(game, seat, tier);
+export function decide(game, seat, tier = 2, styleKnobs) {
+  return coreDecide(game, seat, tier, styleKnobs);
 }
 
 // 把随机源透传给冻结的 core（对打台/单测靠它复现）
