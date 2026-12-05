@@ -6,7 +6,7 @@
     "games/guandan/ai_mcts.js": {
       "level": "P-1",
       "role": "v1 搜索核心（受保护参考实现）",
-      "sha256": "161dec5df3508b28f7382d0526c85a41170e9676512f54d3b925938fa0014738"
+      "sha256": "89afcbdc0da194ce21a9354c850f0e6a80aeab17eab95992394a0e2f85ec0910"
     },
     "games/guandan/ai.js": {
       "level": "P-1",
@@ -16,12 +16,12 @@
     "games/guandan/belief.js": {
       "level": "P-1",
       "role": "v1/v2 共用信念底座",
-      "sha256": "6f474028b972140591d9a2de77a09ade579f8669c1ca7355c9688539b456c5d7"
+      "sha256": "50a900f13dfabec1e65b0ac802bbab036ab9f8252a4cfa89836321cb18e8371d"
     },
     "games/guandan/endgame.js": {
       "level": "P-1",
       "role": "v1/v2 共用残局求解",
-      "sha256": "dabcb830ff5eab36e84dd9fe9b4c930325c910602bc2f0fc07eb4677725c2792"
+      "sha256": "181b91f49e1bf7607a3a302d836e34f6d6a9ddf77ed3ff25773023045202f895"
     },
     "games/guandan/evaluation.js": {
       "level": "P-2",
@@ -81,12 +81,12 @@
     "games/guandan/capabilities.js": {
       "level": "P-2",
       "role": "L0 能力/风格契约 schema",
-      "sha256": "d980271ba13896662382d6dc689bd7e0f6383dfd8a9897548d4700a01a3af333"
+      "sha256": "5c413264e8bad05969278a9003e7e8b90ad5e22d786564a758e648bc111f590d"
     },
     "games/guandan/engines/index.js": {
       "level": "P-2",
       "role": "引擎注册表（仅 v1/v2 + decideWithAxes 预留）",
-      "sha256": "02b4e8bf624b3883038395142e260686da1e15fa93656f39bdfa1e96e0d60214"
+      "sha256": "a5312e49b314a83e392d52fc9fc1efe3fa1ac023beaa26765bc48baf5762cc89"
     },
     "games/guandan/game.js": {
       "level": "P-2",

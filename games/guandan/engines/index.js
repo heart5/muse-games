@@ -3,6 +3,7 @@
 import * as v1 from './v1.js';
 import * as v2 from './v2.js';
 // R2 重构：v3net 已判死（治理简报 §28），注销 registry；代码仅在 legacy/pre-genesis tag 中留档。
+import { strengthToTier, resolveStyleKnobs } from '../capabilities.js';
 
 const registry = new Map();
 
@@ -38,21 +39,23 @@ export function listEngines() {
  * @param {object} game
  * @param {number} seat
  * @param {number|string} tier
+ * @param {object} [styleKnobs] 风格旋钮覆盖集（见 capabilities.resolveStyleKnobs）。
+ *   不传 = 无覆盖（恒等映射）。引擎模块签名：decide(game, seat, tier, styleKnobs)。
  */
-export function decideWith(id, game, seat, tier = 2) {
-  return getEngine(id).decide(game, seat, tier);
+export function decideWith(id, game, seat, tier = 2, styleKnobs) {
+  return getEngine(id).decide(game, seat, tier, styleKnobs);
 }
 
 /**
- * 三轴接口预留（L1 用；当前零行为变化）。
- * decide(game, seat, strength, style) → 现依次映射为
- *   strength → tier（strengthToTier）、style → no-op（normalizeStyle 仅校验）
- * 然后原样转调 decideWith。平台仍用 decideWith，不受影响。
- * L1 会话可在此接入 STYLE_PRESETS，无需改平台/引擎本体。
+ * 三轴接口（L1）：decide(game, seat, strength, style, styleKnobs)。
+ *   strength → tier（strengthToTier）
+ *   style    → 旋钮覆盖集（resolveStyleKnobs：balanced → {}）
+ *   styleKnobs 作为第 5 参**真传给**决策层，不再丢弃。
+ * L1-1 里决策层（v1/v2）允许暂时忽略第 5 参 → 零行为变化；
+ * L1-2 起由决策层消费。**当前 style 仍不影响任何决策结果。**
  */
-import { strengthToTier, normalizeStyle } from '../capabilities.js';
 export function decideWithAxes(id, game, seat, strength = 2, style = 'balanced') {
   const tier = strengthToTier(strength);
-  normalizeStyle(style); // 当前只归一校验，不注入任何旋钮
-  return decideWith(id, game, seat, tier);
+  const styleKnobs = resolveStyleKnobs(style); // 覆盖集；balanced → {}（恒等）
+  return decideWith(id, game, seat, tier, styleKnobs);
 }

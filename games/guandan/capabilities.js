@@ -18,14 +18,28 @@ export const TIER_CAPABILITIES = Object.freeze({
 export const TIER_IDS = Object.freeze(Object.keys(TIER_CAPABILITIES).map(Number));
 
 // 风格旋钮 schema（L1 将把其中几项从 CFG 抽出）；当前全部为 no-op 默认。
+//
+// 取值语义（与 ai.js CFG 同义；AI 本体读 CFG，这里只做契约/校验）：
+//   bombFloor  炸弹出牌阈值 / 炸弹保留概率
+//   blockAt    对手剩 N 张起拦牌（0=关）；与 bombGuard 联动，blockAt>0 时 bombGuard 应同步 true
+//   teamplay   队友领先时让权
+//   thrift     省牌纪律强度（0=关）
+//   noise      分数扰动幅度（1 档 0.6 → 5 档 0）
+//   topNext    领出策略位（CFG 当前无此键；出现即新增键，不覆盖既有值）
 export const STYLE_KNOBS = Object.freeze(['bombFloor', 'blockAt', 'teamplay', 'thrift', 'noise', 'topNext']);
 
-// 三档风格预设占位：balanced 为当前行为的恒等映射；aggressive/conservative
-// 的具体旋钮值待 L1 用真实错牌数据（570/99/699/219 四类）校准后填入。
+// 覆盖集语义（L1-1 立规矩，L1-4 校准前不变）：
+//   某个键**不出现** → 该风格对这个旋钮不作主张，沿用该局 CFG（tier 决定的值）；
+//   某个键**出现**   → 用预设值覆盖 CFG（bool/数值原样替换，不做插值）。
+//   覆盖集只能含 STYLE_KNOBS 里的键；∈{} ⇔ 恒等映射（任何 tier 下都不改变行为）。
+// 三档风格预设：
+//   balanced = 恒等映射（空覆盖集）：这是当前生产行为的承诺，也是非法 style 的回退目标。
+//   aggressive / conservative = 空对象占位：语义未定，**L1-4 用真实错牌数据
+//   （570/99/699/219 四类）校准后填入，禁止猜值**——没有数据支撑的旋钮值就是行为漂移。
 export const STYLE_PRESETS = Object.freeze({
-  balanced:     Object.freeze({}),
-  aggressive:   Object.freeze({}),
-  conservative: Object.freeze({}),
+  balanced:     Object.freeze({}), // 恒等映射：不覆盖任何旋钮 = 沿用 CFG
+  aggressive:   Object.freeze({}), // 占位：L1-4 用真实错牌数据校准后填入，禁止猜值
+  conservative: Object.freeze({}), // 占位：L1-4 用真实错牌数据校准后填入，禁止猜值
 });
 export const STYLE_IDS = Object.freeze(Object.keys(STYLE_PRESETS));
 export const DEFAULT_STYLE = 'balanced';
@@ -42,4 +56,36 @@ export function strengthToTier(strength) {
 /** 风格 id 归一；未知值回退 balanced。当前不参与决策。 */
 export function normalizeStyle(style) {
   return STYLE_PRESETS[style] ? style : DEFAULT_STYLE;
+}
+
+// 非法 style 只 warn 一次（按值去重）：决策每帧都可能调，刷屏会淹没日志。
+const warnedStyles = new Set();
+
+/**
+ * 纯函数：风格 → 旋钮覆盖集（返回新对象，调用方可安全持有/修改）。
+ *   balanced      → {}（恒等映射）
+ *   未知 / 非法值  → {} 并 console.warn 一次（同一值只警告一次）
+ *   空占位风格     → {} 且 warn 一次「尚未校准」，避免误以为已生效
+ * 不修改任何全局状态（除去重警告表），不读 CFG，不做插值。
+ * @param {string} style
+ * @returns {Object<string, boolean|number>} 覆盖集，键 ⊆ STYLE_KNOBS
+ */
+export function resolveStyleKnobs(style) {
+  const preset = STYLE_PRESETS[style];
+  if (preset === undefined) {
+    const key = `unknown:${String(style)}`;
+    if (!warnedStyles.has(key)) {
+      warnedStyles.add(key);
+      console.warn(`[capabilities] 未知风格 "${String(style)}" → 回退 ${DEFAULT_STYLE}（空覆盖集）`);
+    }
+    return {};
+  }
+  if (style !== DEFAULT_STYLE && Object.keys(preset).length === 0) {
+    const key = `uncalibrated:${style}`;
+    if (!warnedStyles.has(key)) {
+      warnedStyles.add(key);
+      console.warn(`[capabilities] 风格 "${style}" 尚未校准（L1-4 前为空占位）→ 当前等同 ${DEFAULT_STYLE}`);
+    }
+  }
+  return { ...preset };
 }

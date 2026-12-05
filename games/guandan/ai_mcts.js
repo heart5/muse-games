@@ -131,6 +131,13 @@ export function validateWorld(game, seat, world) {
 }
 
 // 可复现随机数
+// L0 时钟修复：时间预算默认关闭 → 确定性；显式设 GD_MCTS_TIME_BUDGET=1 才回退旧行为。
+// 按每次调用读 env，便于线上临时开启而不重启（不改变任何默认行为）。
+function resolveBudgetMs(v) {
+  if (process.env.GD_MCTS_TIME_BUDGET === '1') return v ?? Infinity; // 生产兜底（旧行为）
+  return Infinity;                                                   // 默认：固定世界数，可复现
+}
+
 export function makeRng(seed) {
   let a = (seed >>> 0) || 1;
   return () => {
@@ -469,9 +476,10 @@ function cardPower(c, level) {
 export function mctsRank(game, seat, cands, opts = {}) {
   const nWorlds = opts.worlds ?? 50;
   const maxSteps = opts.maxSteps ?? 80;
-  // 时间预算是可选的：开启后同一 seed 的结果会随机器负载变化（不可复现）。
-  // 测试与对打台一律用固定世界数，保证可复现；线上才用时间预算兜底。
-  const budgetMs = opts.timeBudgetMs ?? Infinity;
+  // 【L0 时钟修复 2026-12-06】时间预算 = 机器负载输入，同 seed 结果会随机器忙闲漂移。
+  // 默认关闭（Infinity = 固定世界数）→ 完全可复现；需回退旧行为时显式设置
+  // GD_MCTS_TIME_BUDGET=1（任何进程都生效，线上兜底用；离线工具/自检/对打台勿设）。
+  const budgetMs = resolveBudgetMs(opts.timeBudgetMs);
   const deadline = Date.now() + budgetMs;
   const rng = makeRng(opts.seed ?? 20261130);
 
@@ -639,7 +647,7 @@ export function decideMCTS(game, seat, opts = {}) {
 function evalPass(game, seat, opts = {}) {
   const nWorlds = opts.worlds ?? 50;
   const maxSteps = opts.maxSteps ?? 80;
-  const budgetMs = opts.timeBudgetMs ?? Infinity;
+  const budgetMs = resolveBudgetMs(opts.timeBudgetMs);
   const deadline = Date.now() + budgetMs;
   const rng = makeRng((opts.seed ?? 20261130) ^ 0x9e3779b9);
   let sum = 0, n = 0;

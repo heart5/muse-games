@@ -18,7 +18,6 @@ import * as evaluation from './evaluation.js';
 
 // ── 常量 ────────────────────────────────────────────────────
 const PARTICLES = 200;        // 每家粒子数
-const UPDATE_BUDGET_MS = 5;   // 每次 update 的软上限，超了就跳过重采样
 const DECAY_STRONG = 0.3;     // 「能压不压」的权重衰减
 const DECAY_MILD = 0.6;       // 「拆了牌型」的权重衰减
 const MIN_ESS = 0.25;         // 有效粒子数比低于此值才重采样（避免每步都抖动）
@@ -307,7 +306,11 @@ export function updateBelief(belief, game, lastAction) {
   out.ess = ess;
   out.observed = true;
 
-  if (ess < st.particles.length * MIN_ESS && Date.now() - t0 < UPDATE_BUDGET_MS) {
+  // 【L0 时钟修复 2026-12-06】原来这里还有一个「本轮 update 耗时 < 5ms」的时钟闸门：
+  // 机器忙/闲会改变是否重采样，粒子轨迹随之分叉，下游 MCTS 采样世界也不同，
+  // 同 seed 结果不可复现。该闸门正常机器上几乎恒真（update 本身 <1ms），
+  // 去掉它 = 把「机器忙不忙」从决策输入里剔除，不是放宽也不是收紧。
+  if (ess < st.particles.length * MIN_ESS) {
     systematicResample(st, belief.rng);
     out.resampled = true;
   }
