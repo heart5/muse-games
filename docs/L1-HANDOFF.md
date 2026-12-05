@@ -116,7 +116,22 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 - L0 重构报告：`/root/workspace/MUSE/guandan/L0-refactor-report.md`
 - 基线历史：`docs/baseline-trend.jsonl`（只追加，不改写）
 
-## 9. 指令模板
+## 9. 已完成阶段（截至 2026-12-06）
+
+| 阶段 | HEAD | 结论 |
+|---|---|---|
+| L0 收官 | `f290e32` / `4fdbf9d` | 契约 19/19、双端同 hash、生产重启生效 |
+| L1-1 + 时钟修复（**合并提交**，未按建议拆 L0.2） | `57befe5` | 见下 |
+
+**L1-1 实测结论（已独立复核）**：
+- 时钟修复价值极高：同 seed 连跑两次从「12/12 不一致」→「0/12 不一致」；修复前后 120 局 A/B 逐字节完全相同（低档 45.0%）；40 局基线 47.5% 不变。
+- 三处修复：`endgame.js` 节点预算 6000、`belief.js` 去 5ms 闸门、`ai_mcts.js` 默认 `Infinity`（`GD_MCTS_TIME_BUDGET=1` 恢复旧行为）。
+- 三轴通道打通：`resolveStyleKnobs(balanced)`→`{}`，`decideWithAxes` 把覆盖集作为第 5 参真传到 `engine.decide`，但 **v1/v2 引擎仍忽略该参** → style 仍不影响决策。
+- 自检 `tools/check_style_axes.mjs` 17/17（决策级 2304/2304、整局 48/48）。
+- **教训**：报告写了「prod 门禁全绿」但漏了重启服务；总控检查进程启动时间才发现进程内存仍是旧代码。
+  → **规则：部署后必须核对进程启动时间晚于代码提交时间**（`ps -eo pid,lstart,args | grep platform/server.js`），不能只看磁盘 hash。
+
+## 10. 指令模板
 
 新会话收到「读 HANDOFF，做 L1-N」时：
 1. 先跑 §1 三条门禁确认起跑线干净；
