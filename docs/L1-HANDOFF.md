@@ -71,7 +71,23 @@ ssh ... 'sudo systemctl restart muse-games muse-games-test'
 ssh ... 'sudo systemctl is-active muse-games muse-games-test && curl -s http://127.0.0.1:7001/api/health'
 ```
 
-## 5. 红线（违反要回滚）
+## 5. 确定性红线（L1-1 会话踩出来的，必读）
+
+**决策路径禁止读墙上时钟（`Date.now()`）——机器忙闲是隐式决策输入，破坏确定性。**
+L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻），根因是三处时钟闸门：
+
+| 文件 | 原问题 | 修法（已在这会话的未提交改动里） |
+|---|---|---|
+| `endgame.js` | `DEADLINE_MS=50` 按 `Date.now()` 卡残局求解超时 | 改固定**节点预算** `NODE_BUDGET=6000`（`GD_EG_NODE_BUDGET` 可覆盖）；超限走原 `null` 回退路径 |
+| `belief.js` | ESS 重采样带「本轮 <5ms」时钟闸门 | 去掉时间闸门，只留 `ess < particles*MIN_ESS` 判据 |
+| `ai_mcts.js` | `mctsBudget` 时间预算让同 seed 随负载漂移 | `resolveBudgetMs(v)`：默认 `Infinity`（固定世界数），仅 `GD_MCTS_TIME_BUDGET=1` 时恢复旧行为 |
+
+- 纯 `out.ms = Date.now()-t0` 之类**只记统计不影响决策**的读时钟可以保留。
+- 自检 `tools/_verify_det.mjs` 验证「同 seed 连跑两次结果一致」；跑得很慢（分钟级），别当快速门禁。
+- **验证脚本的坑**：`game` 对象含闭包/RNG 函数，**不能 `structuredClone`**（DataCloneError）。要比较两条路径，用「同 seed + 同动作序列重建两份局」或「同一局对象交错调用」，别直接深拷贝。
+- 全局探针（`ai_mcts.js` 的 `IS_STATS`、`belief` 跨局状态）随局推进单调增长：对局级比较必须两条独立对局走同一条探针轨迹，不要在中间插决策级比较。
+
+## 6. 红线（违反要回滚）
 
 - 生产 `data/muse.db` **绝不修改、绝不入库**（`.gitignore` 有 `data/`）。
 - 改 `public/` 下 js/css 后，部署前必须 `tools/bump-assets.sh`（否则浏览器缓存旧版）。
@@ -79,26 +95,28 @@ ssh ... 'sudo systemctl is-active muse-games muse-games-test && curl -s http://1
 - 禁内联牌力字面量（铁律 12）：一律 `import { power, powerOf, cardValue } from '.../evaluation.js'`。
 - 已删文件禁止复活：`engines/v3net.js`、`tools/arena.mjs`、`tools/tier_arena.mjs`、`tools/legacy/ai_legacy.js`（仅存于 tag `legacy/pre-genesis`）。
 
-## 6. 三轴现状（L1 要动的部分）
+## 7. 三轴现状（L1 要动的部分）
 
 | 轴 | 位置 | 现状 |
 |---|---|---|
 | 智力 strength | `ai.js` CFG 五档 | ✅ 已生效 |
 | 引擎 engine | `engines/index.js` registry | ✅ v1磐石(搜索,默认) / v2谋定(知识,实验) |
-| 风格 style | `capabilities.js` STYLE_PRESETS | ❌ **空壳**，`decideWithAxes` 收到即丢弃 |
+| 风格 style | `capabilities.js` STYLE_PRESETS | ⏳ 通道已打通（`decideWithAxes`→`decideWith`→`engine.decide` 第 5 参），但**决策层仍忽略**；balanced=恒等，aggressive/conservative 仍是空占位 |
 
+- `capabilities.js` 新增 `resolveStyleKnobs(style)`：balanced→`{}`（恒等），未知 style 回退 balanced 且按值只 warn 一次；返回新对象不与预设共享引用。
+- 自检 `tools/check_style_axes.mjs`：A 契约口径 / B 接口真传探针 / C 决策级字节一致 / D 对局级字节一致（那个会话新建，尚未跑通）。
 - `STYLE_KNOBS` = `bombFloor, blockAt, teamplay, thrift, noise, topNext`（`topNext` 尚未接入）。
 - v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
   实际跑 tier2 启发式 + 残局求解 + 贡还策略。env `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层做消融。
 
-## 7. 文档
+## 8. 文档
 
 - 治理口径：`docs/guandan-l0-governance.md`（唯一权威）
 - 索引：`docs/README.md`；旧简报在 `docs/archive/`（仅考古）
 - L0 重构报告：`/root/workspace/MUSE/guandan/L0-refactor-report.md`
 - 基线历史：`docs/baseline-trend.jsonl`（只追加，不改写）
 
-## 8. 指令模板
+## 9. 指令模板
 
 新会话收到「读 HANDOFF，做 L1-N」时：
 1. 先跑 §1 三条门禁确认起跑线干净；
