@@ -1,0 +1,108 @@
+# L1 交接卡（新会话开工必读）
+
+> 本文件只放**事实与命令**，不放叙事。新会话先读这里，再从任务指令开始做。
+> L0 已收官：dev/prod 双端 HEAD 相同，契约 19/19、模块自检 16/16、identify 58/58、基线 40 局 47.5%。
+
+## 0. 位置与身份
+
+```bash
+cd /root/workspace/MUSE/guandan/muse-games    # 开发库
+```
+- 生产库在 HCX：`/home/baiyefeng/Codebase/muse-games`，端口 7001（生产）/ 7002（隔离测试）。
+- **两端是独立 git 仓库**，靠 R0 建立的「同 metadata 成对提交」保持 hash 一致。
+
+## 1. 三条日常门禁
+
+```bash
+node tools/check_contract.mjs        # 契约（现 19 项，改动 P-2 文件后必须更新 sha256）
+node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 58/58）
+node tools/baseline.mjs --games 40   # 确定性基线；门禁=权威 45.7% ±5
+```
+基线口径：`mctsBudget=1e9` + 配对镜像 + 归属自检。当前权威 40 局=47.5%，120 局=44.2%。
+
+## 2. 集群跑分（可直接用，无需配置）
+
+```bash
+node tools/cluster.mjs --probe                                  # 探测节点
+node tools/cluster.mjs --games 120 --tiers 3,5                  # 跨机跑
+node tools/cluster.mjs --games 480 --tiers 3,5 --engine v2      # 指定引擎
+```
+节点（`tools/cluster.mjs` 内 `NODES`）：本机proot / Pixel6Pro / WSL(i7) / 恒创云HCX / P50Pro。
+- **HCX 自机与远端同一台机**：`cluster.mjs` 已按 `hostname` 自动跳过远端 HCX 节点，勿手动改。
+- Pixel6Pro 可能离线（依赖手机隧道），失败会被容错重分配，不阻塞。
+- 收益：120 局约 5 分钟（单机要 5+ 分钟以上，集群并行显著更快）。
+
+## 3. 双端同步（R0 做法，必须照抄）
+
+**SSH 直连**（走 Clash 代理会 Broken pipe）：
+```bash
+ssh -o ProxyCommand=none -p 12403 -i ~/.ssh/id_ed25519 baiyefeng@149.30.242.156 '...'
+```
+
+**同步文件**：
+```bash
+git ls-files -z | tar --null -czf - -T - | ssh -o ProxyCommand=none -p 12403 \
+  -i ~/.ssh/id_ed25519 baiyefeng@149.30.242.156 \
+  'cd /home/baiyefeng/Codebase/muse-games && tar xzf -'
+```
+
+**成对提交（两端同 hash 的唯一办法）**——不要用 `git commit`，用 `commit-tree`：
+```bash
+# 本端
+TREE=$(git write-tree); BASE=$(git rev-parse HEAD)
+GIT_AUTHOR_NAME='L0-canonical' GIT_AUTHOR_EMAIL='l0@canonical.local' \
+GIT_COMMITTER_NAME='L0-canonical' GIT_COMMITTER_EMAIL='l0@canonical.local' \
+GIT_AUTHOR_DATE='2026-12-06T10:00:00+08:00' GIT_COMMITTER_DATE='2026-12-06T10:00:00+08:00' \
+git commit-tree "$TREE" -p "$BASE" -m '提交说明'
+# 拿到 hash 后 update-ref refs/heads/dev <hash> && git reset --hard <hash>
+# 远端重复同一 TREE/BASE/日期/说明，update-ref refs/heads/main <hash>
+```
+**要求：两端 TREE 必须相同**（先比对 `git ls-tree -r HEAD`）；日期与说明逐字相同；作者固定 `L0-canonical`。
+
+## 4. 部署到生产并生效
+
+```bash
+# 1) 查未完成对局（铁律 6，必须为 0 才可重启）
+ssh ... 'cd ~/Codebase/muse-games && node --input-type=module -e "import{DatabaseSync}from \"node:sqlite\";const d=new DatabaseSync(\"data/muse.db\",{readOnly:true});console.log(d.prepare(\"select count(*) n from matches where ended_at is null\").get().n)"'
+# 2) 同步 + 成对提交（见 §3）
+# 3) 重启两个服务
+ssh ... 'sudo systemctl restart muse-games muse-games-test'
+# 4) 验证
+ssh ... 'sudo systemctl is-active muse-games muse-games-test && curl -s http://127.0.0.1:7001/api/health'
+```
+
+## 5. 红线（违反要回滚）
+
+- 生产 `data/muse.db` **绝不修改、绝不入库**（`.gitignore` 有 `data/`）。
+- 改 `public/` 下 js/css 后，部署前必须 `tools/bump-assets.sh`（否则浏览器缓存旧版）。
+- P-1 文件（`ai_mcts.js` / `ai.js` / `belief.js` / `endgame.js`）改动须**事前声明**+备份+验证。
+- 禁内联牌力字面量（铁律 12）：一律 `import { power, powerOf, cardValue } from '.../evaluation.js'`。
+- 已删文件禁止复活：`engines/v3net.js`、`tools/arena.mjs`、`tools/tier_arena.mjs`、`tools/legacy/ai_legacy.js`（仅存于 tag `legacy/pre-genesis`）。
+
+## 6. 三轴现状（L1 要动的部分）
+
+| 轴 | 位置 | 现状 |
+|---|---|---|
+| 智力 strength | `ai.js` CFG 五档 | ✅ 已生效 |
+| 引擎 engine | `engines/index.js` registry | ✅ v1磐石(搜索,默认) / v2谋定(知识,实验) |
+| 风格 style | `capabilities.js` STYLE_PRESETS | ❌ **空壳**，`decideWithAxes` 收到即丢弃 |
+
+- `STYLE_KNOBS` = `bombFloor, blockAt, teamplay, thrift, noise, topNext`（`topNext` 尚未接入）。
+- v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
+  实际跑 tier2 启发式 + 残局求解 + 贡还策略。env `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层做消融。
+
+## 7. 文档
+
+- 治理口径：`docs/guandan-l0-governance.md`（唯一权威）
+- 索引：`docs/README.md`；旧简报在 `docs/archive/`（仅考古）
+- L0 重构报告：`/root/workspace/MUSE/guandan/L0-refactor-report.md`
+- 基线历史：`docs/baseline-trend.jsonl`（只追加，不改写）
+
+## 8. 指令模板
+
+新会话收到「读 HANDOFF，做 L1-N」时：
+1. 先跑 §1 三条门禁确认起跑线干净；
+2. 只做该条任务，**不顺手改别的**；
+3. 交付前跑 §1 门禁 + 该条专项自检；
+4. 按 §3 双端同 hash，按 §4 部署生效；
+5. 写报告 `/root/workspace/MUSE/guandan/L1-N-report.md`，末尾写 `L1-N_DONE`。
