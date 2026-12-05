@@ -40,7 +40,7 @@ function seedRng(seed) {
   };
 }
 
-// 关闭时间预算，保证同 seed 可复现（与 tier_arena 同口径）
+// 关闭时间预算，保证同 seed 可复现（确定性口径见 eval_core.mjs）
 if (typeof engine.config === 'function') {
   const cfg = engine.config();
   if (cfg) for (const t of [1, 2, 3, 4, 5]) if (cfg[t]) cfg[t].mctsBudget = 1e9;

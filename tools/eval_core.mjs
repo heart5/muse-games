@@ -1,7 +1,7 @@
 // L0-b 评测口径统一入口：固定 seed 生成、配对镜像、归属自检、统计输出。
 //
 // 纯函数、无状态、不认识任何引擎——只封装对打台的「口径」部分，
-// 胜负判定与各工具 CLI 行为仍由调用方（arena_core/ab_collide/tier_arena）负责。
+// 胜负判定与各工具 CLI 行为仍由调用方（arena_core/ab_collide 等）负责。
 // 目的：消除「同代码不同工具跑出不同分」的口径噪声（铁律 9/11）。
 //
 // 统一评测口径入口：seed / 配对镜像 / 归属自检 / 统计聚合（唯一真源）。
@@ -15,7 +15,7 @@ export function makeSeedRng(seed) {
   };
 }
 
-// ── tier_arena 风格 seedRng（xorshift，与原 tier_arena.seedRng 逐字一致）──
+// ── 分档对打 seedRng（xorshift，保持历史数值口径逐字一致）──
 export function makeTierSeedRng(seed) {
   let a = (seed >>> 0) || 1;
   return () => {
@@ -38,7 +38,7 @@ export function collideSeed(idx, tier) {
   return 9100 + idx * 13 + tier * 100;
 }
 
-// tier_arena 口径：seed = 9000 + i*7 + a*100 + b（a=低档, b=高档）
+// 分档对打口径：seed = 9000 + i*7 + a*100 + b（a=低档, b=高档）
 export function tierArenaSeed(i, a, b) {
   return 9000 + i * 7 + a * 100 + b;
 }

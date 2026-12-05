@@ -51,7 +51,7 @@ export function payoff(v) {
   return 0;
 }
 
-// 与 gen_dataset / tier_arena 同款：固定随机源
+// 与 gen_dataset 同款：固定随机源（口径见 eval_core.mjs）
 export function seedRng(seed) {
   let a = (seed >>> 0) || 1;
   return () => {

@@ -67,6 +67,36 @@
       "level": "P-2",
       "role": "BC 推理运行时（牌力已转调 evaluation）",
       "sha256": "0232729bd1e3187e73e1ad0700f0aa40dc2c9ca28f8ee4592df9839b54481efe"
+    },
+    "games/guandan/actions.js": {
+      "level": "P-2",
+      "role": "L0 动作语义纯函数出口",
+      "sha256": "ab54d06362adb4b50eb1d7396a38ca4fa9c00a6ee14f41315bdee1dcd2a2dc42"
+    },
+    "games/guandan/replay.js": {
+      "level": "P-2",
+      "role": "L0 回放状态机（工具共用）",
+      "sha256": "19947c62be0e4ff415973b57368c65e8f930f2e7eace9a04ca18312aedd49a38"
+    },
+    "games/guandan/capabilities.js": {
+      "level": "P-2",
+      "role": "L0 能力/风格契约 schema",
+      "sha256": "d980271ba13896662382d6dc689bd7e0f6383dfd8a9897548d4700a01a3af333"
+    },
+    "games/guandan/engines/index.js": {
+      "level": "P-2",
+      "role": "引擎注册表（仅 v1/v2 + decideWithAxes 预留）",
+      "sha256": "02b4e8bf624b3883038395142e260686da1e15fa93656f39bdfa1e96e0d60214"
+    },
+    "games/guandan/game.js": {
+      "level": "P-2",
+      "role": "对局状态机（规则层核心）",
+      "sha256": "0a8a5237f783340a3561bd3d2f792acc88e39ae9bfa9584460589797cb77a59a"
+    },
+    "games/guandan/engines/v1.js": {
+      "level": "P-2",
+      "role": "v1 磐石 facade（默认生产引擎）",
+      "sha256": "f7d43079d9337b9765ee99d8a1404bae1aec71a3c834ac5997370675b9e18e87"
     }
   }
 }

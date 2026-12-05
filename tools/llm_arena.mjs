@@ -1,4 +1,4 @@
-// LLM 方 vs 启发式方 离线评测（tier_arena 的 async 版）
+// LLM 方 vs 启发式方 离线评测（异步版）
 // 在 HCX 上跑（网关 8793 在 HCX 本地回环）：
 //   node tools/llm_arena.mjs 2 llm,3 --debug
 //   node tools/llm_arena.mjs 20 llm,3

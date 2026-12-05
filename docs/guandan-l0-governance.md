@@ -14,8 +14,11 @@
 |---|---|---|---|
 | P-1 受保护核心 | `games/guandan/ai_mcts.js`（v1 搜索核心） | 不再"绝不可改"；是回归价值最高的参考实现 | 事前声明 → 备份 → 同口径 A/B（≥400 局/配对镜像/空对照/归属自检）→ 双端门禁 → 更新 L0_CONTRACT |
 | P-1 受保护核心 | `games/guandan/ai.js`、`belief.js`、`endgame.js`（v1/v2 共用底座） | 改动对双引擎同时可见 | 事前声明"已读，将改" → 评估 v1/v2 双向影响 → 同口径验证 → 更新契约 |
-| P-2 共享服务 | `evaluation.js`、`rules.js`、`identify.js`、`engines/v2/featB35.js` | L0 唯一出口，全局转调 | 数值口径逐字等价验证 + identify 58/58；任何量纲变更须全局审计 |
+| P-2 共享服务 | `evaluation.js`、`rules.js`、`identify.js`、`actions.js`、`replay.js`、`capabilities.js`、`game.js`、`engines/index.js`、`engines/v1.js`、`engines/v2*`、`featB35.js`、`tools/bc_runtime.mjs` | L0 唯一出口，全局转调 | 数值口径逐字等价验证 + identify 58/58；任何量纲变更须全局审计 |
 | P-3 普通 | 其余游戏/工具文件 | 常规开发 | 常规 code review + 门禁 |
+| 已删除 | `engines/v3net.js`、`tools/arena.mjs`、`tools/tier_arena.mjs`、`tools/legacy/ai_legacy.js` | R2/R3 重构移除 | 仅存于 tag `legacy/pre-genesis`；禁止复活 |
+
+> 契约现覆盖 **19 个文件**（`node tools/check_contract.mjs` 双端须 19/19）。新增 L0 模块请同步纳入契约。
 
 **旧表述作废**：`ai_mcts.js 冻结，绝不可改`、`ai.js/belief.js/endgame.js 本轮不改`——这些是特定阶段的施工约束，不是永久架构定律。L0-finish 报告中的表述仅描述当期施工范围，不代表后续禁令。
 
@@ -49,3 +52,21 @@
 
 - 本定调不授权任何 L1/L2 实现；只调整治理口径与 L0 自身的基础设施。
 - 历史报告（L0a/L0b/L0finish）里的"不改/冻结"措辞按其当期施工范围理解，不作废其事实记录。
+
+## 六、R0–R5 重构结果（2026-12-05）
+
+| 期 | 内容 | 结果 |
+|---|---|---|
+| R0 | 双端 git 同源 | genesis `397c10b`；旧历史在 tag `legacy/pre-genesis` |
+| R1 | 铁律 12 全覆盖 | `ai_mcts.cardPower` + 5 个 B 线脚本转调 evaluation；224 例零差异 |
+| R2 | 去历史包袱 | 删 v3net / arena legacy / ai_legacy / 74 个 bak / 废弃模型 / 运行时 PID |
+| R3 | 收敛跑分入口 | 权威入口 = `cluster.mjs` + `baseline.mjs`；删 arena/tier_arena |
+| R4 | 文档瘦身 | 8 份旧简报入 `docs/archive/`；当前权威 4 份 |
+| R5 | 全门禁 | identify 58/58、契约 19/19、模块自检 16/16、基线 44.2%(dev)/47.5%(prod) |
+
+**日常三条命令**：
+```bash
+node tools/check_contract.mjs        # 契约 19/19
+node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 58/58）
+node tools/baseline.mjs --games 120  # 确定性基线 + 权威值断言
+```

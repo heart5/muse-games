@@ -1,7 +1,7 @@
 # 文档索引（R4 重构后唯一入口）
 
 ## 当前权威
-- `guandan-l0-governance.md` — L0 治理定调（受保护模块、铁律重分类、契约机制）。
+- `guandan-l0-governance.md` — L0 治理定调（受保护模块、铁律重分类、契约机制、R0–R5 结果）。
 - `baseline.json` — 当前确定性基线卡（权威胜率、口径、容差）。
 - `baseline-trend.jsonl` — 每次基线出数的趋势账本（追加写，不回头改）。
 
