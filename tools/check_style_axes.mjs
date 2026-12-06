@@ -7,7 +7,7 @@
 // 五组断言：
 //   A) 契约口径：resolveStyleKnobs('balanced') 恒等映射（{}）；
 //      未知 style 回退 balanced（返回 {}、只 warn 一次、返回新对象不共享）；
-//      覆盖集键 ⊆ STYLE_KNOBS；aggressive/conservative 仍为空占位（L1-4 前禁止猜值）。
+//      覆盖集键 ⊆ STYLE_KNOBS；L1-4 后 conservative 已填值（bombFloor/noise），aggressive 仍空占位。
 //   B) 接口真传：decideWithAxes → decideWith（第 5 参 styleKnobs）→ engine.decide，
 //      用探针引擎验证第 5 参**真的到了决策层**，不是中途丢弃。
 //   C) 决策级字节一致：**同一局面对象**上，同 seed 下 4 座位 × 5 tier，
@@ -96,10 +96,19 @@ for (const [name, preset] of Object.entries(STYLE_PRESETS)) {
   for (const k of Object.keys(preset)) if (!knobSet.has(k)) badKeys.push(`${name}.${k}`);
 }
 ck('A', '预设覆盖集的键 ⊆ STYLE_KNOBS', badKeys.length === 0, badKeys.join(','));
-ck('A', 'aggressive/conservative 仍为空占位（等 L1-4 校准，禁止猜值）',
-  Object.keys(STYLE_PRESETS.aggressive).length === 0 && Object.keys(STYLE_PRESETS.conservative).length === 0
-  && isDeepStrictEqual(resolveStyleKnobs('aggressive'), {})
-  && isDeepStrictEqual(resolveStyleKnobs('conservative'), {}));
+// L1-4 后（2026-12-07）：conservative 已用真人配对样本校准填值，aggressive 暂无数据仍空。
+// 原「两者均空」断言已过期——这是对风格填值的验收，不是回归失败。
+ck('A', 'balanced 仍恒等映射（永不动）',
+  Object.keys(STYLE_PRESETS.balanced).length === 0
+  && isDeepStrictEqual(resolveStyleKnobs('balanced'), {}));
+ck('A', 'aggressive 仍空占位（无数据支撑，禁止猜值）',
+  Object.keys(STYLE_PRESETS.aggressive).length === 0
+  && isDeepStrictEqual(resolveStyleKnobs('aggressive'), {}));
+ck('A', 'L1-4: conservative 已填值（bombFloor/noise 有数据支撑）',
+  isDeepStrictEqual(STYLE_PRESETS.conservative, { bombFloor: 0.8, noise: 0.16 })
+  && isDeepStrictEqual(resolveStyleKnobs('conservative'), { bombFloor: 0.8, noise: 0.16 }));
+ck('A', 'L1-4: conservative ≠ balanced（风格真实生效）',
+  !isDeepStrictEqual(resolveStyleKnobs('conservative'), resolveStyleKnobs('balanced')));
 
 // ── B) 接口真传（探针引擎）────────────────────────────────────
 const seen = [];

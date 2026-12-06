@@ -40,7 +40,12 @@ ck('identify.test.js 58/58', t.status === 0 && pass && Number(pass[1]) === 58);
 
 // 3) P2 能力契约
 ck('TIER_CAPABILITIES 1-5', Object.keys(TIER_CAPABILITIES).length === 5 && TIER_CAPABILITIES[5].belief === true);
-ck('STYLE_PRESETS 三档且当前 no-op', Object.keys(STYLE_PRESETS).length === 3 && Object.values(STYLE_PRESETS).every((v) => Object.keys(v).length === 0));
+// L1-4 后：conservative 已填值；balanced/aggressive 仍为空（恒等/无数据占位）。
+ck('STYLE_PRESETS 三档且 balanced/aggressive 恒等',
+  Object.keys(STYLE_PRESETS).length === 3
+  && Object.keys(STYLE_PRESETS.balanced).length === 0
+  && Object.keys(STYLE_PRESETS.aggressive).length === 0
+  && Object.keys(STYLE_PRESETS.conservative).length === 2);
 ck('strengthToTier', strengthToTier(3) === 3 && strengthToTier('tier5') === 5 && strengthToTier('x') === 2);
 ck('normalizeStyle', normalizeStyle('aggressive') === 'aggressive' && normalizeStyle('nope') === 'balanced');
 const enginesSrc = readFileSync(join(ROOT, 'games/guandan/engines/index.js'), 'utf8');

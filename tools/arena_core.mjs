@@ -22,7 +22,12 @@ import {
  * @param tiers 四个座位的档位 [0,1,2,3]
  * @param engine 引擎 id（v1/v2）
  */
-export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines = false) {
+export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines = false, styleTeam = null) {
+  // styleTeam（L1-4 单旋钮 A/B）：{ even: styleKnobs|null, odd: styleKnobs|null }
+  //   —— 按座位把风格旋钮覆盖集传给 decide/decideWith 的第 5 参。
+  //   省略时**完全不传**，行为与改动前逐字节一致（默认零副作用）。
+  //   注意：这里传的是「覆盖集对象」，不是引擎 id，与 teamFlag 的环境变量机制互不干扰。
+  const styleFor = (seat) => (styleTeam ? (seat % 2 === 0 ? styleTeam.even : styleTeam.odd) : null);
   // teamFlag: { flag:'GD_X', even:'1'|'0', odd:'1'|'0' } —— 按队伍切换任意环境变量开关（同档碰撞实验）。
   // 在每次决策前切换环境变量（引擎内部读 process.env.<flag>）。
   const setFlag = (seat) => {
@@ -51,7 +56,7 @@ export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines
       if (t.kind === 'tribute') {
         cardId = null; // 让 play() 走内置强制逻辑
       } else {
-        const mv = decideWith(engine, game, t.from, 2);
+        const mv = decideWith(engine, game, t.from, 2, styleFor(t.from));
         cardId = mv.cards && mv.cards[0] ? mv.cards[0].id : null;
       }
       const res = play(game, t.from, cardId ? [cardId] : [], 'play');
@@ -70,11 +75,14 @@ export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines
       const useA = (seat % 2 === 0) !== swapEngines;
       const eid = useA ? engA : engB;
       const tier = game.players[seat].tier ?? tiers[seat];
-      mv = eid === 'v1' ? decide(game, seat, tier) : decideWith(eid, game, seat, tier);
+      const sk = styleFor(seat);
+      mv = eid === 'v1' ? decide(game, seat, tier, sk) : decideWith(eid, game, seat, tier, sk);
     } else {
+      const tier = game.players[seat].tier ?? tiers[seat];
+      const sk = styleFor(seat);
       mv = engine === 'v1'
-        ? decide(game, seat, game.players[seat].tier ?? tiers[seat])
-        : decideWith(engine, game, seat, game.players[seat].tier ?? tiers[seat]);
+        ? decide(game, seat, tier, sk)
+        : decideWith(engine, game, seat, tier, sk);
     }
     const res = play(game, seat, mv.cards, mv.action);
     if (!res.ok) return { err: `seat=${seat} ${mv.action} ${res.error}` };

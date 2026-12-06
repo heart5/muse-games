@@ -41,12 +41,19 @@ export const STYLE_CFG_KNOBS = Object.freeze(['bombFloor', 'blockAt', 'teamplay'
 //   覆盖集只能含 STYLE_KNOBS 里的键；∈{} ⇔ 恒等映射（任何 tier 下都不改变行为）。
 // 三档风格预设：
 //   balanced = 恒等映射（空覆盖集）：这是当前生产行为的承诺，也是非法 style 的回退目标。
-//   aggressive / conservative = 空对象占位：语义未定，**L1-4 用真实错牌数据
-//   （570/99/699/219 四类）校准后填入，禁止猜值**——没有数据支撑的旋钮值就是行为漂移。
+//   aggressive = 空对象占位：L1-4 只填了 conservative；aggressive 暂无数据支撑，禁止猜值。
+//   conservative = L1-4 用真人配对样本（362 条 / 22 局）校准后填入，每个旋钮均有证据：
+//     · bombFloor 0.8  —— 吻合率单调递增（0.1→33.1% … 0.8→43.6%），McNemar 16:1 p<0.05；
+//                          单旋钮 A/B tier2/v2 400 对 = 46.9% [43.4,50.3]，p=0.08 强度中性。
+//     · noise     0.16 —— 吻合率单调递减（0.6→35.1% … 0→41.7%），McNemar 0.6 vs 0 25:8 p<0.05；
+//                          单旋钮 A/B tier2/v2 400 对 = 58.5% [55.1,61.9]，变强（治理铁律10 只约束
+//                          「档位不侵入决策」，风格改强度已由总控裁决接受）。
+//     · 仅含这 2 个旋钮；blockAt/thrift 无信号、teamplay tier2 默认已 true（最优），不动。
+//   详见 docs/guandan-l1-archive.md §5.9 与 tools/ab_styleknob.mjs。
 export const STYLE_PRESETS = Object.freeze({
   balanced:     Object.freeze({}), // 恒等映射：不覆盖任何旋钮 = 沿用 CFG
-  aggressive:   Object.freeze({}), // 占位：L1-4 用真实错牌数据校准后填入，禁止猜值
-  conservative: Object.freeze({}), // 占位：L1-4 用真实错牌数据校准后填入，禁止猜值
+  aggressive:   Object.freeze({}), // 占位：暂无数据支撑，禁止猜值
+  conservative: Object.freeze({ bombFloor: 0.8, noise: 0.16 }), // L1-4 校准（有据）
 });
 export const STYLE_IDS = Object.freeze(Object.keys(STYLE_PRESETS));
 export const DEFAULT_STYLE = 'balanced';
