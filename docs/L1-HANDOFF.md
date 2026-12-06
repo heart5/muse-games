@@ -121,7 +121,7 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 |---|---|---|
 | 智力 strength | `ai.js` CFG 五档 | ✅ 已生效 |
 | 引擎 engine | `engines/index.js` registry | ✅ v1磐石(搜索,默认) / v2谋定(知识,实验) |
-| 风格 style | `capabilities.js` STYLE_PRESETS | ✅ 通道全线打通（内核→决策→平台→前端）；⏳ **预设仍是空占位**：balanced=恒等，aggressive/conservative 待 L1-4 校准 → 线上三风格行为完全相同 |
+| 风格 style | `capabilities.js` STYLE_PRESETS | ✅ 通道全线打通（内核→决策→平台→前端）；**conservative 已填值**（`bombFloor:0.8, noise:0.16`，362 条真人样本校准，L1-4）；balanced 恒等 `{}`；aggressive 仍空占位（数据不足，拒绝猜值）→ 线上 conservative 与另外两者不同 |
 
 - `capabilities.js` 的 `resolveStyleKnobs(style)`：balanced→`{}`（恒等），未知值回退 balanced 且按值只 warn 一次；返回新对象不与预设共享引用；**任何脏值都不抛错**（L1-3 加固，决策热路径）。
 - `STYLE_KNOBS` = `bombFloor, blockAt, teamplay, thrift, noise, topNext`；`STYLE_CFG_KNOBS` = 另 5 个（不含 `topNext`，见治理 §七）。
@@ -158,6 +158,8 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 | L1-3C 托管风格开关 + 封盘保留风格 | `30db4de` | 开关默认关；封盘往返不丢 aiStyle |
 | L1-3b 默认风格统一出口 | `25d5f41` | `DEFAULT_ROOM_STYLE`；内核 `DEFAULT_STYLE` 继续保持 balanced |
 | L1-3c 界面牌==出牌牌 + 前端默认值同源 | `40b2a69` | 托管不再二次计算；`publicState` 四分支下发 `defaultStyle` |
+| L1-4a 数据证成 + 跨档位缺陷修复 + 采集链路 | `f83a7b1`→`0cf9f6f`→`e259ddf` | 拒绝猜值（`L1-4_BLOCKED_DATA`）；MCTS 候选种子按真实档位（400 局配对 A/B 中性）；铁律 14 |
+| L1-4b conservative 填值 | `c3b5531`→`e7ac951` | 真人样本校准 `{bombFloor:0.8,noise:0.16}`；aggressive 仍空；风格轴 29/29；40 局 FAIL 经同批 seed 对照证实为批次偏斜 |
 | L1-4 P-1 MCTS 档位解耦 | `f83a7b1` | 候选种子按真实档位；配对 A/B tier4 50.0%/tier5 49.6% |
 | L1-4 采集链路（纯记录 + 隔孙子进程） | `0cf9f6f` | 已上生产，开关常开，等真人样本 |
 
