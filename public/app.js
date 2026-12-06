@@ -299,7 +299,9 @@ function syncAISettings() {
   const isHost = roomState.hostId != null && Number(roomState.hostId) === Number(USER && USER.id);
   if (!isHost) return; // 非房主不打牌时也不改当前房间，只留本地偏好
   if (roomState.status === 'playing') {
-    sendWS({ type: 'update_room_settings', roomId: currentRoomId, aiTier, aiEngine, aiStyle });
+    // L1-3（C）：托管风格开关随设置一起推（对局中也可改，后端立即生效）
+    sendWS({ type: 'update_room_settings', roomId: currentRoomId, aiTier, aiEngine, aiStyle,
+             aiStyleOnTimeout: localStorage.getItem('aiStyleOnTimeout') === '1' });
   }
   // waiting/finished/paused：只改本地偏好，下次建房生效
 }
@@ -357,7 +359,8 @@ function renderTierPicker() {
 }
 
 $('#btn-create').onclick = () => {
-  sendWS({ type: 'create_room', level: '2', aiTier, aiEngine, aiStyle });
+  sendWS({ type: 'create_room', level: '2', aiTier, aiEngine, aiStyle,
+           aiStyleOnTimeout: localStorage.getItem('aiStyleOnTimeout') === '1' });
 };
 
 $('#btn-dissolve').onclick = () => {

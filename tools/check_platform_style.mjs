@@ -55,9 +55,16 @@ const callsOf = (name) => [...wsCode.matchAll(new RegExp(`(?<![\\w.])${name}\\s*
 const aiCalls = callsOf('decideWithAxes');
 const plainCalls = callsOf('decideWith');
 
-ck('G', 'ws.js 恰有 1 处 decideWithAxes（AI 行动）', aiCalls.length === 1, `count=${aiCalls.length}`);
+// AI 行动 1 处 + 托管风格 1 处（受开关保护）= 2 处
+ck('G', 'ws.js 恰有 2 处 decideWithAxes（AI 行动 + 托管风格）', aiCalls.length === 2, `count=${aiCalls.length}`);
 const aiLine = aiCalls[0] ? wsCode.slice(0, aiCalls[0].index).split('\n').length : -1;
-const aiStmt = aiCalls[0] ? wsLines[aiLine - 1] : '';
+// AI 行动那份：按实参形状定位（含 p.aiTier 的那条），不依赖出现顺序
+const aiIdx = aiCalls.findIndex((m) => {
+  const ln = wsCode.slice(0, m.index).split('\n').length;
+  return /p\.aiTier/.test(wsLines[ln - 1] || '');
+});
+const aiCall = aiCalls[aiIdx >= 0 ? aiIdx : 0];
+const aiStmt = aiCall ? wsLines[wsCode.slice(0, aiCall.index).split('\n').length - 1] : '';
 ck('G', 'decideWithAxes 调用显式传 style（第 5 个实参）',
   /decideWithAxes\([^)]*,\s*style\s*\)/.test(aiStmt), aiStmt.trim());
 ck('G', 'AI 行动沿用原参数：engine / room.game / seat / 档位回退 2',
@@ -88,8 +95,78 @@ ck('G', ':501 真人建议 = decideWith(room.engine, g, seat, 5)',
   /const mv = decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(wsSrc));
 ck('G', ':630 analyzeFor = decideWith(engineId, game, seat, Number(tier) || 5)',
   /const suggestion = decideWith\(engineId, game, seat, Number\(tier\) \|\| 5\);/.test(wsSrc));
-ck('G', '两处建议调用点都写了「刻意保留 decideWith」的理由注释',
-  (wsSrc.match(/L1-3 决定：\*\*刻意保留 decideWith（不带 style）\*\*/g) || []).length === 2);
+ck('G', '两处建议调用点都写了理由注释（中立 + 托管可换风格）',
+  (wsSrc.match(/L1-3 决定：\*\*刻意保留 decideWith（不带 style）\*\*|L1-3（C 方案）：建议始终中立/g) || []).length === 3);
+
+// ══ G2) 托管风格开关（C 方案）：建议中立不变，托管那一手受开关保护 ══════════
+const lobbySrc = readFileSync(new URL('../platform/lobby.js', import.meta.url), 'utf8');
+ck('G2', '托管分支按 if (room.aiStyleOnTimeout) 判定，decideWithAxes 传 room.aiStyle 归一后风格',
+  /if \(room\.aiStyleOnTimeout\) \{[\s\S]{0,400}?decideWithAxes\([^)]*room\.game[^)]*,\s*5\s*,\s*style\s*\)/.test(wsCode));
+ck('G2', '开关关闭时走 else 分支用 15 秒锁定的建议（关 = 旧行为）',
+  /if \(room\.aiStyleOnTimeout\) \{[\s\S]{0,400}?\} else \{[\s\S]{0,300}?sug \? sug\.cards : \[\]/.test(wsCode));
+ck('G2', '托管风格经 normalizeStyle 归一（脏值不抛错）',
+  /const style = normalizeStyle\(room\.aiStyle \?\? 'balanced'\)/.test(wsCode));
+ck('G2', '真人建议 :501 仍是中立 decideWith，turnSuggestion 不带 style',
+  /const mv = decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(wsSrc)
+  && !/turnSuggestion = \{[^}]*style/.test(wsCode));
+ck('G2', '开关默认关（构造器参数 false + 按布尔归约）',
+  /aiStyleOnTimeout = false/.test(lobbySrc) && /this\.aiStyleOnTimeout = !!aiStyleOnTimeout/.test(lobbySrc));
+ck('G2', '非房主不能改（房主校验在 updateAISettings 最前）',
+  /if \(userId !== this\.hostId\) return \{ ok: false, error: '只有房主能调整当前房间的 AI 设置' \};/.test(lobbySrc));
+// 两个 publicState 分支（无对局 / 对局中）都必须下发该字段，否则前端读不到开关真值
+const psBody = (() => {
+  const a = lobbySrc.indexOf('publicState(forUserId');
+  const b = lobbySrc.indexOf('\n  ', lobbySrc.indexOf('return {', lobbySrc.indexOf('const g = this.game;', a)));
+  // 从 publicState 起点到下一个顶层方法（以两空格缩进的方法名 + '(' 开头的行）
+  const rest = lobbySrc.slice(a);
+  const nextMethod = rest.search(/\n  [a-zA-Z_$][\w$]*\([^)]*\) \{/g);
+  return nextMethod > 0 ? rest.slice(0, nextMethod) : rest;
+})();
+const psCount = (psBody.match(/aiStyleOnTimeout: !!this\.aiStyleOnTimeout/g) || []).length;
+// 等待分支内本来就有一组重复字段（既有代码，不动），所以按「≥2 且两分支都覆盖」判定
+const psSplit = psBody.indexOf('const g = this.game;');
+const psWait = psSplit > 0 ? psBody.slice(0, psSplit) : '';
+const psPlay = psSplit > 0 ? psBody.slice(psSplit) : psBody;
+ck('G2', 'publicState 两个分支都下发 aiStyleOnTimeout（无对局 + 对局中）',
+  /aiStyleOnTimeout: !!this\.aiStyleOnTimeout/.test(psWait) && /aiStyleOnTimeout: !!this\.aiStyleOnTimeout/.test(psPlay),
+  `wait=${/aiStyleOnTimeout: !!this\.aiStyleOnTimeout/.test(psWait)} play=${/aiStyleOnTimeout: !!this\.aiStyleOnTimeout/.test(psPlay)}`);
+ck('G2', 'update_room_settings 对局中可改（无 inGame 拦截）且回执带开关',
+  /if \(aiStyleOnTimeout !== undefined\) \{/.test(lobbySrc)
+  && /aiStyleOnTimeout: !!res\.aiStyleOnTimeout/.test(wsSrc));
+ck('G2', '前端控件与后端字段对齐（id=acct-style-timeout + 读 rs.aiStyleOnTimeout）',
+  /id="acct-style-timeout"/.test(readFileSync(new URL('../public/account-ui.js', import.meta.url), 'utf8'))
+  && /rs\.aiStyleOnTimeout/.test(readFileSync(new URL('../public/account-ui.js', import.meta.url), 'utf8')));
+
+// ══ I2) 封盘往返不丢风格（待决点 ②）═══════════════════════════════
+{
+  const { snapshotRoom, restoreRoom } = await import('../platform/suspend.js');
+  const fake = {
+    id: 'room_probe', hostId: 1, level: '2', aiTier: 3, engine: 'v1',
+    aiStyle: 'conservative', aiStyleOnTimeout: true,
+    teamLevels: ['2', '2'], roundNo: 0, seats: [null, null, null, null],
+    status: 'waiting', createdAt: 1, game: null,
+  };
+  let snap = null;
+  try { snap = snapshotRoom(fake); } catch (e) { ck('I2', 'snapshotRoom 可序列化', false, e.message); }
+  // restoreRoom 返回 { room, error }
+  const rt = (src) => { const r = restoreRoom(src, class {}); return r && r.room ? r : null; };
+  try {
+    const r = rt(snap);
+    const room = r && r.room;
+    ck('I2', '封盘快照保留 aiStyle / aiStyleOnTimeout，恢复后不丢',
+      !!room && room.aiStyle === 'conservative' && room.aiStyleOnTimeout === true,
+      room ? `restored aiStyle=${room.aiStyle} onTimeout=${room.aiStyleOnTimeout}` : (r && r.error) || 'restore 返回空');
+  } catch (e) { ck('I2', '封盘快照保留 aiStyle / aiStyleOnTimeout，恢复后不丢', false, e.message); }
+  try {
+    const legacy = { ...snap };
+    delete legacy.aiStyle;
+    delete legacy.aiStyleOnTimeout;
+    const room = (rt(legacy) || {}).room;
+    ck('I2', '旧快照缺字段 → aiStyle=aggressive、开关关（向后兼容）',
+      !!room && room.aiStyle === 'aggressive' && room.aiStyleOnTimeout === false,
+      room ? `aiStyle=${room.aiStyle} onTimeout=${room.aiStyleOnTimeout}` : 'restore 返回空');
+  } catch (e) { ck('I2', '旧快照缺字段 → 向后兼容', false, e.message); }
+}
 
 // ══ H) 归一化兜底（脏数据不抛错）════════════════════════════════
 const weird = Object.create(null);
@@ -183,6 +260,12 @@ if (E2E) {
     ck('E2E', `${tag} 真人回合分析（analyzeFor）被真实调用`, r.state.analysisOk > 0, `analysis 回包 ${r.state.analysisOk} 次`);
     const ai = (r.state.ended?.players || []).filter((p) => p.display_name && !/^L13/.test(p.display_name));
     ck('E2E', `${tag} 3 个 AI 座位 ai_style 落库`, ai.length === 3, `ai_style=${JSON.stringify(ai.map((p) => p.ai_style))}`);
+    // 开关开启的那局：必须能打完（托管分支真的被走到也不崩），且对局中改开关回执正确
+    if (r.out.some((x) => x.includes('对局中开关改回执'))) {
+      ck('E2E', `${tag} 托管风格开关：对局中可改且回执 [false,true]`,
+        r.out.some((x) => x.includes('=[false,true]')), r.out.find((x) => x.includes('回执')));
+      ck('E2E', `${tag} 托管风格开关开启下整局不崩`, finishedOk && errLines.length === 0);
+    }
     // 脏值 style 若让决策抛错，AI 会停在原地 → 对局走不完；走完即证不抛错。
     e2eDetail += ` ${tag}:match#${r.state.ended?.matchId ?? '-'}`;
   }
@@ -194,7 +277,7 @@ if (AS_JSON) {
   console.log(JSON.stringify({ ok: !bad.length, checks }, null, 2));
 } else {
   console.log('L1-3 平台层 style 接线自检');
-  for (const g of ['G', 'H', 'I', 'E2E']) {
+  for (const g of ['G', 'G2', 'H', 'I', 'I2', 'E2E']) {
     const list = checks.filter((c) => c.group === g);
     if (!list.length) { console.log(`  [${g}] 跳过（未开 --e2e）`); continue; }
     console.log(`  [${g}] ${list.filter((c) => c.ok).length}/${list.length}`);

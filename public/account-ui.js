@@ -136,6 +136,11 @@ async function renderAccount() {
         <div class="acct-tiers" id="acct-styles"></div>
         <div class="acct-hint" id="acct-style-desc"></div>
         <div class="acct-locked-hint" id="acct-style-lock" style="display:none"></div>
+        <label class="acct-check" style="margin-top:10px">
+          <input type="checkbox" id="acct-style-timeout" />
+          <span>托管时按房间风格出牌（只影响 20 秒未操作时替你出的那一手，不影响建议）</span>
+        </label>
+        <div class="acct-hint" id="acct-style-timeout-desc"></div>
       </section>
 
       <section class="acct-sec">
@@ -230,7 +235,7 @@ function acctSettingsMode() {
   if (rs.hostId == null || Number(rs.hostId) !== uid) {
     return { mode: 'readonly', reason: '非房主：设置由房主控制，此处显示当前房间实际值' };
   }
-  if (rs.status === 'playing') return { mode: 'live', reason: '对局中：档位/引擎即时生效，风格不可改' };
+  if (rs.status === 'playing') return { mode: 'live', reason: '对局中：档位/引擎/托管风格即时生效，风格本身不可改' };
   return { mode: 'future', reason: '当前无对局：修改将作用于你新建的房间' };
 }
 
@@ -310,10 +315,36 @@ function renderAcctStyles() {
   acctLockHint('acct-style-lock', locked
     ? (mode === 'live' ? '对局中风格不可改（已分配到座位）' : reason)
     : '', mode);
-  if (locked) return;
+  if (locked) { renderAcctStyleTimeout(); return; }
   box.querySelectorAll('.acct-tier').forEach((b) => {
     b.onclick = () => { set(b.dataset.style); renderAcctStyles(); };
   });
+  renderAcctStyleTimeout();
+}
+
+// L1-3（C）：托管风格开关。房主在 live/future 均可改（对局中立即生效）；
+// 非房主只读，显示当前房间真实值。未开对局时显示房间值（none）或本地偏好。
+function renderAcctStyleTimeout() {
+  const box = document.getElementById('acct-style-timeout');
+  if (!box) return;
+  const rs = (typeof roomState !== 'undefined') ? roomState : null;
+  const { mode } = acctSettingsMode();
+  const locked = mode === 'readonly';
+  const on = rs ? !!rs.aiStyleOnTimeout : (localStorage.getItem('aiStyleOnTimeout') === '1');
+  box.checked = on;
+  box.disabled = locked;
+  const desc = document.getElementById('acct-style-timeout-desc');
+  if (desc) {
+    desc.textContent = locked
+      ? (on ? '房主已开启：托管那一手按房间风格出牌' : '房主未开启：托管与你看到的建议一致')
+      : (on ? '已开启：你 20 秒未操作时，服务端按房间风格替你出牌' : '未开启（默认）：托管出你看到的建议那一手');
+  }
+  box.onchange = () => {
+    if (locked) return;
+    localStorage.setItem('aiStyleOnTimeout', box.checked ? '1' : '0');
+    if (typeof syncAISettings === 'function') syncAISettings();
+    renderAcctStyleTimeout();
+  };
 }
 
 function esc(s) {

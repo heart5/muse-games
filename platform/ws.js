@@ -121,7 +121,7 @@ function handleMessage(ws, msg) {
         break;
 
       case 'create_room': {
-        const room = lobby.create({ host: ws.user, level: msg.level || '2', aiTier: msg.aiTier, aiEngine: msg.aiEngine || 'v1', aiStyle: msg.aiStyle || 'aggressive' });
+        const room = lobby.create({ host: ws.user, level: msg.level || '2', aiTier: msg.aiTier, aiEngine: msg.aiEngine || 'v1', aiStyle: msg.aiStyle || 'aggressive', aiStyleOnTimeout: !!msg.aiStyleOnTimeout });
         const host = freshProfile(ws.userId) || { nickname: ws.user.nickname, avatar: avatarChar(ws.user.avatar) };
         room.seats[0] = {
           userId: ws.userId,
@@ -145,6 +145,7 @@ function handleMessage(ws, msg) {
           aiTier: msg.aiTier,
           aiEngine: msg.aiEngine,
           aiStyle: msg.aiStyle,
+          aiStyleOnTimeout: msg.aiStyleOnTimeout,
         });
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
         if (res.changed) {
@@ -158,6 +159,7 @@ function handleMessage(ws, msg) {
         send(ws, {
           type: 'room_settings_updated',
           aiTier: res.aiTier, aiEngine: res.aiEngine, aiStyle: res.aiStyle,
+          aiStyleOnTimeout: !!res.aiStyleOnTimeout,
           deferred: !!res.deferred, skipped: res.skipped || [],
         });
         return;
@@ -497,7 +499,9 @@ function scheduleAITurn(room) {
   // L1-3 决定：**刻意保留 decideWith（不带 style）**。这里的建议是「给这位玩家的最佳参考」，
   // 不是某个 AI 的行棋；若接入房间 AI 风格，AI 的偏好会污染给真人的建议（玩家会误以为
   // 那是自己该走的最优手）。风格只作用于 AI 座位自己的决策（见 scheduleAI）。
-  // 托管执行的也是这同一手牌，故托管同样不受风格影响。
+  // L1-3（C 方案）：建议始终中立；托管默认也用这同一手牌（不受风格影响）。
+  // 仅当房主显式开启 room.aiStyleOnTimeout 时，20 秒托管那一手才按房间风格另算
+  // （见下方 _turnTimer），15 秒锁定给前端展示的仍是这手中立建议。
   const mv = decideWith(room.engine || 'v1', g, seat, 5);
   const suggestion = (mv.cards || []).map((c) => c.id);
   const action = mv.action === 'play' ? 'play' : 'pass';
@@ -527,14 +531,26 @@ function scheduleAITurn(room) {
     if (!room.game || room.game.phase !== PHASE.PLAYING) return;
     if (room.status === 'paused') return;
     if (room.game.currentSeat !== seat) return;   // 玩家已自己出牌
-    // 用 15 秒锁定的那手建议出牌：前端选中什么就出什么，保证视觉一致
+    // 默认：用 15 秒锁定的那手中立建议出牌（前端选中什么就出什么，保证视觉一致）。
+    // C 方案：房主开启 aiStyleOnTimeout 时，托管那一手按房间风格另算一次（覆盖 15 秒的选中展示），
+    // 因为此时「托管」被视为房间 AI 替玩家落子，风格应生效。开关关 = 与旧行为逐字节等价。
     const sug = room.turnSuggestion;
-    const action = sug ? sug.action : 'pass';
-    const ids = sug ? sug.cards : [];
     const hand = room.game.hands[seat];
-    const cards = action === 'play'
-      ? ids.map((id) => hand.find((c) => c.id === id)).filter(Boolean)
-      : null;
+    let action = sug ? sug.action : 'pass';
+    let cards = null;
+    if (room.aiStyleOnTimeout) {
+      const style = normalizeStyle(room.aiStyle ?? 'balanced');
+      const mv = decideWithAxes(room.engine || 'v1', room.game, seat, 5, style);
+      action = mv.action === 'play' ? 'play' : 'pass';
+      cards = action === 'play'
+        ? (mv.cards || []).map((c) => hand.find((x) => x.id === c.id)).filter(Boolean)
+        : null;
+    } else {
+      const ids = sug ? sug.cards : [];
+      cards = action === 'play'
+        ? ids.map((id) => hand.find((c) => c.id === id)).filter(Boolean)
+        : null;
+    }
     if (action === 'play' && (!cards || !cards.length)) return;   // 牌已不在手（理论不发生），放弃本轮
     const res = play(room.game, seat, cards, action);
     room.turnDeadline = null;

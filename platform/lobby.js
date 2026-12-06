@@ -33,13 +33,17 @@ export function advanceLevel(lv, n) {
 let roomSeq = 1;
 
 export class Room {
-  constructor({ host, level = '2', aiTier = 4, aiEngine = 'v1', aiStyle = 'aggressive' }) {
+  constructor({ host, level = '2', aiTier = 4, aiEngine = 'v1', aiStyle = 'aggressive', aiStyleOnTimeout = false }) {
     this.id = `room_${roomSeq++}`;
     this.hostId = host.id;
     this.level = level;            // 本局（一局）打的级数
     this.aiTier = Math.max(1, Math.min(5, Number(aiTier) || 4));
     this.engine = typeof aiEngine === 'string' && aiEngine ? aiEngine : 'v1'; // AI 引擎 id（默认 v1 磐石）
     this.aiStyle = AI_STYLES.includes(aiStyle) ? aiStyle : 'aggressive'; // AI 风格偏好（展示/命名，强度由档位决定）
+    // L1-3（C 方案）：托管时是否按房间风格出牌。默认关。
+    // 关：真人回合建议 + 托管都用中立 tier5（decideWith）；
+    // 开：建议仍中立，只有「玩家 20 秒未操作、服务端代出」那一手改用 decideWithAxes(..., aiStyle)。
+    this.aiStyleOnTimeout = !!aiStyleOnTimeout;
     this.teamLevels = [level, level]; // 两队级数：0=东/西(偶数位) 1=南/北(奇数位)
     this.roundNo = 0;              // 本场已打局数（一场 = 从 2 打到过 A）
     this.lastResult = null;        // 上局结果，用于进贡
@@ -303,12 +307,13 @@ export class Room {
    *   房主 + 无对局：三项都可改（作用于将来）；
    *   非房主：一律拒绝（仅自己的 localStorage 偏好，下次建房生效）。
    */
-  updateAISettings(userId, { aiTier, aiEngine, aiStyle } = {}) {
+  updateAISettings(userId, { aiTier, aiEngine, aiStyle, aiStyleOnTimeout } = {}) {
     if (userId !== this.hostId) return { ok: false, error: '只有房主能调整当前房间的 AI 设置' };
     // 封盘/等待中：设置作用于「将来新建的房间」，不改当前房间对象。
     // 前端已把偏好写入 localStorage，这里只回执确认，不改 room。
     if (this.status === 'paused' || this.status === 'waiting' || this.status === 'finished') {
-      return { ok: true, changed: false, deferred: true, aiTier: this.aiTier, aiEngine: this.engine, aiStyle: this.aiStyle };
+      return { ok: true, changed: false, deferred: true, aiTier: this.aiTier, aiEngine: this.engine, aiStyle: this.aiStyle,
+               aiStyleOnTimeout: !!this.aiStyleOnTimeout };
     }
     const inGame = this.status === 'playing';
     let changed = false;
@@ -327,8 +332,15 @@ export class Room {
         this.aiStyle = aiStyle; changed = true;
       }
     }
+    // L1-3（C）：托管风格开关。与 aiStyle 不同，它对是否「已分配到座位」无影响
+    // （座位风格快照在开局写入；这个开关只决定托管出牌那一手用哪个风格），故对局中也可改、立即生效。
+    if (aiStyleOnTimeout !== undefined) {
+      const v = !!aiStyleOnTimeout;
+      if (v !== !!this.aiStyleOnTimeout) { this.aiStyleOnTimeout = v; changed = true; }
+    }
     if (changed) this.touch();
-    return { ok: true, changed, skipped, aiTier: this.aiTier, aiEngine: this.engine, aiStyle: this.aiStyle };
+    return { ok: true, changed, skipped, aiTier: this.aiTier, aiEngine: this.engine, aiStyle: this.aiStyle,
+             aiStyleOnTimeout: !!this.aiStyleOnTimeout };
   }
 
   publicState(forUserId = null) {
@@ -340,7 +352,8 @@ export class Room {
         aiTier: this.aiTier,
         aiEngine: this.engine || 'v1',
         aiStyle: this.aiStyle || 'aggressive',
-        // 设置权限（前端据此渲染只读态）：房主+无对局=全可编辑；房主+对局中=仅档位/引擎可改
+        aiStyleOnTimeout: !!this.aiStyleOnTimeout,
+        // 设置权限（前端据此渲染只读态）：房主+无对局=全可编辑；房主+对局中=仅档位/引擎/托管风格可改
         settingsEditable: this.hostId === forUserId && (this.status === 'waiting' || this.status === 'finished' || this.status === 'paused'),
         liveEditable: this.hostId === forUserId && this.status === 'playing',
         seats: this.seats.map((s, i) => ({
@@ -357,6 +370,8 @@ export class Room {
         passed: !!this.passed,
         lastWinTeam: this.lastWinTeam,
         aiTier: this.aiTier,
+        aiStyle: this.aiStyle || 'aggressive',
+        aiStyleOnTimeout: !!this.aiStyleOnTimeout,
         pausedAt: this.pausedAt,
         pausedBy: this.pausedBy,
         pausedFrom: this.pausedFrom,
@@ -368,6 +383,10 @@ export class Room {
       id: this.id,
       status: this.status,
       level: g.level,
+      // L1-3（C）：对局中也要下发这两个值——前端据此渲染「风格只读 + 托管开关可改」
+      aiTier: this.aiTier,
+      aiStyle: this.aiStyle || 'aggressive',
+      aiStyleOnTimeout: !!this.aiStyleOnTimeout,
       seats: this.seats.map((s, i) => ({
         seat: i,
         name: s?.name,
@@ -421,8 +440,8 @@ export class Lobby {
     this.rooms = new Map();
   }
 
-  create({ host, level, aiTier, aiEngine, aiStyle }) {
-    const room = new Room({ host, level, aiTier, aiEngine, aiStyle });
+  create({ host, level, aiTier, aiEngine, aiStyle, aiStyleOnTimeout }) {
+    const room = new Room({ host, level, aiTier, aiEngine, aiStyle, aiStyleOnTimeout });
     this.rooms.set(room.id, room);
     return room;
   }

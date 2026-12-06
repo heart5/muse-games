@@ -37,6 +37,11 @@ export function snapshotRoom(room) {
     levelBefore: room.levelBefore ?? null,
     aiTier: room.aiTier,
     engine: room.engine ?? 'v1',
+    // L1-3：风格与托管风格开关必须随封盘一起存。此前快照没有这两个字段，
+    // 恢复后 aiStyle 变 undefined → 座位 k.style 为 null 时回退 balanced，
+    // 开启过 aiStyleOnTimeout 的房间也会静默丢开关。旧快照缺字段时按默认值兜底。
+    aiStyle: room.aiStyle ?? 'aggressive',
+    aiStyleOnTimeout: !!room.aiStyleOnTimeout,
     matchId: room.matchId ?? null,   // 进行中对局的数据库行，恢复后继续更新同一行
     teamLevels: room.teamLevels,
     roundNo: room.roundNo,
@@ -73,6 +78,8 @@ export function restoreRoom(snap, RoomClass) {
   room.levelBefore = snap.levelBefore ?? undefined;
   room.aiTier = snap.aiTier ?? 4;
   room.engine = snap.engine ?? 'v1';
+  room.aiStyle = snap.aiStyle ?? 'aggressive';          // 旧快照没有该字段 → 与构造器默认一致
+  room.aiStyleOnTimeout = !!snap.aiStyleOnTimeout;      // 旧快照没有 → 关（零行为变化）
   room.matchId = snap.matchId ?? null;
   room.teamLevels = snap.teamLevels || [snap.level, snap.level];
   room.roundNo = snap.roundNo || 0;

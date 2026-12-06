@@ -119,12 +119,27 @@ export async function e2eOne(tmpDir, port, gameIdx, { dbPath: external = undefin
     await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
 
     untilLabel = 'room_created';
-    send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'v1', aiStyle });
+    // L13_STYLE_TIMEOUT=1：建房即开启「托管按风格出牌」，用于验证该分支在真实对局里不崩
+    const styleTimeout = process.env.L13_STYLE_TIMEOUT === '1';
+    send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'v1', aiStyle, aiStyleOnTimeout: styleTimeout });
     await until(() => state.roomId);
     untilLabel = 'game_started';
     send({ type: 'start_game', roomId: state.roomId, seed: 20261206 + gameIdx * 7 });
     await until(() => state.started);
     out.push(`请求 aiStyle=${aiStyle} → room.aiStyle=${state.room?.aiStyle ?? '?'}`);
+    out.push(`aiStyleOnTimeout 请求=${styleTimeout} → room=${state.room?.aiStyleOnTimeout}`);
+    // 对局中改开关（房主权限）：验证 live 改动立即生效、不需要重开房
+    if (styleTimeout) {
+      // 记下回执（room_settings_updated），按请求序号取值，避免被 room 广播覆盖
+      const acks = [];
+      const onAck = (m) => { if (m.type === 'room_settings_updated') acks.push(m.aiStyleOnTimeout); };
+      ws.on('message', (raw) => { try { onAck(JSON.parse(String(raw))); } catch {} });
+      send({ type: 'update_room_settings', roomId: state.roomId, aiStyleOnTimeout: false });
+      for (let i = 0; i < 40 && acks.length < 1; i++) await sleep(50);
+      send({ type: 'update_room_settings', roomId: state.roomId, aiStyleOnTimeout: true });
+      for (let i = 0; i < 40 && acks.length < 2; i++) await sleep(50);
+      out.push(`对局中开关改回执（期望 [false,true]）=${JSON.stringify(acks)}`);
+    }
 
     // 真人座位：轮到自己就出牌。状态以「主动 join_room 取快照」为准——
     // afterAction 只广播 { type:'action_done' } 而不带 room，靠被动推送会永远停在开局快照。
