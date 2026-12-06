@@ -28,39 +28,53 @@ export async function freePort() {
   });
 }
 
-export async function e2eOne(tmpDir, port, gameIdx) {
-  const aiStyle = gameIdx === 0 ? 'aggressive' : 'l13_dirty_style';
-  const dbPath = path.join(tmpDir, `e2e-${gameIdx}.db`);
+/**
+ * 打一局。
+ *   dbPath 传了 → 自己起一个临时实例（本机模式，默认）。
+ *   dbPath 为 null → 连**已存在的实例**（external 模式，例如 prod 隔离测试实例 7002），
+ *                    不落库断言（由调用方自行核对），也不读服务端日志。
+ */
+export async function e2eOne(tmpDir, port, gameIdx, { dbPath: external = undefined } = {}) {
+  const aiStyle = process.env.L13_STYLE || (gameIdx === 0 ? 'aggressive' : 'l13_dirty_style');
+  const dbPath = external === null ? null : path.join(tmpDir, `e2e-${gameIdx}.db`);
   const out = [];
-  const child = spawn(process.execPath, ['platform/server.js'], {
-    cwd: ROOT,
-    env: { ...process.env, DB_PATH: dbPath, PORT: String(port) },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
   const logs = [];
-  child.stdout.on('data', (d) => logs.push(String(d)));
-  child.stderr.on('data', (d) => logs.push(String(d)));
+  let child = null;
+  if (dbPath) {
+    child = spawn(process.execPath, ['platform/server.js'], {
+      cwd: ROOT,
+      env: { ...process.env, DB_PATH: dbPath, PORT: String(port) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout.on('data', (d) => logs.push(String(d)));
+    child.stderr.on('data', (d) => logs.push(String(d)));
+  }
   let ws = null;
   let finished = false;
   try {
     // 等 health
     let up = false;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 120; i++) {
       try {
-        const r = await fetch(`http://127.0.0.1:${port}/api/health`);
+        const r = await fetch(`${process.env.L13_BASE || `http://127.0.0.1:${port}`}/api/health`, { signal: AbortSignal.timeout(4000) });
         if (r.ok) { up = true; break; }
       } catch {}
       await sleep(250);
     }
-    if (!up) throw new Error('实例未在 15s 内就绪');
+    if (!up) throw new Error(`实例未在 60s 内就绪（${process.env.L13_BASE || `http://127.0.0.1:${port}`}）`);
 
-    const db = new DatabaseSync(dbPath);
-    db.prepare("INSERT INTO users (username, password_hash, nickname) VALUES (?,?,?)").run('l13', 'x', 'L13');
-    const uid = db.prepare('SELECT id FROM users WHERE username = ?').get('l13').id;
-    db.close();
-    const token = jwt.sign({ uid, username: 'l13', sid: 'l13' }, process.env.JWT_SECRET || 'muse-games-dev-secret-change-me', { expiresIn: '1h' });
+    let token = process.env.L13_TOKEN;   // external 模式：调用方直接给已签好的 token
+    if (!token) {
+      const db = new DatabaseSync(dbPath);
+      const name = `l13_${Date.now().toString(36)}`;   // 每次新用户，避免 username 冲突 / 旧局干扰
+      db.prepare("INSERT INTO users (username, password_hash, nickname) VALUES (?,?,?)").run(name, 'x', 'L13');
+      const uid = db.prepare('SELECT id FROM users WHERE username = ?').get(name).id;
+      db.close();
+      token = jwt.sign({ uid, username: name, sid: 'l13' }, process.env.JWT_SECRET || 'muse-games-dev-secret-change-me', { expiresIn: '1h' });
+    }
 
-    ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`);
+    const base = process.env.L13_BASE || `http://127.0.0.1:${port}`;
+    ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws?token=${token}`);
     const state = { room: null, roomId: null, analysisOk: 0, errors: [], ended: null };
     const roomLog = [];   // 最近若干次 room 广播的关键字段，便于定位卡在哪
     let lastRoomAt = 0;
@@ -84,7 +98,8 @@ export async function e2eOne(tmpDir, port, gameIdx) {
       if (m.type === 'analysis') state.analysisOk++;
       if (m.type === 'error') state.errors.push(m.message);
       if (m.type === 'game_finished') {
-        try { state.ended = db2match(dbPath); } catch (e) { state.ended = { err: e.message }; }
+        if (dbPath) { try { state.ended = db2match(dbPath); } catch (e) { state.ended = { err: e.message }; } }
+        else state.ended = { matchId: null, external: true };
       }
       for (const w of waiters.splice(0)) w();
     });
@@ -116,7 +131,7 @@ export async function e2eOne(tmpDir, port, gameIdx) {
     // join_room 对已在座的玩家只回一份 publicState（playing 分支仅重新调度 AI，属读操作）。
     const t0 = Date.now();
     let analysisDeadline = null;
-    while (!state.ended && Date.now() - t0 < 240000) {
+    while (!state.ended && Date.now() - t0 < (Number(process.env.L13_MAX_MS) || 240000)) {
       send({ type: 'join_room', roomId: state.roomId });
       await sleep(80);
       const r = state.room;
@@ -124,14 +139,15 @@ export async function e2eOne(tmpDir, port, gameIdx) {
       if (r.phase !== 'playing' && r.phase !== PHASE_PLAYING_NUM) { await sleep(150); continue; }
       if (r.currentSeat !== r.mySeat) { await sleep(150); continue; }
       // 真人回合：turnSuggestion 由服务端 scheduleAITurn（:501 decideWith）生成，随本次快照下发。
-      // analysis（analyzeFor :630）是独立通道：只在确实轮到自己时请求一次（round 内去重）。
+      // 刚轮到自己时可能还没生成（广播在前、建议在后）→ 等它出现再动，别在这里发 analysis。
+      const s = r.turnSuggestion;
+      if (!s) { await sleep(150); continue; }
+      // analysis（analyzeFor :630）是独立通道：确认真人回合后请求一次（按 turnDeadline 去重）。
       if (r.turnDeadline !== analysisDeadline) {
-        analysisDeadline = r.turnDeadline;   // 每个真人回合只请求一次
+        analysisDeadline = r.turnDeadline;
         send({ type: 'analysis', roomId: state.roomId, tier: 5 });
         await sleep(60);
       }
-      const s = state.room.turnSuggestion;
-      if (!s) { await sleep(150); continue; }
       // turnSuggestion.cards 是牌的 **id 数组**；play_cards 要带 id 的牌对象 → 用 myHand 映射回去
       // （play() 只按 id 认牌，rank/suit 原样沿用服务端下发的本手牌）。
       const hand = new Map((r.myHand || []).map((c) => [c.id, c]));
@@ -145,9 +161,11 @@ export async function e2eOne(tmpDir, port, gameIdx) {
     return { state, out, logs, dbPath, roomLog };
   } finally {
     try { ws?.close(); } catch {}
-    child.kill('SIGTERM');
-    await sleep(400);
-    try { child.kill('SIGKILL'); } catch {}
+    if (child) {
+      child.kill('SIGTERM');
+      await sleep(400);
+      try { child.kill('SIGKILL'); } catch {}
+    }
   }
 }
 
@@ -181,7 +199,16 @@ export async function runE2E(games = 2) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const gi = process.argv.indexOf('--games');
   const n = gi >= 0 ? Math.max(1, Number(process.argv[gi + 1]) || 2) : 2;
-  const rs = await runE2E(n);
+  const pi = process.argv.indexOf('--port');
+  let rs;
+  if (pi >= 0) {
+    // 外部模式：连一个已存在的实例（例如 prod 隔离测试实例 7002 经 SSH 隧道映射到本机端口）
+    const port = Number(process.argv[pi + 1]);
+    const r = await e2eOne(null, port, 0, { dbPath: null });
+    rs = [{ gi: 0, port, ...r }];
+  } else {
+    rs = await runE2E(n);
+  }
   for (const r of rs) {
     console.log(JSON.stringify({ game: r.gi + 1, port: r.port, result: r.out, ended: r.state.ended,
       analysis: r.state.analysisOk, errors: r.state.errors,
