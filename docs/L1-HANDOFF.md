@@ -121,11 +121,20 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 |---|---|---|
 | 智力 strength | `ai.js` CFG 五档 | ✅ 已生效 |
 | 引擎 engine | `engines/index.js` registry | ✅ v1磐石(搜索,默认) / v2谋定(知识,实验) |
-| 风格 style | `capabilities.js` STYLE_PRESETS | ⏳ 通道已打通（`decideWithAxes`→`decideWith`→`engine.decide` 第 5 参），但**决策层仍忽略**；balanced=恒等，aggressive/conservative 仍是空占位 |
+| 风格 style | `capabilities.js` STYLE_PRESETS | ✅ 通道全线打通（内核→决策→平台→前端）；⏳ **预设仍是空占位**：balanced=恒等，aggressive/conservative 待 L1-4 校准 → 线上三风格行为完全相同 |
 
-- `capabilities.js` 新增 `resolveStyleKnobs(style)`：balanced→`{}`（恒等），未知 style 回退 balanced 且按值只 warn 一次；返回新对象不与预设共享引用。
-- 自检 `tools/check_style_axes.mjs`：A 契约口径 / B 接口真传探针 / C 决策级字节一致 / D 对局级字节一致（那个会话新建，尚未跑通）。
-- `STYLE_KNOBS` = `bombFloor, blockAt, teamplay, thrift, noise, topNext`（`topNext` 尚未接入）。
+- `capabilities.js` 的 `resolveStyleKnobs(style)`：balanced→`{}`（恒等），未知值回退 balanced 且按值只 warn 一次；返回新对象不与预设共享引用；**任何脏值都不抛错**（L1-3 加固，决策热路径）。
+- `STYLE_KNOBS` = `bombFloor, blockAt, teamplay, thrift, noise, topNext`；`STYLE_CFG_KNOBS` = 另 5 个（不含 `topNext`，见治理 §七）。
+- **「建议中立」的边界见 `docs/guandan-l0-governance.md` §九**（四种情形 + 两条不变量 + 两个默认值必须不同）。速记：
+  - 建议（托管关）= `decideWith` 四参，不带风格；建议（托管开）= `decideWithAxes` 带风格
+  - `analyzeFor` 恒中立；AI 座位自己行棋带座位风格
+  - 界面亮着的牌 === 托管打出的牌（`runTurnTimer` 绝不二次计算）
+- 默认风格两个常量**刻意不同**：内核 `DEFAULT_STYLE='balanced'`（脏值清洗目标）、
+  平台 `DEFAULT_ROOM_STYLE='aggressive'`（房间业务默认）。J3 断言守护，别"统一"。
+- 前端默认值同源：`publicState` 四分支下发 `defaultStyle`，前端不硬编码。
+- 自检：`check_style_axes.mjs` 26/26、`check_platform_style.mjs` 79/79（静态+E2E）。
+- v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
+  实际跑 tier2 启发式 + 残局求解 + 贡还策略。env `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层做消融。
 - v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
   实际跑 tier2 启发式 + 残局求解 + 贡还策略。env `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层做消融。
 
@@ -142,6 +151,13 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 |---|---|---|
 | L0 收官 | `f290e32` / `4fdbf9d` | 契约 19/19、双端同 hash、生产重启生效 |
 | L1-1 + 时钟修复（**合并提交**，未按建议拆 L0.2） | `57befe5` | 见下 |
+| L1-2 决策层消费 styleKnobs | `bc7ec45` | balanced 零行为变化 |
+| L1-2a 旋钮清单单一真源 | `7001269` | `STYLE_CFG_KNOBS`（不含 topNext）+ rollout 中立性存档 |
+| L1-2b 确定性机器门禁 | `9b1c320` | `check_determinism.mjs` 12 组，含反向验证 |
+| L1-3 平台接线 | `1e6030d`→`3287f15` | 三处决策点分流；`check_platform_style.mjs` 新建 |
+| L1-3C 托管风格开关 + 封盘保留风格 | `30db4de` | 开关默认关；封盘往返不丢 aiStyle |
+| L1-3b 默认风格统一出口 | `25d5f41` | `DEFAULT_ROOM_STYLE`；内核 `DEFAULT_STYLE` 继续保持 balanced |
+| L1-3c 界面牌==出牌牌 + 前端默认值同源 | `40b2a69` | 托管不再二次计算；`publicState` 四分支下发 `defaultStyle` |
 
 **L1-1 实测结论（已独立复核）**：
 - 时钟修复价值极高：同 seed 连跑两次从「12/12 不一致」→「0/12 不一致」；修复前后 120 局 A/B 逐字节完全相同（低档 45.0%）；40 局基线 47.5% 不变。
