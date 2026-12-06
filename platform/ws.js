@@ -6,6 +6,7 @@ import { avatarChar } from './account.js';
 import { play, PHASE, submitTribute, aiTributeCard } from '../games/guandan/game.js';
 import { decideWith, decideWithAxes, getEngine } from '../games/guandan/engines/index.js';
 import { normalizeStyle } from '../games/guandan/capabilities.js';
+import { captureSuggestion, captureHumanAction, cancelCapture } from './style_capture.js';
 import db from './db.js';
 
 const lobby = new Lobby();
@@ -357,8 +358,10 @@ function handleMessage(ws, msg) {
         const seat = room.seatOf(ws.userId);
         if (seat < 0) return send(ws, { type: 'error', message: '你不在桌上' });
         cancelTurnTimer(room, seat);   // 手动出牌，取消本回合托管
+        const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
         const res = play(room.game, seat, msg.cards, 'play');
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        captureHumanAction({ roomId: msg.roomId, seat, action: 'play', cards: msg.cards, suggestion: servedSug });
         afterAction(room, res);
         break;
       }
@@ -371,8 +374,10 @@ function handleMessage(ws, msg) {
         const seat = room.seatOf(ws.userId);
         if (seat < 0) return;
         cancelTurnTimer(room, seat);   // 手动不要，取消本回合托管
+        const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
         const res = play(room.game, seat, null, 'pass');
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        captureHumanAction({ roomId: msg.roomId, seat, action: 'pass', cards: null, suggestion: servedSug });
         afterAction(room, res);
         break;
       }
@@ -517,6 +522,15 @@ function scheduleAITurn(room) {
   const action = mv.action === 'play' ? 'play' : 'pass';
   room.turnDeadline = Date.now() + HUMAN_TURN_MS;
   room.turnSuggestion = { seat, action, cards: suggestion };
+  // L1-4 采集（opt-in，默认关）：纯记录建议牌 + 局面指纹，不调用任何决策函数、零副作用。
+  // 真人出牌时在 play_cards/pass 处对齐落盘；离线用干净子进程跑旋钮扫描（见 tools/style_scan.mjs）。
+  captureSuggestion({
+    roomId: room.id, seat, game: g,
+    tier: 5, roomTier: room.aiTier ?? 4, engine: room.engine || 'v1',
+    // 记原始风格值；归一化留给离线端，避免在此重复引用 DEFAULT_ROOM_STYLE（K 组静态断言）
+    style: styleOn ? room.aiStyle : null,
+    suggestion: { action, cards: suggestion },
+  });
   room.turnLocked = false;   // 15 秒后锁定：前端模拟选中用的就是这手牌，出牌也用它，保证一致
 
   // 15 秒时刻锁定建议：之后前端展示的选中牌 = 服务端将要出的牌，绝不再重算
@@ -562,6 +576,7 @@ function runTurnTimer(room, seat) {
     if (action === 'play' && (!cards || !cards.length)) return;   // 牌已不在手（理论不发生），放弃本轮
     const res = play(room.game, seat, cards, action);
     room.turnDeadline = null;
+    cancelCapture(room.id, seat);   // 托管落子不是真人选择，丢弃待对齐快照
     room.turnSuggestion = null;
     room.turnLocked = false;
     if (res.ok) {
