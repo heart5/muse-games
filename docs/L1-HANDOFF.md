@@ -16,8 +16,12 @@ cd /root/workspace/MUSE/guandan/muse-games    # 开发库
 ```bash
 node tools/check_contract.mjs        # 契约（现 19 项，改动 P-2 文件后必须更新 sha256）
 node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 58/58）
-node tools/baseline.mjs --games 40   # 确定性基线；门禁=权威 45.7% ±5
+node tools/check_determinism.mjs     # 确定性自检 12/12（同 seed 连跑两次逐字节一致）
+node tools/baseline.mjs --games 40   # 基线；门禁=权威 45.7% ±5
 ```
+
+**铁律 11 升级（2026-12-06）**：任何基线出数必须**同时**附「确定性自检通过」证据。
+只报胜率不报确定性 = 不完整交付。规则来源见治理文档第八节。
 基线口径：`mctsBudget=1e9` + 配对镜像 + 归属自检。当前权威 40 局=47.5%，120 局=44.2%。
 
 ### 验证分工（总控 2026-12-06 拍板，勿再双端重算）
