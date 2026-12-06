@@ -4,7 +4,8 @@ import { verifyToken } from './auth.js';
 import { Lobby } from './lobby.js';
 import { avatarChar } from './account.js';
 import { play, PHASE, submitTribute, aiTributeCard } from '../games/guandan/game.js';
-import { decideWith, getEngine } from '../games/guandan/engines/index.js';
+import { decideWith, decideWithAxes, getEngine } from '../games/guandan/engines/index.js';
+import { normalizeStyle } from '../games/guandan/capabilities.js';
 import db from './db.js';
 
 const lobby = new Lobby();
@@ -493,6 +494,10 @@ function scheduleAITurn(room) {
   clearTurnTimers(room);
 
   // 按 5 档算建议，供前端显示 + 15 秒模拟选中 + 20 秒托管执行
+  // L1-3 决定：**刻意保留 decideWith（不带 style）**。这里的建议是「给这位玩家的最佳参考」，
+  // 不是某个 AI 的行棋；若接入房间 AI 风格，AI 的偏好会污染给真人的建议（玩家会误以为
+  // 那是自己该走的最优手）。风格只作用于 AI 座位自己的决策（见 scheduleAI）。
+  // 托管执行的也是这同一手牌，故托管同样不受风格影响。
   const mv = decideWith(room.engine || 'v1', g, seat, 5);
   const suggestion = (mv.cards || []).map((c) => c.id);
   const action = mv.action === 'play' ? 'play' : 'pass';
@@ -599,7 +604,12 @@ function scheduleAI(room) {
       if (!room.game || room.game.phase !== PHASE.PLAYING) return;
       if (room.status === 'paused') return;
       if (room.game.currentSeat !== seat) return;
-      const mv = decideWith(room.engine || 'v1', room.game, seat, p.aiTier ?? room.aiTier ?? 2);
+      // L1-3：AI 行动走三轴接口（strength×style×engine）。style 取值顺序
+      // p.style（lobby 开局写入）→ room.aiStyle → 'balanced'，再经 normalizeStyle 归一，
+      // 任何脏值（null/数字/原型键/怪对象）都回退 balanced，绝不抛错。
+      // 当前 aggressive/conservative 是空占位 → 传 style 与不传逐字节等价（零行为变化）。
+      const style = normalizeStyle(p.style ?? room.aiStyle ?? 'balanced');
+      const mv = decideWithAxes(room.engine || 'v1', room.game, seat, p.aiTier ?? room.aiTier ?? 2, style);
       const res = play(room.game, seat, mv.cards, mv.action);
       if (res.ok) afterAction(room, res);
     }, 600 + Math.random() * 600);
@@ -614,6 +624,9 @@ export function analyzeFor(game, seat, tier = 5, engineId = 'v1') {
   const hand = game.hands[seat];
   const prev = game.lastPlay ? game.lastPlay.info : null;
   // 建议始终用最高档计算，给玩家最好的参考
+  // L1-3 决定：**刻意保留 decideWith（不带 style）**，理由同 suggestFor：analyzeFor 服务的是
+  // 真人玩家的「最佳参考 / 算牌」请求，不是 AI 行棋；房间风格不应改变玩家看到的建议。
+  // （若要讨论「建议也受房间风格影响」，属产品决策，见 L1-3 报告「待总控决策」。）
   const suggestion = decideWith(engineId, game, seat, Number(tier) || 5);
   const counts = [0, 1, 2, 3].map((s) => game.hands[s].length);
   return {

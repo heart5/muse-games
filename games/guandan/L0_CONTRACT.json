@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "date": "2026-12-05",
+  "date": "2026-12-06",
   "note": "受保护模块与共享服务的 SHA-256 契约；改动须先声明、附证据、更新本文件。见 docs/guandan-l0-governance.md",
   "files": {
     "games/guandan/ai_mcts.js": {
@@ -81,7 +81,7 @@
     "games/guandan/capabilities.js": {
       "level": "P-2",
       "role": "L0 能力/风格契约 schema",
-      "sha256": "c168614e539cbe582796e6d902579a841e588ff909e4e54a30226901d270a378"
+      "sha256": "93dcba18abfe7a72547d027f17f3b761b5e0246c24f0a3df66dd3396bc0999cd"
     },
     "games/guandan/engines/index.js": {
       "level": "P-2",

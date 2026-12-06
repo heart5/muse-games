@@ -60,9 +60,17 @@ export function strengthToTier(strength) {
   return Number.isFinite(n) && n >= 1 && n <= 5 ? Math.floor(n) : 2;
 }
 
-/** 风格 id 归一；未知值回退 balanced。当前不参与决策。 */
+/**
+ * 是否为已知风格 id。只用**自有键**判断：STYLE_PRESETS 是普通字面量对象，
+ * 继承自 Object.prototype，朴素的 `STYLE_PRESETS[x]` 会让 'constructor'/'toString'/
+ * 'valueOf'/'__proto__' 等原型键被当成合法风格（resolveStyleKnobs 因此返回 `{ ...函数 }` = {}，
+ * 却是走了「已知」分支、不告警）。L1-3 起 style 来自客户端/DB，必须按自有键判定。
+ */
+const isOwnStyle = (style) => typeof style === 'string' && Object.hasOwn(STYLE_PRESETS, style);
+
+/** 风格 id 归一；未知值（含 null/数字/对象/原型键）回退 balanced。当前不参与决策。 */
 export function normalizeStyle(style) {
-  return STYLE_PRESETS[style] ? style : DEFAULT_STYLE;
+  return isOwnStyle(style) ? style : DEFAULT_STYLE;
 }
 
 // 非法 style 只 warn 一次（按值去重）：决策每帧都可能调，刷屏会淹没日志。
@@ -78,21 +86,32 @@ const warnedStyles = new Set();
  * @returns {Object<string, boolean|number>} 覆盖集，键 ⊆ STYLE_KNOBS
  */
 export function resolveStyleKnobs(style) {
-  const preset = STYLE_PRESETS[style];
-  if (preset === undefined) {
-    const key = `unknown:${String(style)}`;
+  // 非法值描述：String(v) 对 Object.create(null) / Symbol 会抛 TypeError，
+  // 而本函数位于决策热路径上，绝不能因脏数据抛错 → 兜底成类型名。
+  const desc = describeStyle(style);
+  if (!isOwnStyle(style)) {
+    const key = `unknown:${desc}`;
     if (!warnedStyles.has(key)) {
       warnedStyles.add(key);
-      console.warn(`[capabilities] 未知风格 "${String(style)}" → 回退 ${DEFAULT_STYLE}（空覆盖集）`);
+      console.warn(`[capabilities] 未知风格 "${desc}" → 回退 ${DEFAULT_STYLE}（空覆盖集）`);
     }
     return {};
   }
-  if (style !== DEFAULT_STYLE && Object.keys(preset).length === 0) {
+  if (style !== DEFAULT_STYLE && Object.keys(STYLE_PRESETS[style]).length === 0) {
     const key = `uncalibrated:${style}`;
     if (!warnedStyles.has(key)) {
       warnedStyles.add(key);
       console.warn(`[capabilities] 风格 "${style}" 尚未校准（L1-4 前为空占位）→ 当前等同 ${DEFAULT_STYLE}`);
     }
   }
-  return { ...preset };
+  return { ...STYLE_PRESETS[style] };
+}
+
+/** 任意值 → 可安全写进日志的短描述（永不抛错）。 */
+function describeStyle(v) {
+  if (typeof v === 'string') return v.slice(0, 40);
+  if (v === null) return 'null';
+  if (v === undefined) return 'undefined';
+  if (typeof v === 'symbol') return v.toString().slice(0, 40);
+  try { return `${typeof v}:${String(v).slice(0, 40)}`; } catch { return typeof v; }
 }
