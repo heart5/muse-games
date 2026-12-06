@@ -190,6 +190,8 @@ function handleWS(msg) {
   // 任何携带 room 状态的消息都刷新牌桌（但已主动离开时不再接管视图）
   if (msg.room && !leftRoom) {
     roomState = msg.room;
+    // L1-3c：服务端下发的默认风格（四分支都带）→ 覆盖首屏兜底值
+    noteServerDefaultStyle(msg.room.defaultStyle);
     refreshSettingsUI();
     renderTable();
     // 抗贡没有 tribute_step/done 消息（开局直接跳过），靠 room 状态补一次动画
@@ -282,14 +284,36 @@ const AI_ENGINES = [
 let aiEngine = localStorage.getItem('aiEngine') || 'v1';
 if (!AI_ENGINES.some((e) => e.id === aiEngine)) aiEngine = 'v1';
 
-// AI 风格偏好（展示/命名；强度由档位决定）
+// ── AI 风格偏好（展示/命名；强度由档位决定）──────────────────────
 const AI_STYLES = [
   { id: 'aggressive', name: '激进', desc: 'AI 对手更主动抢牌、激进争上游' },
   { id: 'conservative', name: '稳健', desc: 'AI 对手偏保守，稳扎稳打' },
   { id: 'balanced', name: '均衡', desc: 'AI 对手攻守均衡' },
 ];
-let aiStyle = localStorage.getItem('aiStyle') || 'aggressive';
-if (!AI_STYLES.some((s) => s.id === aiStyle)) aiStyle = 'aggressive';
+
+// L1-3c：默认风格以**服务端**为准，前端不再硬编码。
+// 取值链（优先级从高到低）：
+//   ① 服务端下行：publicState.defaultStyle（lobby.js DEFAULT_ROOM_STYLE，四个分支都下发）
+//      收到即写内存变量 aiStyleServerDefault，并落 localStorage['aiStyleServerDefault'] 供
+//      首屏（还没连上房间时）使用；
+//   ② localStorage 里上次记住的服务端值（同上键）；
+//   ③ BOOT_DEFAULT_STYLE：**服务端尚未下发时的一屏兜底**，正常路径永远走服务端值。
+//      它不是业务默认（业务默认只有一个出口：platform/lobby.js DEFAULT_ROOM_STYLE）；
+//      两个值理论上应一致，chk_platform_style K4 会静态盯住这里，避免改一边忘另一边。
+const BOOT_DEFAULT_STYLE = 'aggressive';
+const STYLE_SERVER_DEFAULT_KEY = 'aiStyleServerDefault';
+let aiStyleServerDefault = localStorage.getItem(STYLE_SERVER_DEFAULT_KEY) || BOOT_DEFAULT_STYLE;
+
+const isStyleId = (id) => AI_STYLES.some((s) => s.id === id);
+// 把服务端下发的默认风格记下来（收到任意带 defaultStyle 的 room 状态就调用，幂等）
+function noteServerDefaultStyle(v) {
+  if (!isStyleId(v) || v === aiStyleServerDefault) return;
+  aiStyleServerDefault = v;
+  try { localStorage.setItem(STYLE_SERVER_DEFAULT_KEY, v); } catch {}
+}
+
+let aiStyle = localStorage.getItem('aiStyle') || aiStyleServerDefault;
+if (!isStyleId(aiStyle)) aiStyle = aiStyleServerDefault;
 
 // 设置同步：根据房间状态与房主身份决定动作。
 //  - 对局中(playing)：房主 → 推当前房间立即生效（风格只读，后端会拒绝）；非房主 → 不发
@@ -317,11 +341,18 @@ window.MuseEngines = {
   },
 };
 
+// account-ui.js 的最终兜底：本文件没执行完也不回落到任何字面量
+window.MuseStyleDefault = BOOT_DEFAULT_STYLE;
+
 window.MuseStyles = {
   list: AI_STYLES,
   get: () => AI_STYLES.find((s) => s.id === aiStyle) || AI_STYLES[0],
+  // 当前生效的「服务端默认风格」（首屏未收到房间快照时是 BOOT_DEFAULT_STYLE）
+  getDefault: () => aiStyleServerDefault,
+  // 供 account-ui.js 在 app.js 尚未执行完（极端加载顺序）时兜底读取
+  bootDefault: () => BOOT_DEFAULT_STYLE,
   set: (id) => {
-    aiStyle = AI_STYLES.some((s) => s.id === id) ? id : 'aggressive';
+    aiStyle = isStyleId(id) ? id : aiStyleServerDefault;
     localStorage.setItem('aiStyle', aiStyle);
     if (typeof renderAcctStyles === 'function') renderAcctStyles();
     syncAISettings();

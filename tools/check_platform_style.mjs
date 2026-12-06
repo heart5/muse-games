@@ -21,6 +21,12 @@
 //      DEFAULT_ROOM_STYLE 定义与 AI_STYLES 白名单；DEFAULT_ROOM_STYLE='aggressive' 且
 //      capabilities.DEFAULT_STYLE='balanced' 且两者不同；脏值覆盖集为空且不共享 aggressive 引用；
 //      ws.js 两处兜底（原 :542/:627）确实引用 DEFAULT_ROOM_STYLE。
+//   K) L1-3c：托管开关打开时「界面亮着的牌 === 实际出的牌」。
+//      K1 建议计算有开/关两分支（开=decideWithAxes+normalizeStyle，关=4 参 decideWith）；
+//      K2 托管分支不再二次 decideWithAxes（复用 turnSuggestion）；K3 publicState 四个分支都下发
+//         defaultStyle；K4 public/ 无硬编码兜底字面量（前端走服务端下发的默认值）；
+//      K5 运行时：开/关两种房态各造一个 Room，断言 turnSuggestion 与决策函数直接算的一致，
+//         并用探针引擎证明「开关开时确实走了 axes 那条路径」。
 //   E2E) 真实对局：临时 DB + PORT=随机空闲端口的独立实例，1 真人 + 3 AI，
 //      aiStyle 分别取 aggressive / 脏值，打完整局；同时断言三处调用点都在真实对局里被走到：
 //      AI 行动（decideWithAxes）、真人回合建议（decideWith，见 turnSuggestion）、analysis（decideWith）。
@@ -64,8 +70,8 @@ const callsOf = (name) => [...wsCode.matchAll(new RegExp(`(?<![\\w.])${name}\\s*
 const aiCalls = callsOf('decideWithAxes');
 const plainCalls = callsOf('decideWith');
 
-// AI 行动 1 处 + 托管风格 1 处（受开关保护）= 2 处
-ck('G', 'ws.js 恰有 2 处 decideWithAxes（AI 行动 + 托管风格）', aiCalls.length === 2, `count=${aiCalls.length}`);
+// AI 行动 1 处 + 真人建议「开关开」分支 1 处（原来那处「托管风格」在 L1-3c 已被移走）= 2 处
+ck('G', 'ws.js 恰有 2 处 decideWithAxes（AI 行动 + 真人建议开关开分支）', aiCalls.length === 2, `count=${aiCalls.length}`);
 const aiLine = aiCalls[0] ? wsCode.slice(0, aiCalls[0].index).split('\n').length : -1;
 // AI 行动那份：按实参形状定位（含 p.aiTier 的那条），不依赖出现顺序
 const aiIdx = aiCalls.findIndex((m) => {
@@ -84,7 +90,9 @@ ck('G', 'style 经 normalizeStyle 归一后才进决策',
   /const style = normalizeStyle\(/.test(wsCode)
   && wsSrc.includes("import { normalizeStyle } from '../games/guandan/capabilities.js'"));
 
-ck('G', '真人回合建议仍是 decideWith（不带 style）', plainCalls.length === 2, `count=${plainCalls.length}`);
+// 2 处 4 参调用：scheduleAITurn 的「开关关」分支 + analyzeFor 的算牌。
+// 开关开分支走 decideWithAxes，不计入这里；两条路径由 K1/K5 分别盯着。
+ck('G', '4 参 decideWith 恰 2 处（建议开关关分支 + analyzeFor）', plainCalls.length === 2, `count=${plainCalls.length}`);
 for (const m of plainCalls) {
   const line = wsCode.slice(0, m.index).split('\n').length;
   const stmt = wsLines[line - 1];
@@ -100,23 +108,31 @@ for (const m of plainCalls) {
   ck('G', `decideWith 调用点 :${line} 不带 style（顶层实参 ${argc} 个，应 4）`,
     argc === 4, stmt.trim());
 }
-ck('G', ':501 真人建议 = decideWith(room.engine, g, seat, 5)',
-  /const mv = decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(wsSrc));
-ck('G', ':630 analyzeFor = decideWith(engineId, game, seat, Number(tier) || 5)',
+ck('G', '真人建议「开关关」分支 = decideWith(room.engine, g, seat, 5)（逐字节等价 L1-3b）',
+  /: decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(wsSrc));
+ck('G', 'analyzeFor = decideWith(engineId, game, seat, Number(tier) || 5)（算牌恒中立，不受托管开关影响）',
   /const suggestion = decideWith\(engineId, game, seat, Number\(tier\) \|\| 5\);/.test(wsSrc));
-ck('G', '两处建议调用点都写了理由注释（中立 + 托管可换风格）',
-  (wsSrc.match(/L1-3 决定：\*\*刻意保留 decideWith（不带 style）\*\*|L1-3（C 方案）：建议始终中立/g) || []).length === 3);
+ck('G', '两处建议调用点都写了理由注释（中立情形 + 开关开的例外，旧「建议始终中立」表述已删除）',
+  /L1-3 决定：\*\*刻意保留 decideWith（不带 style）\*\*/.test(wsSrc)          // analyzeFor：恒中立
+  && /L1-3 的理由仍然成立/.test(wsSrc)                                          // 建议「开关关」分支：中立
+  && !/建议始终中立/.test(wsSrc)                                               // 旧表述已删
+  && /开关开时不再成立/.test(wsSrc));                                          // 设计变更已写明
 
-// ══ G2) 托管风格开关（C 方案）：建议中立不变，托管那一手受开关保护 ══════════
+// ══ G2) 托管风格开关：L1-3c 起开关作用点前移到「建议怎么算」，托管只照建议落子 ══════════
 const lobbySrc = readFileSync(new URL('../platform/lobby.js', import.meta.url), 'utf8');
-ck('G2', '托管分支按 if (room.aiStyleOnTimeout) 判定，decideWithAxes 传 room.aiStyle 归一后风格',
-  /if \(room\.aiStyleOnTimeout\) \{[\s\S]{0,400}?decideWithAxes\([^)]*room\.game[^)]*,\s*5\s*,\s*style\s*\)/.test(wsCode));
-ck('G2', '开关关闭时走 else 分支用 15 秒锁定的建议（关 = 旧行为）',
-  /if \(room\.aiStyleOnTimeout\) \{[\s\S]{0,400}?\} else \{[\s\S]{0,300}?sug \? sug\.cards : \[\]/.test(wsCode));
-ck('G2', '托管风格经 normalizeStyle 归一（脏值不抛错），兜底引用 DEFAULT_ROOM_STYLE',
-  /const style = normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)/.test(wsCode));
-ck('G2', '真人建议 :501 仍是中立 decideWith，turnSuggestion 不带 style',
-  /const mv = decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(wsSrc)
+// L1-3c：托管不再按开关分支另算，而是照 turnSuggestion 落子；开关作用点前移到「建议怎么算」
+ck('G2', '托管分支直接复用 turnSuggestion（无开关分支，取 sug.action / sug.cards）',
+  /const sug = room\.turnSuggestion;[\s\S]{0,300}?const action = sug \? sug\.action : 'pass';[\s\S]{0,200}?const ids = sug \? sug\.cards : \[\];/.test(wsCode));
+ck('G2', '托管定时器内不再出现 room.aiStyleOnTimeout / decideWith（不再二次计算）', (() => {
+  const i = wsCode.indexOf('room._turnTimer = setTimeout');
+  const j = wsCode.indexOf('HUMAN_TURN_MS);', i);
+  const block = i >= 0 && j > i ? wsCode.slice(i, j) : '';
+  return block.length > 0 && !/aiStyleOnTimeout/.test(block) && !/decideWith/.test(block);
+})());
+ck('G2', '建议开关开时的风格经 normalizeStyle 归一（脏值不抛错），兜底引用 DEFAULT_ROOM_STYLE',
+  /normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)/.test(wsCode));
+ck('G2', '真人建议「开关关」分支仍是 4 参 decideWith，turnSuggestion 不带 style',
+  /: decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(wsSrc)
   && !/turnSuggestion = \{[^}]*style/.test(wsCode));
 ck('G2', '开关默认关（构造器参数 false + 按布尔归约）',
   /aiStyleOnTimeout = false/.test(lobbySrc) && /this\.aiStyleOnTimeout = !!aiStyleOnTimeout/.test(lobbySrc));
@@ -332,11 +348,11 @@ if (E2E) {
   const lbRefs = refCount(files['platform/lobby.js'] || '', /DEFAULT_ROOM_STYLE/g);
   const spRefs = refCount(files['platform/suspend.js'] || '', /DEFAULT_ROOM_STYLE/g);
   // 约定处数（`git grep -n DEFAULT_ROOM_STYLE` 可复核）：
-  //   ws     4 = import + :124 建房 + :542 托管兜底 + :629 AI 行动兜底
-  //   lobby  7 = 1 定义 + 2 构造/归一 + 4 处 publicState 下发
+  //   ws     4 = import + :124 建房 + 建议开关开分支归一 + AI 行动兜底（L1-3c 去掉托管二次计算）
+  //   lobby 11 = 1 定义 + 2 构造/归一 + 4 处 aiStyle 下发 + 4 处 defaultStyle 下发（L1-3c 新增）
   //   suspend 3 = import 1 + :44 快照 1 + :82 恢复 1
-  ck('J2', `各文件引用 DEFAULT_ROOM_STYLE 恰为约定处数：ws ${wsRefs}=4 / lobby ${lbRefs}=7 / suspend ${spRefs}=3`,
-    wsRefs === 4 && lbRefs === 7 && spRefs === 3, `ws=${wsRefs} lobby=${lbRefs} suspend=${spRefs}`);
+  ck('J2', `各文件引用 DEFAULT_ROOM_STYLE 恰为约定处数：ws ${wsRefs}=4 / lobby ${lbRefs}=11 / suspend ${spRefs}=3`,
+    wsRefs === 4 && lbRefs === 11 && spRefs === 3, `ws=${wsRefs} lobby=${lbRefs} suspend=${spRefs}`);
   ck('J2', 'lobby.js 导出 DEFAULT_ROOM_STYLE（平台层唯一业务默认出口）',
     /^export const DEFAULT_ROOM_STYLE = 'aggressive';$/m.test(lobbySrc2));
   ck('J2', 'platform/ 不 import 内核 DEFAULT_STYLE 来充当房间默认（两者不得互相引用）',
@@ -388,16 +404,18 @@ if (E2E) {
   {
     const wsLines2 = (files['platform/ws.js'] || '').split('\n');
     const find = (re) => wsLines2.reduce((acc, l, i) => (re.test(l) ? acc.concat(i + 1) : acc), []);
-    const L542 = find(/const style = normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\);/);
+    // L1-3c：原 :542「托管那一手按风格另算」已删除（它是问题 1 的根因）；
+    // 风格归一随建议计算前移到 scheduleAITurn 的开关开分支（由 K1 盯着）。
+    const L542gone = find(/decideWithAxes\(room\.engine \|\| 'v1', room\.game, seat, 5, style\)/);
     const L627 = find(/const style = normalizeStyle\(p\.style \?\? room\.aiStyle \?\? DEFAULT_ROOM_STYLE\);/);
-    ck('J5', '托管兜底（原 :542）normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE) 恰 1 处，位置仍是 :542',
-      L542.length === 1 && L542[0] === 542, `lines=${L542}`);
+    ck('J5', '原托管二次计算 decideWithAxes(engine, game, seat, 5, style) 已消失',
+      L542gone.length === 0, `残留行=${L542gone}`);
     // 行号说明：L1-3b 在两处兜底上方各加了 2 行注释 → 实际落在 :542 / :629（任务书写的是 :627）；
     // 锚点唯一性才是防回流的主判据，行号只做「没被挪走」的辅助核对。
-    ck('J5', 'AI 行动兜底（原 :627 → L1-3b 注释后 :629）normalizeStyle(p.style ?? room.aiStyle ?? DEFAULT_ROOM_STYLE) 恰 1 处，位置 :629',
-      L627.length === 1 && L627[0] === 629, `lines=${L627}`);
-    ck('J5', "两处兜底都仍包在 normalizeStyle 里（脏值最终落到内核清洗默认）",
-      L542.length === 1 && L627.length === 1 && /normalizeStyle\(/.test(wsLines2[542 - 1] || '') && /normalizeStyle\(/.test(wsLines2[629 - 1] || ''));
+    ck('J5', 'AI 行动兜底（原 :627 → L1-3b :629 → L1-3c 抽出 runTurnTimer 后 :645）normalizeStyle(p.style ?? room.aiStyle ?? DEFAULT_ROOM_STYLE) 恰 1 处',
+      L627.length === 1, `lines=${L627}`);
+    ck('J5', 'AI 行动兜底仍包在 normalizeStyle 里（脏值最终落到内核清洗默认）',
+      L627.length === 1 && /normalizeStyle\(/.test(wsLines2[L627[0] - 1] || ''));
   }
 
   // J5（扩展）：engines/index.js:57 的 style 参数已去掉默认值——调用方漏传即抛错，不再静默兜底
@@ -408,22 +426,295 @@ if (E2E) {
     && /throw new TypeError\('decideWithAxes: style 必传/.test(enginesSrc2), `第 ${engLine + 1} 行`);
 }
 
+// ══ K) L1-3c：开关打开时「界面亮着的牌 === 实际出的牌」 + 前端默认值去硬编码 ══════
+{
+  // ── K1：建议计算有开/关两个分支（源码正则，按锚点定位，不依赖行号）────────────
+  const sugStart = wsCode.indexOf('function scheduleAITurn(room) {');
+  // 终点用 stripComments 后仍存在的代码锚点（中文行注释会被剥掉，不能当锚点）
+  const sugEnd = wsCode.indexOf('function cancelTurnTimer(room, seat)', sugStart);
+  const sugBody = sugStart >= 0 && sugEnd > sugStart ? wsCode.slice(sugStart, sugEnd) : '';
+  ck('K1', 'scheduleAITurn 内先按 room.aiStyleOnTimeout 选路（const styleOn = !!room.aiStyleOnTimeout）',
+    /const styleOn = !!room\.aiStyleOnTimeout;/.test(sugBody), `body=${sugBody.length}B`);
+  ck('K1', '开分支：styleOn ? decideWithAxes(room.engine || \'v1\', g, seat, 5, normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))',
+    /const mv = styleOn\s*\?\s*decideWithAxes\(room\.engine \|\| 'v1', g, seat, 5,\s*\n\s*normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)\)\s*\n\s*: decideWith\s*\(room\.engine \|\| 'v1', g, seat, 5\)/.test(sugBody),
+    `styleOn? =${/const styleOn\s*=\s*!!room\.aiStyleOnTimeout;/.test(sugBody)}`);
+  ck('K1', '关分支：: decideWith(room.engine || \'v1\', g, seat, 5)（4 参，逐字节等价 L1-3b）',
+    /: decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(sugBody));
+  ck('K1', 'turnSuggestion 由这条 mv 生成（开/关共用同一个落点，界面与出牌同源）',
+    /room\.turnSuggestion = \{ seat, action, cards: suggestion \};/.test(sugBody));
+  ck('K1', '旧表述「建议始终中立」已删除，并写明了开关开的例外',
+    !/建议始终中立/.test(wsSrc) && /开关开时不再成立/.test(wsSrc));
+
+  // ── K2：托管分支不再第二次 decideWithAxes（复用 turnSuggestion）────────────
+  // L1-3c 把内联回调提成命名函数 runTurnTimer（行为逐字不变，只为让 K5 能直接调），
+  // 所以这里按函数体定位：从 `function runTurnTimer(` 到下一个顶层 `function`。
+  const timerIdx = wsCode.indexOf('function runTurnTimer(room, seat) {');
+  const nextFn = timerIdx >= 0 ? wsCode.indexOf('\nfunction ', timerIdx + 10) : -1;
+  const timerBlock = timerIdx >= 0 ? wsCode.slice(timerIdx, nextFn > 0 ? nextFn : undefined) : '';
+  ck('K2', 'runTurnTimer 存在且 _turnTimer 通过它调度（内联回调已提出）',
+    timerBlock.length > 0
+    && /room\._turnTimer = setTimeout\(\(\) => runTurnTimer\(room, seat\), HUMAN_TURN_MS\);/.test(wsCode),
+    `block=${timerBlock.length}B`);
+  ck('K2', 'runTurnTimer 里没有任何 decideWithAxes（托管不再二次计算）', !/decideWithAxes/.test(timerBlock));
+  ck('K2', 'runTurnTimer 里没有任何 decideWith 调用（含 4 参版本，也不再读 aiStyleOnTimeout）',
+    !/decideWith/.test(timerBlock) && !/aiStyleOnTimeout/.test(timerBlock));
+  ck('K2', '全文件 decideWithAxes 恰 2 处，且都不在 runTurnTimer 里',
+    callsOf('decideWithAxes').length === 2
+    && callsOf('decideWithAxes').every((m) => m.index < timerIdx || m.index > timerIdx + timerBlock.length));
+  // 注意：stripComments 之后中文注释全部消失，锚点只能用代码本身
+  ck('K2', '兜底不变：turnSuggestion 为 null 时 action=pass（sug ? sug.action : \'pass\'），牌已不在手时放弃本轮',
+    /const action = sug \? sug\.action : 'pass';/.test(timerBlock)
+    && /const ids = sug \? sug\.cards : \[\];/.test(timerBlock)
+    && /if \(action === 'play' && \(!cards \|\| !cards\.length\)\) return;/.test(timerBlock));
+
+  // ── K3：publicState 四个分支都下发 defaultStyle ────────────────────────────
+  const psStart = lobbySrc.indexOf('publicState(forUserId');
+  const psRest = lobbySrc.slice(psStart);
+  const nextMethod = psRest.search(/\n  [a-zA-Z_$][\w$]*\([^)]*\) \{/);
+  const psAll = nextMethod > 0 ? psRest.slice(0, nextMethod) : psRest;
+  // 按「返回块」切：每个 return { 起一个新块
+  const rets = [...psAll.matchAll(/return \{/g)].map((m) => m.index);
+  const branches = rets.map((i, k) => psAll.slice(i, k + 1 < rets.length ? rets[k + 1] : psAll.length));
+  const covered = branches.filter((b) => /defaultStyle: DEFAULT_ROOM_STYLE,/.test(b)).length;
+  ck('K3', 'publicState 的 return 块数 = 2（无对局 / 有对局），每个块都含 defaultStyle',
+    branches.length === 2 && covered === branches.length, `returns=${branches.length} covered=${covered}`);
+  ck('K3', '文件内 defaultStyle: DEFAULT_ROOM_STYLE 出现 4 次（与 4 处 aiStyle 下发一一配对）',
+    (lobbySrc.match(/defaultStyle: DEFAULT_ROOM_STYLE,/g) || []).length === 4
+    && (lobbySrc.match(/aiStyle: this\.aiStyle \|\| DEFAULT_ROOM_STYLE,/g) || []).length === 4,
+    `defaultStyle=${(lobbySrc.match(/defaultStyle: DEFAULT_ROOM_STYLE,/g) || []).length}`);
+  ck('K3', '每个 defaultStyle 都与同一 return 块内的 aiStyle 并排（不落到别的分支）',
+    [...psAll.matchAll(/aiStyle: this\.aiStyle \|\| DEFAULT_ROOM_STYLE,\n\s*\/\/[^\n]*\n\s*defaultStyle: DEFAULT_ROOM_STYLE,/g)].length === 4);
+  // 运行时再验一次：真实 Room 的 publicState 两条路径都带 defaultStyle
+  const { Lobby, DEFAULT_ROOM_STYLE: K3_DEFAULT_ROOM_STYLE } = await import('../platform/lobby.js');
+  {
+    const DEFAULT_ROOM_STYLE = K3_DEFAULT_ROOM_STYLE;
+    const lb = new Lobby();
+    const host = { id: 9001, username: 'l13c_k3', nickname: 'L13C' };
+    const room = lb.create({ host });
+    const wait = room.publicState(host.id);
+    ck('K3', `无对局分支 publicState.defaultStyle === ${DEFAULT_ROOM_STYLE}`,
+      wait.defaultStyle === DEFAULT_ROOM_STYLE, String(wait.defaultStyle));
+    room.sit(9002, 'L13CB');
+    room.start(20261206);
+    const play = room.publicState(host.id);
+    ck('K3', `对局中分支 publicState.defaultStyle === ${DEFAULT_ROOM_STYLE}`,
+      play.defaultStyle === DEFAULT_ROOM_STYLE, String(play.defaultStyle));
+  }
+
+  // ── K4：public/ 不再硬编码风格默认值 ─────────────────────────────────────
+  const pubFiles = ['public/app.js', 'public/account-ui.js', 'public/email-ui.js', 'public/replay.js', 'public/index.html']
+    .filter((f) => { try { readFileSync(path.join(ROOT, f)); return true; } catch { return false; } });
+  const pubBad = [];
+  const pubLit = [];
+  for (const f of pubFiles) {
+    const txt = stripComments(readFileSync(path.join(ROOT, f), 'utf8'));
+    // ① `|| 'aggressive'` / `?? 'balanced'` 之类的兜底写法一律禁止
+    for (const m of txt.matchAll(/(?:\|\||\?\?)\s*(['"])(aggressive|balanced|conservative)\1/g)) {
+      pubBad.push(`${f}:${txt.slice(0, m.index).split('\n').length}:${m[0]}`);
+    }
+    for (const m of txt.matchAll(/(['"`])(aggressive|balanced|conservative)\1/g)) {
+      pubLit.push(`${f}:${txt.slice(0, m.index).split('\n').length}:${m[2]}`);
+    }
+  }
+  ck('K4', "public/ 无 `|| 'aggressive'` / `?? 'balanced'` 式硬编码兜底", pubBad.length === 0, pubBad.join(', '));
+  // 允许的裸字面量：AI_STYLES 展示清单 3 条 + BOOT_DEFAULT_STYLE 定义 1 处 = 4
+  ck('K4', 'public/ 风格字面量仅剩 AI_STYLES 展示清单(3) + BOOT_DEFAULT_STYLE 定义(1)',
+    pubLit.length === 4, pubLit.join(', '));
+  ck('K4', 'BOOT_DEFAULT_STYLE 是显式命名的常量（不是内联字面量），并注释为「服务端尚未下发时的一屏兜底」',
+    /const BOOT_DEFAULT_STYLE = '(aggressive|balanced|conservative)';/.test(readFileSync(path.join(ROOT, 'public/app.js'), 'utf8'))
+    && /服务端尚未下发时的一屏兜底/.test(readFileSync(path.join(ROOT, 'public/app.js'), 'utf8')));
+  const appSrc = readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+  const acctSrc = readFileSync(path.join(ROOT, 'public/account-ui.js'), 'utf8');
+  ck('K4', '前端取值链：localStorage[aiStyleServerDefault] → noteServerDefaultStyle(defaultStyle) → 常量',
+    /localStorage\.getItem\(STYLE_SERVER_DEFAULT_KEY\) \|\| BOOT_DEFAULT_STYLE/.test(appSrc)
+    && /function noteServerDefaultStyle\(v\)/.test(appSrc)
+    && /noteServerDefaultStyle\(msg\.room\.defaultStyle\)/.test(appSrc));
+  ck('K4', 'account-ui.js 读服务端默认值（rs.defaultStyle / aiStyleServerDefault），无字面量兜底',
+    /rs\.defaultStyle/.test(acctSrc) && /aiStyleServerDefault/.test(acctSrc));
+  ck('K4', 'BOOT_DEFAULT_STYLE 与平台 DEFAULT_ROOM_STYLE 一致（改一边忘另一边立刻 FAIL）',
+    (() => {
+      const m = appSrc.match(/const BOOT_DEFAULT_STYLE = '([a-z]+)';/);
+      return !!m && m[1] === K3_DEFAULT_ROOM_STYLE;
+    })(), `boot=${(appSrc.match(/const BOOT_DEFAULT_STYLE = '([a-z]+)';/) || [])[1]} room=${K3_DEFAULT_ROOM_STYLE}`);
+}
+
+// ── K5：运行时——开/关两种房态各造一个 Room，断言 turnSuggestion 就是那一手 ──────────
+// 做法：把 room.engine 换成「探针引擎」——它先记下收到的第 5 参（style 覆盖集），再转调真引擎 v1
+// 的 decide 得出真实决策。这样既能对上 decideWith / decideWithAxes 的直接结果，
+// 又能证明「开关开时确实走了 axes 那条路径」（空预设下两条路径的牌必然相同，只能靠探针区分）。
+{
+  const { Lobby } = await import('../platform/lobby.js');
+  const idx = await import('../games/guandan/engines/index.js');
+  const { decideWith: dw, decideWithAxes: dwa } = idx;
+  const { __l13cInternals } = await import('../platform/ws.js');
+  const scheduleAITurn = __l13cInternals && __l13cInternals.scheduleAITurn;
+  const rawFns = __l13cInternals;   // { scheduleAITurn, runTurnTimer, fns: { play } }
+  ck('K5', 'ws.js 导出 __l13cInternals（scheduleAITurn / scheduleAI 自检钩子，生产不调用）',
+    typeof scheduleAITurn === 'function' && typeof rawFns === 'object' && !!rawFns);
+  const probeSeenK5 = [];
+  const baseV1 = idx.getEngine('v1');
+  // 关键：v1 决策的默认随机源是 Math.random()（prod 对局本就如此，不是 bug）。
+  // 要比对「建议 == 决策函数直接算的那一手」，必须固定随机源并在**同一局对象**上对照，
+  // 否则两次调用（甚至两局同 seed）都会不同 —— 这是 rng 序列，不是逻辑差异。
+  const v1mod = await import('../games/guandan/engines/v1.js');
+  const seededRng = (seed) => {
+    let a = seed >>> 0;
+    return () => {                       // mulberry32：确定性、与引擎内部用法无关
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  registerEngine({
+    id: 'l13c_k5_probe',
+    name: 'l13c k5 probe',
+    // 探针只记录，不改变决策：knobs 原样转给 v1
+    decide(g, seat, tier, knobs) {
+      probeSeenK5.push(knobs);
+      return baseV1.decide(g, seat, tier, knobs);
+    },
+  });
+  const SEED = 20261206;
+  // 造两个「同 seed、同座次、同真人座」的房间；只有开关/风格不同
+  const mk = (on, style) => {
+    const lb = new Lobby();
+    const host = { id: 9100, username: 'l13c_k5', nickname: 'L13C5' };
+    const room = lb.create({ host });
+    room.sit(9101, 'HO');
+    room.start(SEED);
+    room.engine = 'l13c_k5_probe';
+    room.aiStyle = style;
+    room.aiStyleOnTimeout = on;
+    const seat = room.game.currentSeat;
+    // 当前出牌座位换成本房真人（其余保持 AI），让 scheduleAITurn 接手
+    room.seats[seat] = { userId: 9100, name: 'L13C5', isAI: false, style, aiTier: 5 };
+    return { room, seat, g: room.game };
+  };
+  // 让出事件循环：scheduleAI 用裸 setTimeout 调度 scheduleAITurn，0ms 定时器会先于
+  // setImmediate/IO 触发（实测顺序 micro → setTimeout0 → setImmediate），所以用 0ms 定时器最稳。
+  const waitSug = () => new Promise((r) => setTimeout(r, 0));
+  const runScheduleTurn = async (on, style, seed = 424242) => {
+    const T = mk(on, style);
+    probeSeenK5.length = 0;
+    // ① 真实 scheduleAITurn：固定随机源，得到界面上的建议
+    v1mod.setRng(seededRng(seed));
+    if (typeof scheduleAITurn === 'function') scheduleAITurn(T.room);
+    await waitSug();
+    const sug = T.room.turnSuggestion
+      ? { action: T.room.turnSuggestion.action, cards: [...(T.room.turnSuggestion.cards || [])].sort() }
+      : null;
+    const knobsSeen = probeSeenK5.slice();
+    // ② 清掉 15s/20s 定时器：自检进程不得挂起，也不真出牌（game 对象保持未被修改）
+    for (const k of ['_turnTimer', '_turnLockTimer', '_turnIdleTimer']) { clearTimeout(T.room[k]); T.room[k] = null; }
+    T.room.turnSuggestion = null;
+    T.room.turnDeadline = null;
+    // ③ 对照：同一局对象 + 同一随机源重放一次 → 两次调用之间引擎无全局状态漂移
+    probeSeenK5.length = 0;
+    v1mod.setRng(seededRng(seed));
+    const refOff = dw('l13c_k5_probe_inline', T.g, T.seat, 5);
+    const refOn = dwa('l13c_k5_probe_inline', T.g, T.seat, 5, normalizeStyle(T.room.aiStyle));
+    v1mod.setRng(null);   // 还原默认随机源，别把种子带出本组
+    return { T, sug, knobsSeen, refOff, refOn };
+  };
+  const fmt = (mv) => JSON.stringify({ action: mv.action, cards: (mv.cards || []).map((c) => c.id).sort() });
+  const sugFmt = (sug) => JSON.stringify(sug);
+
+  if (typeof scheduleAITurn === 'function') {
+    // ① 开关关：建议 = 4 参 decideWith 直接算的那一手；且决策层收到的是 undefined（不是 {}）
+    let inlineCalls = 0;
+    registerEngine({
+      id: 'l13c_k5_probe_inline',
+      name: 'l13c k5 probe inline',
+      decide(g, seat, tier, knobs) { inlineCalls++; return baseV1.decide(g, seat, tier, knobs); },
+    });
+    const A = await runScheduleTurn(false, 'aggressive');
+    ck('K5', '开关关：turnSuggestion 与 decideWith(engine, g, seat, 5)（同局、同随机源）的 action/cards 完全一致',
+      !!A.sug && sugFmt(A.sug) === fmt(A.refOff), `sug=${sugFmt(A.sug)} ref=${fmt(A.refOff)}`);
+    ck('K5', '开关关：走的是 4 参路径（探针收到的第 5 参是 undefined）',
+      A.knobsSeen.length > 0 && A.knobsSeen.every((k) => k === undefined),
+      `knobs=${JSON.stringify(A.knobsSeen)}`);
+    ck('K5', '对照用的 4 参 decideWith 也走 probe_inline（第 5 参 undefined），与判定口径一致',
+      inlineCalls > 0, `inlineCalls=${inlineCalls}`);
+
+    // ② 开关开：建议 = decideWithAxes(..., aiStyle) 直接算的那一手；且探针收到的是对象（覆盖集）
+    const B = await runScheduleTurn(true, 'aggressive');
+    ck('K5', '开关开：turnSuggestion 与 decideWithAxes(engine, g, seat, 5, normalizeStyle(aiStyle))（同局、同随机源）完全一致',
+      !!B.sug && sugFmt(B.sug) === fmt(B.refOn), `sug=${sugFmt(B.sug)} ref=${fmt(B.refOn)}`);
+    ck('K5', '开关开：确实走了 axes 那条路径（探针收到第 5 参且是对象，不是 undefined）',
+      B.knobsSeen.length > 0 && B.knobsSeen.every((k) => k !== undefined && typeof k === 'object'),
+      `knobs=${JSON.stringify(B.knobsSeen)}`);
+    // 探针「有牙」自检：预填值时必须能把两条路径区分开（今天空集下 A/B 的牌必然相同）
+    ck('K5', '探针能区分两条路径（关=undefined / 开=对象），不依赖空预设下的巧合',
+      A.knobsSeen.length > 0 && B.knobsSeen.length > 0 && A.knobsSeen.every((k) => k === undefined)
+      && B.knobsSeen.every((k) => k !== undefined));
+
+    // ③ 托管执行 == 建议：直接跑真实的 20 秒回调体（runTurnTimer），断言打出去的就是建议那一手。
+    //    回调内部 play 不可注入（它是模块内 import），所以这里真出牌，然后用 game.history
+    //    的末条（play 动作）核对；afterAction 会继续调度，所以出完立刻清掉新定时器。
+    if (rawFns && typeof rawFns.runTurnTimer === 'function') {
+      const C = mk(true, 'aggressive');
+      probeSeenK5.length = 0;
+      if (typeof scheduleAITurn === 'function') scheduleAITurn(C.room);
+      const sug = C.room.turnSuggestion ? JSON.parse(JSON.stringify(C.room.turnSuggestion)) : null;
+      clearTimeout(C.room._turnLockTimer);
+      clearTimeout(C.room._turnTimer);
+      C.room._turnLockTimer = null; C.room._turnTimer = null;
+      let threw = null;
+      const histLen = C.room.game.history.length;
+      try { rawFns.runTurnTimer(C.room, C.seat); } catch (e) { threw = e.message; }
+      // 无论真实出牌还是放弃本轮，都不能让继续调度的定时器挂住进程
+      for (const k of ['_turnTimer', '_turnLockTimer', '_turnIdleTimer', '_tributeTimer']) {
+        clearTimeout(C.room[k]); C.room[k] = null;
+      }
+      const last = C.room.game.history[C.room.game.history.length - 1];
+      const played = last && C.room.game.history.length > histLen && last.seat === C.seat
+        ? { action: last.action, cards: (last.action === 'pass' ? [] : (last.cards || []).map((c) => c.id)).sort() }
+        : null;
+      const sugCards = [...((sug && sug.cards) || [])].sort();
+      ck('K5', '托管执行 == 建议（开关开时打出的正是界面亮着的那一手）',
+        threw === null && !!played && !!sug
+        && played.action === sug.action
+        && JSON.stringify(played.cards) === JSON.stringify(sug.action === 'play' ? sugCards : []),
+        threw || `sug=${JSON.stringify(sug)} played=${JSON.stringify(played)}`);
+    } else {
+      ck('K5', '托管执行 == 建议（需要 ws.js 导出 __l13cInternals.runTurnTimer）', false, '缺 runTurnTimer');
+    }
+
+    // ④ 兜底：turnSuggestion 为 null → 放弃本轮（不崩）
+    const D = mk(true, 'aggressive');
+    let threw = null, playedWhenNull = null;
+    try {
+      D.room.turnSuggestion = null;
+      playedWhenNull = rawFns.runTurnTimer(D.room, D.seat);
+    } catch (e) { threw = e.message; }
+    ck('K5', '兜底：turnSuggestion 为 null 时托管按「放弃本轮」处理，不抛错、不改局（返回 undefined）',
+      threw === null && playedWhenNull === undefined, threw || `ret=${JSON.stringify(playedWhenNull)}`);
+    ck('K5', '兜底：放弃本轮时牌局状态未变（仍是同一回合、同一手牌数）',
+      threw === null && D.room.game.currentSeat === D.seat
+      && D.room.game.hands[D.seat].length === D.g.hands[D.seat].length);
+  }
+}
+
 // ══ 输出 ═════════════════════════════════════════════════════
 const bad = checks.filter((c) => !c.ok);
 if (AS_JSON) {
   console.log(JSON.stringify({ ok: !bad.length, checks }, null, 2));
 } else {
-  console.log('L1-3 平台层 style 接线自检');
-  for (const g of ['G', 'G2', 'H', 'I', 'I2', 'J', 'E2E']) {
+  console.log('L1-3/L1-3c 平台层 style 接线自检');
+  for (const g of ['G', 'G2', 'H', 'I', 'I2', 'J', 'K1', 'K2', 'K3', 'K4', 'K5', 'E2E']) {
     // 'G2'/'I2'/'J1' 这类带数字的组名：g 先精确匹配，再匹配「g + 编号」
-    const list = checks.filter((c) => c.group === g || new RegExp(`^${g}\\d+$`).test(c.group));
+    const list = g === 'J'
+      ? checks.filter((c) => /^J\d+$/.test(c.group))
+      : checks.filter((c) => c.group === g);
     if (!list.length) { console.log(`  [${g}] 跳过（${g === 'E2E' ? '未开 --e2e' : '本组未产生断言'}）`); continue; }
     console.log(`  [${g}] ${list.filter((c) => c.ok).length}/${list.length}`);
     for (const c of list) console.log(`    ${c.ok ? 'OK ' : 'BAD'} ${c.name}${c.detail ? ` | ${c.detail}` : ''}`);
   }
   console.log(bad.length
-    ? `\nL1-3 平台接线自检失败：${bad.length} 项`
-    : `\nL1-3 平台接线自检通过：${checks.length}/${checks.length}`);
+    ? `\nL1-3c 平台接线自检失败：${bad.length} 项`
+    : `\nL1-3c 平台接线自检通过：${checks.length}/${checks.length}`);
 }
 process.exit(bad.length ? 1 : 0);
 

@@ -243,12 +243,21 @@ function acctSettingsMode() {
 function acctSettingValues(mode) {
   const rs = (typeof roomState !== 'undefined') ? roomState : null;
   const inRoom = rs && rs.status === 'playing';
-  // 防御：MuseStyles 由 app.js 定义，若加载顺序异常也不能让整个面板崩掉
-  const localStyle = window.MuseStyles ? window.MuseStyles.get().id : (localStorage.getItem('aiStyle') || 'aggressive');
+  // 防御：MuseStyles 由 app.js 定义，若加载顺序异常也不能让整个面板崩掉。
+  // L1-3c：兜底不再硬编码 'aggressive'，走 app.js 的服务端默认风格取值链
+  // （localStorage['aiStyleServerDefault'] → BOOT_DEFAULT_STYLE）；
+  // 连 MuseStyles 都还没定义时，退回它暴露的 window.MuseStyleDefault（同一条链的下游）。
+  const localStyle = window.MuseStyles
+    ? window.MuseStyles.get().id
+    : (localStorage.getItem('aiStyle') || localStorage.getItem('aiStyleServerDefault')
+        || window.MuseStyleDefault || null);
   return {
     tier: inRoom ? (rs.aiTier ?? window.MuseTiers.get().id) : window.MuseTiers.get().id,
     engine: inRoom ? (rs.aiEngine || 'v1') : window.MuseEngines.get().id,
-    style: inRoom ? (rs.aiStyle || 'aggressive') : localStyle,
+    // 房间实际风格（rs.aiStyle 服务端已保证合法）→ 仍无值时用服务端默认
+    style: inRoom
+      ? (rs.aiStyle || rs.defaultStyle || localStyle)
+      : (localStyle || rs.defaultStyle),
   };
 }
 

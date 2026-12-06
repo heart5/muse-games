@@ -495,14 +495,24 @@ function scheduleAITurn(room) {
   // 清掉上一回合残留的托管（含静默重进窗口）
   clearTurnTimers(room);
 
-  // 按 5 档算建议，供前端显示 + 15 秒模拟选中 + 20 秒托管执行
-  // L1-3 决定：**刻意保留 decideWith（不带 style）**。这里的建议是「给这位玩家的最佳参考」，
-  // 不是某个 AI 的行棋；若接入房间 AI 风格，AI 的偏好会污染给真人的建议（玩家会误以为
-  // 那是自己该走的最优手）。风格只作用于 AI 座位自己的决策（见 scheduleAI）。
-  // L1-3（C 方案）：建议始终中立；托管默认也用这同一手牌（不受风格影响）。
-  // 仅当房主显式开启 room.aiStyleOnTimeout 时，20 秒托管那一手才按房间风格另算
-  // （见下方 _turnTimer），15 秒锁定给前端展示的仍是这手中立建议。
-  const mv = decideWith(room.engine || 'v1', g, seat, 5);
+  // 按 5 档算建议，供前端显示 + 15 秒模拟选中 + 20 秒托管执行。
+  // 不变量（L1-3c 起）：**界面亮着的牌 === 托管真正打出的牌**（turnSuggestion 就是那一手，
+  // 下方 _turnTimer 直接照它出牌，绝不重算）。
+  // 取值规则：
+  //   · 开关关（默认）→ 建议中立：decideWith(engine, g, seat, 5)，不带 style。
+  //     L1-3 的理由仍然成立：这里的建议是「给这位玩家的最佳参考」，不是某个 AI 的行棋；
+  //     若把房间 AI 风格接进来，AI 的偏好会污染给真人的建议（玩家会误以为那是自己该走的最优手）。
+  //     此分支与 L1-3b 逐字节等价（同一函数、同一实参），不得改动。
+  //   · 开关开（房主显式开启 aiStyleOnTimeout）→ 建议本身就按房间风格给：
+  //     decideWithAxes(..., 5, normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))。
+  //     这是 L1-3c 的**设计变更**（用户裁决）：「建议中立」在开关开时不再成立——此时托管是
+  //     「房间 AI 替玩家落子」，风格必须生效，而界面又必须与出牌一致，所以建议跟着风格走。
+  //     注意 L1-3 的另一条决定不受影响：analyzeFor（算牌）仍恒中立，见下方注释。
+  const styleOn = !!room.aiStyleOnTimeout;
+  const mv = styleOn
+    ? decideWithAxes(room.engine || 'v1', g, seat, 5,
+        normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))
+    : decideWith(room.engine || 'v1', g, seat, 5);
   const suggestion = (mv.cards || []).map((c) => c.id);
   const action = mv.action === 'play' ? 'play' : 'pass';
   room.turnDeadline = Date.now() + HUMAN_TURN_MS;
@@ -527,30 +537,28 @@ function scheduleAITurn(room) {
     }
   }
 
-  room._turnTimer = setTimeout(() => {
+  room._turnTimer = setTimeout(() => runTurnTimer(room, seat), HUMAN_TURN_MS);
+  room._turnTimer.unref?.();
+}
+
+// 托管到点的真实回调（L1-3c 从内联箭头函数提出来，行为、顺序、返回值处理逐字不变；
+// 提出来只为让自检 K5 能直接调它，断言「打出去的 == 建议的那一手」。)
+function runTurnTimer(room, seat) {
     if (!room.game || room.game.phase !== PHASE.PLAYING) return;
     if (room.status === 'paused') return;
     if (room.game.currentSeat !== seat) return;   // 玩家已自己出牌
-    // 默认：用 15 秒锁定的那手中立建议出牌（前端选中什么就出什么，保证视觉一致）。
-    // C 方案：房主开启 aiStyleOnTimeout 时，托管那一手按房间风格另算一次（覆盖 15 秒的选中展示），
-    // 因为此时「托管」被视为房间 AI 替玩家落子，风格应生效。开关关 = 与旧行为逐字节等价。
+    // 直接出 15 秒锁定的那手建议（前端选中什么就出什么，保证视觉一致）。
+    // L1-3c：这里**不再二次计算**——L1-3（C 方案）曾在开关开时用 decideWithAxes 另算一手，
+    // 结果界面亮 A/B/C、实际打出 D/E。现在建议本身已按规则生成（开关开 = 风格那一手，
+    // 见 scheduleAITurn 头部注释），托管只负责照它落子；重复计算既浪费，也可能因状态变化产生偏差。
+    // 开关关 = 与 L1-3b 逐字节等价（原来 else 分支就是这三行）。
     const sug = room.turnSuggestion;
     const hand = room.game.hands[seat];
-    let action = sug ? sug.action : 'pass';
-    let cards = null;
-    if (room.aiStyleOnTimeout) {
-      const style = normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE);
-      const mv = decideWithAxes(room.engine || 'v1', room.game, seat, 5, style);
-      action = mv.action === 'play' ? 'play' : 'pass';
-      cards = action === 'play'
-        ? (mv.cards || []).map((c) => hand.find((x) => x.id === c.id)).filter(Boolean)
-        : null;
-    } else {
-      const ids = sug ? sug.cards : [];
-      cards = action === 'play'
-        ? ids.map((id) => hand.find((c) => c.id === id)).filter(Boolean)
-        : null;
-    }
+    const action = sug ? sug.action : 'pass';
+    const ids = sug ? sug.cards : [];
+    const cards = action === 'play'
+      ? ids.map((id) => hand.find((c) => c.id === id)).filter(Boolean)
+      : null;
     if (action === 'play' && (!cards || !cards.length)) return;   // 牌已不在手（理论不发生），放弃本轮
     const res = play(room.game, seat, cards, action);
     room.turnDeadline = null;
@@ -560,9 +568,17 @@ function scheduleAITurn(room) {
       broadcast(room, { type: 'auto_played', seat, action });
       afterAction(room, res);
     }
-  }, HUMAN_TURN_MS);
-  room._turnTimer.unref?.();
 }
+
+// 自检专用导出（L1-3c）：让 tools/check_platform_style.mjs K5 能对真实 Room 跑一遍
+// scheduleAITurn / 托管回调，断言 turnSuggestion 与决策函数直接算出的那一手一致。
+// 生产代码不调用它；它只是引用本模块内的函数，不改变任何行为。
+// fns.play 供 K5 用桩截获「托管真正打出的牌」。
+export const __l13cInternals = {
+  scheduleAITurn,
+  runTurnTimer,
+  fns: { play },
+};
 
 // 玩家自己出牌/过牌后，取消该回合托管
 function cancelTurnTimer(room, seat) {

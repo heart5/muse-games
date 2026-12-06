@@ -365,6 +365,8 @@ export class Room {
         aiTier: this.aiTier,
         aiEngine: this.engine || 'v1',
         aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
+        // L1-3c：把平台业务默认风格下发给前端，前端不再硬编码 'aggressive'
+        defaultStyle: DEFAULT_ROOM_STYLE,
         aiStyleOnTimeout: !!this.aiStyleOnTimeout,
         // 设置权限（前端据此渲染只读态）：房主+无对局=全可编辑；房主+对局中=仅档位/引擎/托管风格可改
         settingsEditable: this.hostId === forUserId && (this.status === 'waiting' || this.status === 'finished' || this.status === 'paused'),
@@ -384,6 +386,8 @@ export class Room {
         lastWinTeam: this.lastWinTeam,
         aiTier: this.aiTier,
         aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
+        // L1-3c：把平台业务默认风格下发给前端，前端不再硬编码 'aggressive'
+        defaultStyle: DEFAULT_ROOM_STYLE,
         aiStyleOnTimeout: !!this.aiStyleOnTimeout,
         pausedAt: this.pausedAt,
         pausedBy: this.pausedBy,
@@ -399,6 +403,8 @@ export class Room {
       // L1-3（C）：对局中也要下发这两个值——前端据此渲染「风格只读 + 托管开关可改」
       aiTier: this.aiTier,
       aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
+        // L1-3c：把平台业务默认风格下发给前端，前端不再硬编码 'aggressive'
+        defaultStyle: DEFAULT_ROOM_STYLE,
       aiStyleOnTimeout: !!this.aiStyleOnTimeout,
       seats: this.seats.map((s, i) => ({
         seat: i,
@@ -433,6 +439,8 @@ export class Room {
       aiTier: this.aiTier,
       aiEngine: this.engine || 'v1',
       aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
+        // L1-3c：把平台业务默认风格下发给前端，前端不再硬编码 'aggressive'
+        defaultStyle: DEFAULT_ROOM_STYLE,
       settingsEditable: this.hostId === forUserId && this.status === 'paused',
       liveEditable: this.hostId === forUserId && this.status === 'playing',
       pausedAt: this.pausedAt,
