@@ -1,9 +1,15 @@
 # 文档索引（R4 重构后唯一入口）
 
 ## 当前权威
-- `guandan-l0-governance.md` — L0 治理定调（受保护模块、铁律重分类、契约机制、R0–R5 结果）。
+- `guandan-l0-governance.md` — L0 治理定调（受保护模块、铁律重分类、契约机制、R0–R5 结果、
+  §九 风格轴语义、**§十 L1-4 阶段定档**）。
+- `guandan-l1-archive.md` — **L1 系列技术档案**（风格轴）：立项依据与数据现状、MCTS 档位解耦、
+  被证伪方案、采集体系设计、**踩坑清单**。动 L1 前先读它。
 - `baseline.json` — 当前确定性基线卡（权威胜率、口径、容差）。
 - `baseline-trend.jsonl` — 每次基线出数的趋势账本（追加写，不回头改）。
+
+## 施工入口
+- `L1-HANDOFF.md` — L1 系列交接卡（步骤、门禁、红线）。
 
 ## 归档
 `archive/` 下是重构前的全部简报与引擎版本史（含 125KB 的 `guandan-engine-versions.md`）。
