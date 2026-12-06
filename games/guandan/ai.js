@@ -399,7 +399,19 @@ function countJokersOutside(game, seat) {
  * @returns {{action:'play'|'pass', cards?:Array}}
  */
 export function decide(game, seat, tier = 2, styleKnobs) {
-  const cfg = effectiveCfg(tier, styleKnobs);
+  return decideWithCfg(game, seat, effectiveCfg(tier, styleKnobs), styleKnobs, tier);
+}
+
+/**
+ * L1-4：以**显式 cfg** 决策（供 MCTS 的候选种子复用启发式打分，而不重新进入 MCTS）。
+ * 与 decide 的唯一区别是 cfg 由调用方给出；其余逐行一致。
+ * @param {object} game
+ * @param {number} seat
+ * @param {object} cfg 已解析的完整 CFG（含 mcts 字段，调用方自行决定是否关掉）
+ * @param {object} [styleKnobs] 透传给 MCTS 子路径（本函数自身不再重复覆盖）
+ * @param {number|string} [tier] 仅当 cfg.mcts 为真时透传 brainTier，保持递归防护
+ */
+export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
   // 残局精确求解（tier>=4）：手数≤8 且其余≤12 时试解；明显优于启发式首选才采用
   if (cfg.mcts && cfg.endgame) {
     const eg = solveEndgame(game, seat, game.level);
@@ -420,7 +432,18 @@ export function decide(game, seat, tier = 2, styleKnobs) {
     && (game.hands[seat]?.length ?? 99) <= BELIEF_MCTS_HAND_MAX;
   // 4/5 档走 IS-MCTS（信息集蒙特卡洛），1~3 档保持原启发式作对照
   if (cfg.mcts) {
-    const opts = { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919, styleKnobs };
+    // L1-4：候选种子改用本次档位的 cfg（剥掉 mcts，防止 decide → decideMCTS → 种子 → 递归）。
+    // 原先硬编码 tier3，丢弃了 tier4/5 自己的 noise/thrift/bombFloor/tieEps。
+    // 只影响「候选种子」，rollout 仍固定 tier2 且不接风格（治理 §七 中立性）。
+    const brainTier = Math.max(1, Math.min(5, Math.floor(Number(tier) || 2)));
+    // A/B 开关（默认开 = 新行为）。GD_SEED_TIER=3 复现 L1-4 之前的候选种子（恒 tier3）。
+    // 只供 tools/ab_seedtier.mjs 配对镜像使用；生产不设置该 env，行为不变。
+    const seedTierOverride = process.env.GD_SEED_TIER ? Math.max(1, Math.min(5, Number(process.env.GD_SEED_TIER) || 3)) : null;
+    const seedCfg = seedTierOverride
+      ? { ...(CFG[seedTierOverride] || CFG[3]), mcts: false, mctsWorlds: 0, mctsBudget: 0 }
+      : { ...cfg, mcts: false, mctsWorlds: 0, mctsBudget: 0 };
+    const opts = { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919,
+      brainTier, seedCfg, styleKnobs };
     // 残局且信念可用才切换采样源；否则沿用 MCTS 的均匀采样（无偏基线）
     if (beliefUsable) {
       const bw = makeBeliefWorld(belief.belief, game, seat);

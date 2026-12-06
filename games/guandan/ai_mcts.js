@@ -12,7 +12,7 @@
 //   · 单步有时间上限，超时用已有采样结果，不阻塞对局
 //   · 收益信号用「我离走完还差几手」（estimateHands），而非「这手牌大不大」
 
-import { enumeratePlays, estimateHands, decide as heuristicDecide, setRng, shouldYieldToPartner } from './ai.js';
+import { enumeratePlays, estimateHands, decide as heuristicDecide, decideWithCfg, setRng, shouldYieldToPartner, CFG as AI_CFG } from './ai.js';
 import { buildDeck } from './rules.js';
 import { powerOf } from './evaluation.js';
 import { play as gamePlay, PHASE } from './game.js';
@@ -27,6 +27,32 @@ const VALUE_W_UNFINISHED = 0.6;
 const VALUE_W_FINISHED = 0.2;
 
 const BOMB = new Set(['bomb', 'four_kings', 'straight_flush']);
+
+/**
+ * L1-4：取「该档的候选种子配置」—— 复制档位 CFG，并强制关掉 mcts。
+ * 为什么必须关：候选种子走的是启发式打分，若把 mcts:true 原样带进去，
+ * ai.js 会再进 MCTS 分支 → decideMCTS → 候选种子 → … 无限递归（实测栈溢出）。
+ * 这样 tier4/5 能吃到本档的 noise/thrift/bombFloor/tieEps，但不再自搜。
+ */
+export function seedCfgFor(tier) {
+  const t = Math.max(1, Math.min(5, Math.floor(Number(tier) || 3)));
+  return { ...(AI_CFG[t] || AI_CFG[3]), mcts: false, mctsWorlds: 0, mctsBudget: 0 };
+}
+// 候选种子专用入口：以显式 cfg 打分，并**在本地重放风格覆盖**。
+// 注意：decideWithCfg 收到的是已解析 cfg，不会再走 effectiveCfg，
+// 所以这里必须自己应用覆盖集，否则风格会在种子路径上被静默丢弃（L1-2 的效果回退）。
+// 规则与 ai.js effectiveCfg 保持一致：只接受 CFG 里真实存在的键，原值替换，并做 blockAt→bombGuard 联动。
+const SEED_KNOB_KEYS = ['bombFloor', 'blockAt', 'teamplay', 'thrift', 'noise'];
+function heuristicDecideWithCfg(game, seat, cfg, styleKnobs) {
+  const merged = { ...cfg };
+  if (styleKnobs && typeof styleKnobs === 'object') {
+    for (const k of SEED_KNOB_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(styleKnobs, k)) merged[k] = styleKnobs[k];
+    }
+    if (merged.blockAt > 0) merged.bombGuard = true;
+  }
+  return decideWithCfg(game, seat, merged, null, 3);
+}
 let DECK_CACHE = null;
 function fullDeck() {
   if (!DECK_CACHE) DECK_CACHE = buildDeck();
@@ -594,7 +620,22 @@ export function decideMCTS(game, seat, opts = {}) {
 
   // L1-2：候选启发式用本次决策的 styleKnobs（若调用方传入），让风格真的影响
   // tier4/5 的 MCTS 候选集；rollout 内部策略仍固定 tier2，不接风格（中立世界）。
-  const heur = heuristicDecide(game, seat, 3, opts.styleKnobs);
+  // L1-4：候选种子改用**本次调用的真实档位**（opts.brainTier，由 ai.js 传入），
+  //   原先硬编码 3，等于 tier4/5 的候选启发式永远按 tier3 的 CFG 打分，
+  //   档位自己的 noise/thrift/bombFloor/tieEps 被丢弃 —— 与「智力档决定怎么想」相悖。
+  //
+  // ⚠️ 两个必守的边界（本会话实测踩到）：
+  //   1. **绝不能直接把 tier4/5 传给 heuristicDecide**：那等于让候选种子再进一次 MCTS 分支
+  //      （CFG[4/5].mcts === true），decide → decideMCTS → decide … 无限递归直到栈溢出。
+  //      tier3 之所以"碰巧安全"，正因为它 mcts:false。
+  //   2. **剥离 MCTS 后取该档的值**：用 seedCfgFor(tier) 复制该档 CFG 并把 mcts 关掉，
+  //      让候选种子吃到本档的 noise/thrift/bombFloor/tieEps，但不再自搜。
+  //   未传 brainTier 时兜底 3 = 旧行为，旧调用方零行为变化。
+  const brainTier = opts.brainTier ?? 3;
+  const seedCfg = opts.seedCfg || null;
+  const heur = seedCfg
+    ? heuristicDecideWithCfg(game, seat, seedCfg, opts.styleKnobs)
+    : heuristicDecide(game, seat, brainTier, opts.styleKnobs);
   if (heur && heur.cards) {
     const ids = new Set(heur.cards.map((c) => c.id));
     const match = opts2.find((o) => o.cards.length === heur.cards.length

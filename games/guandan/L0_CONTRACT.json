@@ -6,12 +6,12 @@
     "games/guandan/ai_mcts.js": {
       "level": "P-1",
       "role": "v1 搜索核心（受保护参考实现）",
-      "sha256": "f5bdaa55e7ccb15e7461e7f86cc6f732bb40575937128063dd18c6779cbce6a5"
+      "sha256": "c418e7bf6383cba6556343a1fcbaf25a1904da60d12c0237287661a14d948e89"
     },
     "games/guandan/ai.js": {
       "level": "P-1",
       "role": "v1/v2 共用决策底座",
-      "sha256": "d3b72a661526e8aba8a92d39ad05a669517336b60f8efbbe9e136e0dd0291cf2"
+      "sha256": "e3b2fbab844d8487395ee7dc8faaf573d451af92dea8b0c50dec1a150eb0dc9b"
     },
     "games/guandan/belief.js": {
       "level": "P-1",
