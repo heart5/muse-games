@@ -1,7 +1,7 @@
 // WebSocket 实时对战
 import { WebSocketServer } from 'ws';
 import { verifyToken } from './auth.js';
-import { Lobby } from './lobby.js';
+import { Lobby, DEFAULT_ROOM_STYLE } from './lobby.js';
 import { avatarChar } from './account.js';
 import { play, PHASE, submitTribute, aiTributeCard } from '../games/guandan/game.js';
 import { decideWith, decideWithAxes, getEngine } from '../games/guandan/engines/index.js';
@@ -121,7 +121,7 @@ function handleMessage(ws, msg) {
         break;
 
       case 'create_room': {
-        const room = lobby.create({ host: ws.user, level: msg.level || '2', aiTier: msg.aiTier, aiEngine: msg.aiEngine || 'v1', aiStyle: msg.aiStyle || 'aggressive', aiStyleOnTimeout: !!msg.aiStyleOnTimeout });
+        const room = lobby.create({ host: ws.user, level: msg.level || '2', aiTier: msg.aiTier, aiEngine: msg.aiEngine || 'v1', aiStyle: msg.aiStyle || DEFAULT_ROOM_STYLE, aiStyleOnTimeout: !!msg.aiStyleOnTimeout });
         const host = freshProfile(ws.userId) || { nickname: ws.user.nickname, avatar: avatarChar(ws.user.avatar) };
         room.seats[0] = {
           userId: ws.userId,
@@ -539,7 +539,7 @@ function scheduleAITurn(room) {
     let action = sug ? sug.action : 'pass';
     let cards = null;
     if (room.aiStyleOnTimeout) {
-      const style = normalizeStyle(room.aiStyle ?? 'balanced');
+      const style = normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE);
       const mv = decideWithAxes(room.engine || 'v1', room.game, seat, 5, style);
       action = mv.action === 'play' ? 'play' : 'pass';
       cards = action === 'play'
@@ -621,10 +621,12 @@ function scheduleAI(room) {
       if (room.status === 'paused') return;
       if (room.game.currentSeat !== seat) return;
       // L1-3：AI 行动走三轴接口（strength×style×engine）。style 取值顺序
-      // p.style（lobby 开局写入）→ room.aiStyle → 'balanced'，再经 normalizeStyle 归一，
-      // 任何脏值（null/数字/原型键/怪对象）都回退 balanced，绝不抛错。
+      // p.style（lobby 开局写入）→ room.aiStyle → DEFAULT_ROOM_STYLE（房间业务默认），
+      // 再经 normalizeStyle 归一，任何**脏值**（null/数字/原型键/怪对象）都回退
+      // capabilities.DEFAULT_STYLE=balanced（内核清洗默认，恒等），绝不抛错。
+      // 两层兜底刻意不同：没人选过 → 房间默认（业务）；值坏了 → 中立（清洗）。
       // 当前 aggressive/conservative 是空占位 → 传 style 与不传逐字节等价（零行为变化）。
-      const style = normalizeStyle(p.style ?? room.aiStyle ?? 'balanced');
+      const style = normalizeStyle(p.style ?? room.aiStyle ?? DEFAULT_ROOM_STYLE);
       const mv = decideWithAxes(room.engine || 'v1', room.game, seat, p.aiTier ?? room.aiTier ?? 2, style);
       const res = play(room.game, seat, mv.cards, mv.action);
       if (res.ok) afterAction(room, res);

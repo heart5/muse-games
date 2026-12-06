@@ -54,7 +54,12 @@ export function decideWith(id, game, seat, tier = 2, styleKnobs) {
  * L1-1 里决策层（v1/v2）允许暂时忽略第 5 参 → 零行为变化；
  * L1-2 起由决策层消费。**当前 style 仍不影响任何决策结果。**
  */
-export function decideWithAxes(id, game, seat, strength = 2, style = 'balanced') {
+export function decideWithAxes(id, game, seat, strength = 2, style) {
+  // L1-3b：style **不再有默认值**（原为 'balanced'）。不传 = 调用方漏传风格，直接报错。
+  // 原因（见 reports L1-3b）：引擎层既不知道「房间业务默认（platform/lobby.js DEFAULT_ROOM_STYLE
+  // = aggressive）」，也不该冒充「内核清洗默认（capabilities.DEFAULT_STYLE = balanced）」。
+  // 默认值放在引擎层会让两种语义在无人察觉时互相顶替——正是 L1-3b 要消除的分叉。
+  if (style === undefined) throw new TypeError('decideWithAxes: style 必传（房间风格或 capabilities.DEFAULT_STYLE）');
   const tier = strengthToTier(strength);
   const styleKnobs = resolveStyleKnobs(style); // 覆盖集；balanced → {}（恒等）
   return decideWith(id, game, seat, tier, styleKnobs);

@@ -7,6 +7,7 @@
 //   3. 存的是快照而非事件流：恢复时直接替换，逻辑简单、不怕中间状态。
 
 import { PHASE } from '../games/guandan/game.js';
+import { DEFAULT_ROOM_STYLE } from './lobby.js';   // 房间业务默认（≠ 内核清洗默认 balanced）
 
 const SNAPSHOT_VERSION = 1;
 
@@ -38,9 +39,9 @@ export function snapshotRoom(room) {
     aiTier: room.aiTier,
     engine: room.engine ?? 'v1',
     // L1-3：风格与托管风格开关必须随封盘一起存。此前快照没有这两个字段，
-    // 恢复后 aiStyle 变 undefined → 座位 k.style 为 null 时回退 balanced，
+    // 恢复后 aiStyle 变 undefined → 座位 p.style 为 null 时静默落到内核清洗默认 balanced，
     // 开启过 aiStyleOnTimeout 的房间也会静默丢开关。旧快照缺字段时按默认值兜底。
-    aiStyle: room.aiStyle ?? 'aggressive',
+    aiStyle: room.aiStyle ?? DEFAULT_ROOM_STYLE,
     aiStyleOnTimeout: !!room.aiStyleOnTimeout,
     matchId: room.matchId ?? null,   // 进行中对局的数据库行，恢复后继续更新同一行
     teamLevels: room.teamLevels,
@@ -78,7 +79,7 @@ export function restoreRoom(snap, RoomClass) {
   room.levelBefore = snap.levelBefore ?? undefined;
   room.aiTier = snap.aiTier ?? 4;
   room.engine = snap.engine ?? 'v1';
-  room.aiStyle = snap.aiStyle ?? 'aggressive';          // 旧快照没有该字段 → 与构造器默认一致
+  room.aiStyle = snap.aiStyle ?? DEFAULT_ROOM_STYLE;   // 旧快照没有该字段 → 与构造器默认一致
   room.aiStyleOnTimeout = !!snap.aiStyleOnTimeout;      // 旧快照没有 → 关（零行为变化）
   room.matchId = snap.matchId ?? null;
   room.teamLevels = snap.teamLevels || [snap.level, snap.level];

@@ -4,6 +4,19 @@ import { decide } from '../games/guandan/ai.js';
 import db from './db.js';
 import { snapshotRoom, restoreRoom } from './suspend.js';
 
+// ── 房间默认风格（业务默认值）────────────────────────────────────────
+// DEFAULT_ROOM_STYLE = 「用户没选过风格时，房间用哪个风格」——这是一个**业务选择**，
+// 沿用历史默认 aggressive（进攻性强），不是数据结论。
+//
+// 必须与 games/guandan/capabilities.js 的 DEFAULT_STYLE（= 'balanced'）刻意不同，两者不可合并：
+//   · capabilities.DEFAULT_STYLE 是**清洗默认值**：脏值/未知值的回退目标 + 恒等映射的锚点，
+//     必须中立（空覆盖集）。L1-3 保证「任何脏值 → 覆盖集为空 → 等价中立」。
+//   · DEFAULT_ROOM_STYLE 只管「没人选过」这一种情形，语言上永远是一个合法风格 id。
+// 若把内核 DEFAULT_STYLE 改成 aggressive，L1-4 填值后一个客户端脏数据就会让 AI 悄悄变激进，
+// 击穿 L1-3 的「脏值一律失效」保证。所以**不要互相引用、不要 import 内核常量来覆盖它**，
+// 也不要在 platform/ 下再写裸 'aggressive' / 'balanced' 字面量（tools/check_platform_style.mjs J 组防回流）。
+export const DEFAULT_ROOM_STYLE = 'aggressive';
+// 白名单 = 合法风格 id 清单（与内核 STYLE_IDS 同集），不是默认值；默认值见上方的 DEFAULT_ROOM_STYLE。
 const AI_STYLES = ['aggressive', 'conservative', 'balanced'];
 // 五档 AI，名称按档位分组
 const AI_TIER_NAMES = {
@@ -33,13 +46,13 @@ export function advanceLevel(lv, n) {
 let roomSeq = 1;
 
 export class Room {
-  constructor({ host, level = '2', aiTier = 4, aiEngine = 'v1', aiStyle = 'aggressive', aiStyleOnTimeout = false }) {
+  constructor({ host, level = '2', aiTier = 4, aiEngine = 'v1', aiStyle = DEFAULT_ROOM_STYLE, aiStyleOnTimeout = false }) {
     this.id = `room_${roomSeq++}`;
     this.hostId = host.id;
     this.level = level;            // 本局（一局）打的级数
     this.aiTier = Math.max(1, Math.min(5, Number(aiTier) || 4));
     this.engine = typeof aiEngine === 'string' && aiEngine ? aiEngine : 'v1'; // AI 引擎 id（默认 v1 磐石）
-    this.aiStyle = AI_STYLES.includes(aiStyle) ? aiStyle : 'aggressive'; // AI 风格偏好（展示/命名，强度由档位决定）
+    this.aiStyle = AI_STYLES.includes(aiStyle) ? aiStyle : DEFAULT_ROOM_STYLE; // AI 风格偏好（展示/命名，强度由档位决定）
     // L1-3（C 方案）：托管时是否按房间风格出牌。默认关。
     // 关：真人回合建议 + 托管都用中立 tier5（decideWith）；
     // 开：建议仍中立，只有「玩家 20 秒未操作、服务端代出」那一手改用 decideWithAxes(..., aiStyle)。
@@ -351,7 +364,7 @@ export class Room {
         level: this.level,
         aiTier: this.aiTier,
         aiEngine: this.engine || 'v1',
-        aiStyle: this.aiStyle || 'aggressive',
+        aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
         aiStyleOnTimeout: !!this.aiStyleOnTimeout,
         // 设置权限（前端据此渲染只读态）：房主+无对局=全可编辑；房主+对局中=仅档位/引擎/托管风格可改
         settingsEditable: this.hostId === forUserId && (this.status === 'waiting' || this.status === 'finished' || this.status === 'paused'),
@@ -370,7 +383,7 @@ export class Room {
         passed: !!this.passed,
         lastWinTeam: this.lastWinTeam,
         aiTier: this.aiTier,
-        aiStyle: this.aiStyle || 'aggressive',
+        aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
         aiStyleOnTimeout: !!this.aiStyleOnTimeout,
         pausedAt: this.pausedAt,
         pausedBy: this.pausedBy,
@@ -385,7 +398,7 @@ export class Room {
       level: g.level,
       // L1-3（C）：对局中也要下发这两个值——前端据此渲染「风格只读 + 托管开关可改」
       aiTier: this.aiTier,
-      aiStyle: this.aiStyle || 'aggressive',
+      aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
       aiStyleOnTimeout: !!this.aiStyleOnTimeout,
       seats: this.seats.map((s, i) => ({
         seat: i,
@@ -419,7 +432,7 @@ export class Room {
       lastWinTeam: this.lastWinTeam,
       aiTier: this.aiTier,
       aiEngine: this.engine || 'v1',
-      aiStyle: this.aiStyle || 'aggressive',
+      aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
       settingsEditable: this.hostId === forUserId && this.status === 'paused',
       liveEditable: this.hostId === forUserId && this.status === 'playing',
       pausedAt: this.pausedAt,
