@@ -176,8 +176,26 @@ Environment=GD_CAPTURE_FILE=/home/baiyefeng/style-capture.jsonl
 
 1. prod 7001 建房间，**AI 等级选 2**（`aiTier=2`）；
 2. 真人坐席，正常打 **6–10 局**；
-3. 跑 `bash /root/workspace/MUSE/guandan/pull-and-scan.sh`（拉取+自检+扫描）；
-4. 样本 ≥200/旋钮/档位才允许给候选值。
+3. 用 `scp`（不要用 ssh 重定向，实测会拿到 0 字节）拉样本：
+   `scp -O -o ProxyCommand=none -P 12403 -i ~/.ssh/id_ed25519 baiyefeng@149.30.242.156:/home/baiyefeng/style-capture.jsonl /tmp/sc.jsonl`
+4. 跑 `node tools/style_scan.mjs --in /tmp/sc.jsonl --tier 2 --min 200`；
+5. 样本 ≥200/旋钮/档位才允许给候选值。
+
+### 5.6 首批线上样本实测（2026-12-06 22:25，20 条）
+
+| 项 | 值 | 判读 |
+|---|---|---|
+| roomTier | 20/20 = 2 | 打局档位正确 |
+| tier（建议档） | 20/20 = 5 | 符合设计 |
+| engine | 20/20 = **v2** | v2 也透传 styleKnobs 到 core，口径可用；但敏感度与 v1 不同，分析时须按 engine 分组 |
+| 四家手牌齐全 | 20/20 | 局面可完整重建 |
+| 有 lastPlay | 15/20 | 其余为领出局面，正常 |
+| tier5 建议 vs 真人 match | 25.0% (5/20) | 真人不总跟建议——正是校准需要的分歧信号 |
+| tier2 空覆盖 vs 真人 | 30.0% (6/20) | 同口径基线 |
+| 旋钮 Δ | `teamplay:false` **−15.0pt**，其余 0 | 证明旋钮已生效（修正接口 bug 后）；其余旋钮在这 20 样本中未触发 |
+
+**样本量结论**：20 条只有 6 个命中基线，各旋钮多在 1–3 个决策上有影响，**远不足以定值**。
+需继续打到 200+。
 
 ---
 
@@ -193,6 +211,8 @@ Environment=GD_CAPTURE_FILE=/home/baiyefeng/style-capture.jsonl
 | 6 | 在 ws.js 新增 `DEFAULT_ROOM_STYLE` 引用 → 平台自检 BAD | 记原始 `room.aiStyle`，归一化留给离线端 |
 | 7 | 提交时间戳写成"未来时间" | 用已发生的真实时间；且**先提交再重启**，保证进程晚于提交 |
 | 8 | `pgrep -f` 抓到 7002 旧进程误判环境 | 按 PID 逐个读 `/proc/<pid>/environ` 核对 PORT |
+| 9 | **扫描脚本用 `decideWithCfg(cfg, knobs)` → 所有旋钮 Δ 全为 0** | `decideWithCfg` 收的是已算好的 cfg，**会丢弃 styleKnobs**；校准必须调 `decide(g, seat, tier, knobs)`（内部 `effectiveCfg` 才应用覆盖）。自检：任一旋钮应产生非零 Δ，全 0 即接口用错 |
+| 10 | `room.engine` 可能是 `v2`，但校准网格取自 v1 的 CFG | 采集已记 `engine` 字段；分析前先核对 engine 分布，v1/v2 不可混算 |
 
 ---
 
