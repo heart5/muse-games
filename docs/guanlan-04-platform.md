@@ -64,11 +64,19 @@ curl localhost:7002/api/health
 
 ## 五、集群跑分
 
-`tools/cluster.mjs` → SSH fanout → `tools/worker.mjs` → `arena_core.mjs` → `runRange`。
+调度器为公用件 `/root/workspace/dsh-cluster/bin/cluster.mjs`（2026-12-08 切换，
+从本项目 `tools/cluster.mjs` 迁出；240 局 v1/v2 双验证逐位一致，快约 15%）。链路：
 
-节点：本机 proot / Pixel6Pro / WSL(i7) / 恒创云HCX / P50Pro。
-HCX 自托管用 hostname 检查跳过（否则本地与远端写同一目录 `~/gdcluster/<hash>` 冲突，
-40 局跑出 52.5% 错误结果，加 hostname skip 后恢复 47.5%）。
+`dsh-cluster/bin/cluster.mjs` → SSH fanout（按 `config/nodes.json` 权重切段）→
+`tools/worker.mjs` → `arena_core.mjs` → `runRange` → 汇总。
+
+节点清单在 `dsh-cluster/config/nodes.json`（当前：本机 proot / Pixel6Pro / WSL(i7) /
+恒创云HCX / P50Pro / 腾讯云TC）。LAN/跳板、自机检测、env 透传均由该配置声明。
+- 不在同一 WiFi 时须 `DSH_CLUSTER_LAN=0`（Pixel6Pro LAN 直连不通，走跳板）。
+- HCX 自托管用 hostname 检查跳过（否则本地与远端写同一目录 `~/dshcluster/<hash>` 冲突，
+  40 局跑出 52.5% 错误结果，加 hostname skip 后恢复 47.5%）。
+- 节点掉线不补局，门禁看 JSON 的 `games` 字段是否等于请求局数。
+- 旧 `tools/cluster.mjs` 保留作回退（已标 deprecated），归档文档历史引用不改。
 
 ## 六、测试隔离（强制）
 

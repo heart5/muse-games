@@ -60,6 +60,7 @@
 | `P1-tribute-l0-kickoff-instruction.md` | 启动指令 | 贡还上移 L0 的自包含指令（含 plan-first 停顿与集群记账） | — |
 | `P1-tribute-l0-plan.md` | 方案 | 定单一入口 + A/B 设计；实测发现对 v1 无正收益 | A/B 49.5%（中性） |
 | `P1-tribute-l0-report.md` | 实现交付 | 贡还规则/选牌/策略/状态推进全上移 L0，六调用方统一入口；行为逐字节等价 | 契约 20/20；baseline 480 局 45.5% PASS |
+| `P1-cluster-switch-report.md` | 实现交付 | 跨机调度切到公用件 dsh-cluster；v1/v2 240 局逐位一致，env 透传验证通过 | 480 局门禁 45.6% PASS；`--cluster-bin legacy` 可回退 |
 
 ## 报告中的关键更正（务必记住）
 

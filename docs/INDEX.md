@@ -50,8 +50,10 @@
 
 详见 `reports/L2-1-case-hypothesis-report.md`。
 
-## 五、一句话现状（2026-12-07）
+## 五、一句话现状（2026-12-08）
 
 四层架构 L0 已收官、L1 三轴通道全线打通并**主体收官**；conservative 已用两批独立真人样本
 （362 + 382 = 744 条）交叉验证，`{bombFloor:0.8, noise:0.16}` 维持不变；aggressive 仍空（拒绝猜值）。
-线上行为受控变更仅 conservative 一处。下一步：若要做 aggressive，需刻意激进打法样本另做采集。
+线上行为受控变更仅 conservative 一处。P1 贡还策略已上移 L0（契约 20/20）；跨机跑分已切到
+公用件 `dsh-cluster`（v1/v2 双验证逐位一致，`--cluster-bin legacy` 可回退）。
+下一步 P1 引擎重塑：阶段 0 立标尺 → 阶段 1 rollout 内部增强。若要做 aggressive，需刻意激进打法样本另做采集。

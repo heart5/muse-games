@@ -45,17 +45,33 @@ R0 后两端 hash/tree 逐字节一致，L1-1 又剔除了「机器忙闲」这�
 - **唯一可以在 prod 碰数据的场景**：取真实对局样本做分析（如 L1-4 错牌校准）——
   也是拉脱敏快照到 dev 分析，不在生产上跑计算。
 
-## 2. 集群跑分（可直接用，无需配置）
+## 2. 集群跑分（2026-12-08 已切到公用件 dsh-cluster）
+
+调度器已由本项目 `tools/cluster.mjs` 切到公用件 `/root/workspace/dsh-cluster/`（跨项目复用，
+240 局 v1/v2 双验证逐位一致，快约 15%）。业务代码 `worker.mjs`/`arena_core.mjs` 零改动。
 
 ```bash
-node tools/cluster.mjs --probe                                  # 探测节点
-node tools/cluster.mjs --games 120 --tiers 3,5                  # 跨机跑
-node tools/cluster.mjs --games 480 --tiers 3,5 --engine v2      # 指定引擎
+DSH=/root/workspace/dsh-cluster/bin/cluster.mjs
+DSH_CLUSTER_LAN=0 node $DSH --root /root/workspace/MUSE/guandan/muse-games --probe
+DSH_CLUSTER_LAN=0 node $DSH --root /root/workspace/MUSE/guandan/muse-games \
+  --task bench --games 120 --tiers 3,5 --engine v1
+DSH_CLUSTER_LAN=0 node $DSH --root /root/workspace/MUSE/guandan/muse-games \
+  --task bench --games 480 --tiers 3,5 --engine v2
+# 便捷入口（baseline 自动选新包）：node tools/baseline.mjs --games 480 --json
+# 回退老包：node tools/baseline.mjs --games 480 --cluster-bin legacy
 ```
-节点（`tools/cluster.mjs` 内 `NODES`）：本机proot / Pixel6Pro / WSL(i7) / 恒创云HCX / P50Pro。
-- **HCX 自机与远端同一台机**：`cluster.mjs` 已按 `hostname` 自动跳过远端 HCX 节点，勿手动改。
-- Pixel6Pro 可能离线（依赖手机隧道），失败会被容错重分配，不阻塞。
-- 收益：120 局约 5 分钟（单机要 5+ 分钟以上，集群并行显著更快）。
+
+节点清单以 `dsh-cluster/config/nodes.json` 为准（当前：本机proot / Pixel6Pro / WSL(i7) /
+恒创云HCX / P50Pro / 腾讯云TC）；LAN/跳板、自机检测、env 透传也都在该配置里。
+- **不在 192.168.60.x 网段时必须 `DSH_CLUSTER_LAN=0`**（Pixel6Pro LAN 直连不通，走跳板）。
+- **HCX 自机检测**：按 `hostname` 自动跳过远端 HCX，避免写同一 `~/dshcluster/<hash>` 竞态，勿手动改。
+- **节点失败不补局**：掉线节点的份额直接丢弃，**不会重分配**。所以门禁必须看 JSON 里的
+  `games` 字段是否等于请求局数；不足就重跑（曾出过 480 请求只产出 94 局）。
+- 每次跑完按 `docs/cluster-usage.jsonl` 记账（时间/用途/局数/节点/耗时/结果/hash）。
+- 收益：120 局约 1~5 分钟（视在线节点数），集群并行显著快于单机。
+
+**遗留文件**：`tools/cluster.mjs` 保留作回退路径（头部已标 deprecated），勿删。
+归档文档 `docs/archive/*.md` 中的 `cluster.mjs` 是历史快照，保持原样。
 
 ## 3. 双端同步（R0 做法，必须照抄）
 

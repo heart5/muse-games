@@ -2,9 +2,15 @@
 // 固化「当前确定性基线」一条命令（铁律 11 落地 / Artifact 化）。
 //
 // 用法: node tools/baseline.mjs [--games 480] [--tiers 3,5] [--json] [--no-assert]
+//       [--cluster-bin <path>]
 //
-// 口径：直接调用 cluster.mjs（mctsBudget=1e9 + 配对镜像 + 归属自检均由
+// 口径：调用集群调度器（mctsBudget=1e9 + 配对镜像 + 归属自检均由
 // arena_core.mjs / eval_core.mjs 保证），输出 tier 胜率 / 局数 / err / 代码 hash / 耗时。
+//
+// 调度器二选一（2026-12-08 切换）：
+//   默认 = dsh-cluster 公用件（/root/workspace/dsh-cluster/bin/cluster.mjs），快约 15%；
+//   --cluster-bin legacy = 旧的 tools/cluster.mjs（回退路径，保留不删）。
+//   两者 240 局 v1/v2 实测逐位一致，见 reports/P1-cluster-switch-report.md。
 // 读取 docs/baseline.json 做门禁断言（可用 --no-assert 跳过，用于重立基线）。
 // 确定性口径；权威基线见治理简报 §31。
 
@@ -23,6 +29,20 @@ const GAMES = arg('games', '480');
 const TIERS = arg('tiers', '3,5');
 const AS_JSON = process.argv.includes('--json');
 const NO_ASSERT = process.argv.includes('--no-assert');
+
+// ── 调度器选择（2026-12-08 从 tools/cluster.mjs 切到 dsh-cluster 公用件）──
+// DSH_CLUSTER_BIN 环境变量同 --cluster-bin 等效；'legacy' 回退旧包。
+// 公用件在掼蛋仓库之外（跨项目复用），所以用绝对路径而不是 join(ROOT, ...)。
+const DSH_CLUSTER_BIN = '/root/workspace/dsh-cluster/bin/cluster.mjs';
+const LEGACY_BIN = 'tools/cluster.mjs';
+const CLUSTER_SEL = arg('cluster-bin', process.env.DSH_CLUSTER_BIN || 'dsh');
+const USE_LEGACY = CLUSTER_SEL === 'legacy';
+const CLUSTER_BIN = USE_LEGACY ? join(ROOT, LEGACY_BIN) : (CLUSTER_SEL === 'dsh' ? DSH_CLUSTER_BIN : CLUSTER_SEL);
+
+// 新包要求显式 --root；老包以 cwd 为根（stdin 的 cwd 已是 ROOT，两者等价）。
+const CLUSTER_ARGS = USE_LEGACY
+  ? [CLUSTER_BIN, '--games', GAMES, '--tiers', TIERS]
+  : [CLUSTER_BIN, '--root', ROOT, '--task', 'bench', '--games', GAMES, '--tiers', TIERS];
 
 function codeHash() {
   // 优先 git HEAD（两端均可读）；失败则对核心源码做内容 hash。
@@ -44,11 +64,11 @@ catch { /* 无基线卡时只出数、不断言 */ }
 
 if (!AS_JSON) {
   console.log(`确定性口径基线 | games=${GAMES} tiers=${TIERS} | 代码hash=${HASH}`);
-  console.log('权威基线见治理简报 §31；mctsBudget=1e9 + 配对镜像 + 归属自检（cluster.mjs 口径）');
+  console.log(`权威基线见治理简报 §31；mctsBudget=1e9 + 配对镜像 + 归属自检（${USE_LEGACY ? 'legacy cluster.mjs' : 'dsh-cluster'} 口径）`);
 }
 const t0 = Date.now();
 
-const child = spawn(process.execPath, [join(ROOT, 'tools/cluster.mjs'), '--games', GAMES, '--tiers', TIERS], {
+const child = spawn(process.execPath, CLUSTER_ARGS, {
   cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
 });
 let buf = '';
