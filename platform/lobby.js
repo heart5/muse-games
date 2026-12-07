@@ -43,7 +43,37 @@ export function advanceLevel(lv, n) {
   return LEVEL_SEQ[i];
 }
 
+// 房间编号：进程内自增。**重启后会归 1，必须避开库里已存在的房间号**，
+// 否则新建房间会与 loadSuspended() 恢复出来的封盘房间撞同一个 id：
+// this.rooms.set(sameId, newRoom) 覆盖旧房间，前端 currentRoomId 又只有一个，
+// 表现为「新建房间后画面里混着上一局封盘的牌」（2026-12-07 用户实测上报）。
 let roomSeq = 1;
+
+/**
+ * 把 roomSeq 抬到「不小于给定下界」，保证后续分配不撞已有房间号。
+ * @param {number} n 已知最大编号；非法值忽略。
+ */
+export function bumpRoomSeq(n) {
+  const v = Number(n);
+  if (Number.isFinite(v) && v >= roomSeq) roomSeq = Math.floor(v) + 1;
+}
+
+// 从历史对局与封盘记录里找出已用过的最大房间编号。
+// 历史 matches 表可能被清空，所以也要看 suspended_rooms（封盘记录才是不撞车的关键）。
+function maxUsedRoomSeq() {
+  let max = 0;
+  const scan = (sql) => {
+    try {
+      for (const row of db.prepare(sql).all()) {
+        const m = /^room_(\d+)$/.exec(String(row.id || ''));
+        if (m) max = Math.max(max, Number(m[1]));
+      }
+    } catch { /* 表不存在或查询失败：忽略，不影响启动 */ }
+  };
+  scan('SELECT DISTINCT room_id AS id FROM matches');
+  scan('SELECT id FROM suspended_rooms');
+  return max;
+}
 
 export class Room {
   constructor({ host, level = '2', aiTier = 4, aiEngine = 'v1', aiStyle = DEFAULT_ROOM_STYLE, aiStyleOnTimeout = false }) {
@@ -459,10 +489,17 @@ export class Room {
 export class Lobby {
   constructor() {
     this.rooms = new Map();
+    // 启动即校正房间编号上限：否则重启后 room_1 会与库里恢复的封盘 room_1 撞车。
+    bumpRoomSeq(maxUsedRoomSeq());
   }
 
   create({ host, level, aiTier, aiEngine, aiStyle, aiStyleOnTimeout }) {
     const room = new Room({ host, level, aiTier, aiEngine, aiStyle, aiStyleOnTimeout });
+    // 兜底防撞：极端情况（并发创建 / 外部写入）下若仍撞到内存里已有房间，
+    // 继续往后找空闲编号，绝不用新房间覆盖已存在的房间。
+    while (this.rooms.has(room.id)) {
+      room.id = `room_${roomSeq++}`;
+    }
     this.rooms.set(room.id, room);
     return room;
   }
@@ -527,6 +564,8 @@ export class Lobby {
           continue;
         }
         this.rooms.set(room.id, room);
+        // 恢复出来的房间号也要抬高序列，后续新建房间才不会撞上它。
+        bumpRoomSeq(maxUsedRoomSeq());
         loaded++;
       } catch (e) {
         console.error(`[suspend] 房间 ${row.id} 解析失败`, e.message);
