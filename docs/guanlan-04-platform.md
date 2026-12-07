@@ -96,6 +96,13 @@ curl localhost:7002/api/health
 
 ```bash
 node tools/check_platform_style.mjs --e2e --games 1   # 真实对局 E2E（临时 DB + 空闲端口）
+node tools/check_deploy_safety.mjs                    # 生产 JWT secret 启动校验兜底（静态门禁）
 L13_STYLE_TIMEOUT=1 ...                               # 覆盖托管开关开路径
 ```
 E2E 支撑脚本 `tools/_platform_e2e.mjs` 支持 `--port` 打外部实例（如 prod 7002）。
+
+> **JWT secret 安全**：`platform/auth.js` 的 `assertProdSecret()` 在 `NODE_ENV=production` 时
+> 强制要求显式设置且长度 ≥32 的 `JWT_SECRET`（默认值/缺失即 `process.exit(1)`），
+> `platform/server.js` 启动即调用。dev/test 不触发。`check_deploy_safety.mjs` 静态确认
+> 这条兜底链存在，防止后续改动把它删掉。部署时 secret 由 systemd unit 的
+> `Environment=JWT_SECRET=` 提供（deploy.sh 用 `openssl rand -hex 32` 生成）。

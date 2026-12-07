@@ -3,9 +3,7 @@ import { WebSocketServer } from 'ws';
 import { verifyToken } from './auth.js';
 import { Lobby, DEFAULT_ROOM_STYLE } from './lobby.js';
 import { avatarChar } from './account.js';
-import { play, PHASE, submitTribute, aiTributeCard } from '../games/guandan/game.js';
-import { decideWith, decideWithAxes, getEngine } from '../games/guandan/engines/index.js';
-import { normalizeStyle } from '../games/guandan/capabilities.js';
+import { play, PHASE, submitTribute, aiTributeCard, decideWith, decideWithAxes, getEngine, normalizeStyle } from '../games/guandan/index.js';
 import { captureSuggestion, captureHumanAction, cancelCapture } from './style_capture.js';
 import { performance } from 'node:perf_hooks';
 import db from './db.js';
@@ -13,6 +11,14 @@ import db from './db.js';
 const lobby = new Lobby();
 // userId -> Set(ws)
 const userSockets = new Map();
+
+// ── WS 入口保护：消息大小 + 频率上限（防恶意客户端打爆 event loop）──
+// 阈值经 env 可配，便于线上调优。正常掼蛋消息 <2KB、每秒按不了 30 次，不会误伤。
+// 注：这里的 Date.now() 只用于限流窗口，不参与任何 AI 决策分支——铁律 12（决策路径禁读墙上时钟）不适用。
+const WS_MAX_MSG_BYTES = Number(process.env.WS_MAX_MSG_BYTES || 16384);   // 16KB
+const WS_MAX_MSG_PER_SEC = Number(process.env.WS_MAX_MSG_PER_SEC || 30);  // 每用户每秒 30 条
+// userId -> { start, count }，固定 1 秒窗口
+const msgRate = new Map();
 
 export function attachWebSocket(server) {
   const wss = new WebSocketServer({ server, path: '/ws' });
@@ -46,6 +52,24 @@ export function attachWebSocket(server) {
     send(ws, { type: 'rooms', rooms: lobby.list(userId) });
 
     ws.on('message', (raw) => {
+      // 1) 单条大小上限：超大包直接关连接（1009 = message too big）
+      if (raw.length > WS_MAX_MSG_BYTES) {
+        console.warn(`[ws] 用户 ${userId} 消息过大 ${raw.length}B，关闭连接`);
+        ws.close(1009, 'message too big');
+        return;
+      }
+      // 2) 每用户频率上限：固定 1 秒窗口，超限关闭（1008 = policy violation）
+      const now = Date.now();
+      let rate = msgRate.get(userId);
+      if (!rate || now - rate.start >= 1000) {
+        rate = { start: now, count: 0 };
+        msgRate.set(userId, rate);
+      }
+      if (++rate.count > WS_MAX_MSG_PER_SEC) {
+        console.warn(`[ws] 用户 ${userId} 消息超频 ${rate.count}/s，关闭连接`);
+        ws.close(1008, 'rate limit');
+        return;
+      }
       let msg;
       try {
         msg = JSON.parse(raw.toString());
@@ -75,6 +99,9 @@ export function attachWebSocket(server) {
       ws.isAlive = false;
       ws.ping();
     });
+    // 顺带清理过期的限流窗口条目（每用户一条，防止长期运行 Map 膨胀）
+    const cutoff = Date.now() - 1000;
+    for (const [uid, r] of msgRate) if (r.start < cutoff) msgRate.delete(uid);
   }, 25000);
   wss.on('close', () => clearInterval(interval));
 

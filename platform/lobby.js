@@ -1,6 +1,5 @@
 // 大厅与房间管理
-import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide } from '../games/guandan/ai.js';
+import { createGame, play, PHASE, decide } from '../games/guandan/index.js';
 import db from './db.js';
 import { snapshotRoom, restoreRoom } from './suspend.js';
 

@@ -56,4 +56,5 @@
 （362 + 382 = 744 条）交叉验证，`{bombFloor:0.8, noise:0.16}` 维持不变；aggressive 仍空（拒绝猜值）。
 线上行为受控变更仅 conservative 一处。P1 贡还策略已上移 L0（契约 20/20）；跨机跑分已切到
 公用件 `dsh-cluster`（v1/v2 双验证逐位一致，`--cluster-bin legacy` 可回退）。
+《架构审计》（guanlan-07）逐条落实中：第 1 件 JWT 生产 secret 启动校验已落地（`check_deploy_safety.mjs` 5/5）。
 下一步 P1 引擎重塑：阶段 0 立标尺 → 阶段 1 rollout 内部增强。若要做 aggressive，需刻意激进打法样本另做采集。

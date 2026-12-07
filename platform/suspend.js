@@ -6,7 +6,7 @@
 //   2. 游戏对象里 responders 是 Set，JSON 存不了，必须显式转换。
 //   3. 存的是快照而非事件流：恢复时直接替换，逻辑简单、不怕中间状态。
 
-import { PHASE } from '../games/guandan/game.js';
+import { PHASE } from '../games/guandan/index.js';
 import { DEFAULT_ROOM_STYLE } from './lobby.js';   // 房间业务默认（≠ 内核清洗默认 balanced）
 
 const SNAPSHOT_VERSION = 1;

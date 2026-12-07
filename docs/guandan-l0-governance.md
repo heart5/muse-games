@@ -114,9 +114,20 @@ L0 全程宣称「确定性基线、同 seed 可复现」，`baseline.mjs` 也�
 **任何基线出数，必须同时提供「同 seed 连跑两次逐字节一致」的机器证据。**
 
 ```bash
-node tools/check_determinism.mjs        # 12 组 ≈ 30–60s，纳入日常门禁
+node tools/check_determinism.mjs        # 12 组，本机实测 ≈78s
 node tools/check_determinism.mjs --groups 30   # 大改动时加样本
 ```
+
+**与 `npm test` 的分工（2026-12-08 定档）**：确定性门禁因耗时 ≈78s，
+不进默认 `npm test`，改由 `npm run test:full` 承载。具体：
+
+```bash
+npm test         # 单测 + 契约(20/20) + L0 模块(16/16)，≈1.2s，日常必跑
+npm run test:full  # 在 npm test 基础上追加确定性 12/12，改 P-1 文件后必跑
+```
+
+> 改 P-1 受保护文件（`ai_mcts.js`/`ai.js`/`belief.js`/`endgame.js`）走完事前声明+A/B 后，
+> 提交前**必须**跑 `npm run test:full`，不能只跑 `npm test`。
 
 判定口径：对每组 `(seed, tiers)` 跑两遍完整对局，逐字节比较
 `winner / steps / history(座位+动作+牌+info) / 各家剩余手牌 / 阶段 / 结果`。

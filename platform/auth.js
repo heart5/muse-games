@@ -4,7 +4,28 @@ import jwt from 'jsonwebtoken';
 import db from './db.js';
 
 const router = express.Router();
-export const SECRET = process.env.JWT_SECRET || 'muse-games-dev-secret-change-me';
+
+// 开发期默认值。生产环境绝不能用它——公开的 secret 等于门户大开。
+const DEV_SECRET = 'muse-games-dev-secret-change-me';
+export const SECRET = process.env.JWT_SECRET || DEV_SECRET;
+
+/**
+ * 生产启动校验：NODE_ENV=production 时，secret 必须是显式设置且非默认值的强随机串。
+ * 不通过就立即退出，避免「服务看似正常、实际任何人都能签发 token」的静默漏洞。
+ * dev/test 环境不触发，方便本地开发。
+ */
+export function assertProdSecret() {
+  if (process.env.NODE_ENV !== 'production') return;
+  const s = process.env.JWT_SECRET;
+  if (!s) {
+    console.error('[auth] 致命：生产环境未设置 JWT_SECRET，拒绝启动。请在 systemd unit 或 EnvironmentFile 中配置强随机 secret。');
+    process.exit(1);
+  }
+  if (s === DEV_SECRET || s.length < 32) {
+    console.error('[auth] 致命：生产环境 JWT_SECRET 为默认值或过短（<32 字符），拒绝启动。请用 openssl rand -hex 32 生成。');
+    process.exit(1);
+  }
+}
 
 // 会话 id：写进 token，用于「登录设备管理」精确踢人
 export function makeSessionId() {
@@ -103,19 +124,13 @@ router.post('/login', async (req, res) => {
   });
 });
 
-// 当前用户
-router.get('/me', (req, res) => {
-  const auth = req.headers.authorization || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
-  if (!token) return res.status(401).json({ error: '未登录' });
-  try {
-    const payload = jwt.verify(token, SECRET);
-    const user = db.prepare('SELECT id, username, nickname, avatar FROM users WHERE id = ?').get(payload.uid);
-    if (!user) return res.status(401).json({ error: '用户不存在' });
-    res.json({ user });
-  } catch {
-    res.status(401).json({ error: '登录已过期' });
-  }
+// 当前用户：统一走 requireAuth，不再自己解析 JWT。
+// 这样 requireAuth 未来的升级（设备会话校验/审计）会自动作用到这里，
+// 且带 sid 但会话已失效的 token 也会被拦（与其他路由行为一致）。
+router.get('/me', requireAuth, (req, res) => {
+  const user = db.prepare('SELECT id, username, nickname, avatar FROM users WHERE id = ?').get(req.uid);
+  if (!user) return res.status(401).json({ error: '用户不存在' });
+  res.json({ user });
 });
 
 export function verifyToken(token) {

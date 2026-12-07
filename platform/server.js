@@ -3,12 +3,16 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import authRouter, { verifyToken } from './auth.js';
+import authRouter, { verifyToken, assertProdSecret } from './auth.js';
 import accountRouter from './account.js';
 import emailAuthRouter from './emailauth.js';
 import { attachWebSocket, lobby, resumeRestoredRoom } from './ws.js';
 import { auditOrphanMatches } from './lobby.js';
+import { getEngine, listEngines } from '../games/guandan/index.js';
 import db from './db.js';
+
+// 生产环境安全启动校验：secret 缺失/默认值/过短时立即退出（dev/test 不受影响）
+assertProdSecret();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -20,7 +24,23 @@ app.use(express.json({ limit: '256kb' }));
 app.set('trust proxy', true);
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, service: 'muse-games', time: new Date().toISOString() });
+  // 增强探活（架构审计 §四#5）：除存活外，一眼看出房间/封盘/引擎配置，
+  // 便于发现「服务活着但 AI 跑错引擎」这类隐性故障。字段均为只读、低开销。
+  // 注：契约状态不进 health —— 那是 npm test 门禁的职责；health 里放运行期快照
+  // 反而会误导（运行中文件漂移时仍显示启动值）。
+  let suspended = null;
+  try {
+    suspended = db.prepare('SELECT COUNT(*) AS n FROM suspended_rooms').get().n;
+  } catch { /* 表不存在时留 null */ }
+  res.json({
+    ok: true,
+    service: 'muse-games',
+    time: new Date().toISOString(),
+    roomsActive: lobby.rooms.size,        // 当前内存中的活跃房间数
+    suspendedRooms: suspended,            // 待恢复的封盘房数
+    engineDefault: getEngine()?.id || null, // 系统默认引擎（房间可各自覆盖）
+    engines: listEngines().map((e) => e.id), // 已注册引擎列表
+  });
 });
 
 app.use('/api/auth', authRouter);

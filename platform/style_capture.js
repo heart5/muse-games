@@ -18,7 +18,7 @@
 //   suggestedAction, suggestedCards, humanAction, humanCards, match, nCand }
 
 import { appendFileSync } from 'node:fs';
-import { resolveStyleKnobs } from '../games/guandan/capabilities.js';
+import { resolveStyleKnobs } from '../games/guandan/index.js';
 
 const ENABLED = process.env.GD_CAPTURE_STYLE === '1';
 const OUT = process.env.GD_CAPTURE_FILE || '/tmp/style-capture.jsonl';
