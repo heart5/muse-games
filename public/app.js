@@ -53,6 +53,7 @@ let pendingResumeRoomId = null;
 // 出牌按钮的 pending 锁：点击瞬间置 true 并禁用按钮，任何界面重绘都清回 false。
 // 目的：公网往返 500~1500 ms 期间给出立刻可见的反馈，并挡住连点重复提交。
 let playPending = false;
+let playPendingTimer = null;  // 出牌兜底解锁定时器（防服务端静默丢弃导致按钮卡死）
 function markPlayPending() {
   playPending = true;
   const b = document.getElementById('btn-play');
@@ -375,6 +376,17 @@ function handleWS(msg) {
       // 「恢复牌局」失败（房间不存在/已在别处恢复等）：清掉待解封标记，
       // 否则它会一直挂着，下一次进任何房间都可能被误当成待恢复目标。
       pendingResumeRoomId = null;
+      // 出牌被拒（牌点错/管不上）时服务端回 error，但**不会**广播 room，
+      // 所以不会触发 renderTable 那条解锁路径 → 按钮会永远卡在「出牌中…」。
+      // 必须在这里显式解锁。这是 2026-12-07 用户实测的 bug：
+      // 「牌点错了出不去，一直显示出牌中，只能点不要」。
+      if (playPending) {
+        playPending = false;
+        clearTimeout(playPendingTimer);
+        const pb = document.getElementById('btn-play');
+        if (pb) { pb.disabled = false; pb.textContent = '出牌'; }
+        playRttStart = 0;  // 这次出牌没成功，不计入往返统计
+      }
       // 非法牌型/管不上：保留已选牌，亮「重选」，不用从头再点一遍
       if (PLAY_ERROR_RE.test(msg.message || '') && selected.size) markBadSelection();
       if (_nextPending?.btn?.isConnected) {
@@ -734,9 +746,10 @@ function setButtons(mode, opts = {}) {
   // 每次进入任何模式都先复位文本，避免进贡阶段改过的「确定还贡」残留到出牌阶段
   play.textContent = '出牌';
   // 任何一次界面重绘都视为「上一手已落地」，解开出牌按钮的 pending 锁。
-  // 这是 markPlayPending 的天然释放点：出牌成功会有 room 广播触发重绘，
-  // 失败会走 error 分支也会重绘，两边都覆盖到，不需要单独计时器兜底。
+  // 这是出牌成功的主释放点（room 广播触发重绘）。失败走 error 分支解锁，
+  // 服务端静默丢弃走 15 秒超时兜底 —— 三条路径保证按钮永不卡死。
   playPending = false;
+  clearTimeout(playPendingTimer);
   if (next) next.textContent = '下一局';
 
   if (mode === 'tribute') {
@@ -1365,6 +1378,18 @@ $('#btn-play').onclick = () => {
   markPlayPending();
   // 记录出牌往返：从这里开始计时，收到 room 广播推进 history 时结算。
   playRttStart = Date.now();
+  // 兜底解锁：正常由 room 广播重绘或 error 分支解锁。但若服务端静默丢弃
+  // （房间中途消失、消息在网络上丢了），两个路径都不会来，按钮会永远卡住。
+  // 15 秒后强制解锁并提示，让玩家能重试（远比卡死只能点「不要」好）。
+  clearTimeout(playPendingTimer);
+  playPendingTimer = setTimeout(() => {
+    if (!playPending) return;
+    playPending = false;
+    playRttStart = 0;
+    const pb = document.getElementById('btn-play');
+    if (pb) { pb.disabled = false; pb.textContent = '出牌'; }
+    toast('出牌没被确认，可以重试');
+  }, 15000);
   sendWS({ type: 'play_cards', roomId: roomState.id, cards });
   // 不清选择：等服务端回执。成功时 room 广播推进 history，由 renderTableBody 的轮次签名清除；
   // 失败（非法牌型/管不上）时 error 分支保留选中并亮「重选」，不用从头再点。
