@@ -938,9 +938,9 @@ function renderPlaySlots(g) {
     const reveal = seat != null ? g.revealedHands?.[seat] : null;
     let html = '';
     if (reveal && reveal.length) {
-      html = `<span class="reveal-tag">摊牌</span>` + reveal.map(miniCard).join('');
+      html = `<span class="reveal-tag">摊牌</span>` + orderedCards(reveal).map(miniCard).join('');
     } else if (p && p.cards && p.cards.length) {
-      html = p.cards.map(miniCard).join('');
+      html = orderedCards(p.cards).map(miniCard).join('');
     } else if (p && p.passed && !g.finishRank?.[seat]) {
       html = '<span class="tag">不要</span>';
     }
@@ -1039,7 +1039,7 @@ function renderSelfSeat(g) {
   let playHtml = '';
   if (mine && mine.cards && mine.cards.length) {
     // 自己出完（头游等）也保留最后一手牌展示
-    playHtml = mine.cards.map(miniCard).join('');
+    playHtml = orderedCards(mine.cards).map(miniCard).join('');
   } else if (!rank && mine && mine.passed) {
     playHtml = '<span class="tag">不要</span>';
   }
@@ -1058,6 +1058,13 @@ function renderSelfSeat(g) {
   if (box.dataset.sig === html) return;   // 没变就不动 DOM（治闪烁）
   box.dataset.sig = html;
   box.innerHTML = html;
+}
+
+// 出牌展示统一排序：服务端下发的 cards 是玩家点选顺序，直接画出来就是散的。
+// 复用手牌的 groupHand 排序规则（点数从大到小、同点数按花色），保持整桌一致。
+function orderedCards(cards) {
+  if (!Array.isArray(cards)) return [];
+  return groupHand(cards).flatMap((g) => g.cards);
 }
 
 function miniCard(c) {
