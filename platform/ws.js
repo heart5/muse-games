@@ -7,6 +7,7 @@ import { play, PHASE, submitTribute, aiTributeCard } from '../games/guandan/game
 import { decideWith, decideWithAxes, getEngine } from '../games/guandan/engines/index.js';
 import { normalizeStyle } from '../games/guandan/capabilities.js';
 import { captureSuggestion, captureHumanAction, cancelCapture } from './style_capture.js';
+import { performance } from 'node:perf_hooks';
 import db from './db.js';
 
 const lobby = new Lobby();
@@ -100,6 +101,18 @@ function broadcast(room, obj, filter = null) {
 // 任何来自客户端的房间里动作都算活跃
 function touchRoom(room) {
   if (room && typeof room.touch === 'function') room.touch();
+}
+
+// 慢操作打点：只在耗时超过阈值时记一行，正常路径零输出、零开销（一次减法）。
+// 为什么需要：2026-12-07 实测出牌往返里出现过 14.7s / 11.7s 的离群值，
+// 但服务端当时没有任何耗时日志，无法判断慢在决策、落库还是广播。
+// 阈值取 500ms（正常处理约 4ms，超过 100 倍必是异常）。
+const SLOW_OP_MS = Number(process.env.GD_SLOW_OP_MS || 500);
+function logSlowOp(name, t0, extra) {
+  const ms = performance.now() - t0;
+  if (ms < SLOW_OP_MS) return;
+  const detail = extra ? ' ' + Object.entries(extra).map(([k, v]) => `${k}=${v}`).join(' ') : '';
+  console.warn(`[slow] ${name} ${ms.toFixed(1)}ms${detail}`);
 }
 
 function sendRoom(room, userId) {
@@ -351,6 +364,7 @@ function handleMessage(ws, msg) {
       }
 
       case 'play_cards': {
+        const __t0 = performance.now();
         const room = lobby.get(msg.roomId);
         touchRoom(room);
         if (!room || !room.game) return;
@@ -360,13 +374,18 @@ function handleMessage(ws, msg) {
         cancelTurnTimer(room, seat);   // 手动出牌，取消本回合托管
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
         const res = play(room.game, seat, msg.cards, 'play');
-        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        if (!res.ok) {
+          logSlowOp('play_cards.reject', __t0, { roomId: msg.roomId, seat, err: res.error });
+          return send(ws, { type: 'error', message: res.error });
+        }
         captureHumanAction({ roomId: msg.roomId, seat, action: 'play', cards: msg.cards, suggestion: servedSug });
         afterAction(room, res);
+        logSlowOp('play_cards', __t0, { roomId: msg.roomId, seat, cards: (msg.cards || []).length });
         break;
       }
 
       case 'pass': {
+        const __t0 = performance.now();
         const room = lobby.get(msg.roomId);
         touchRoom(room);
         if (!room || !room.game) return;
@@ -376,9 +395,13 @@ function handleMessage(ws, msg) {
         cancelTurnTimer(room, seat);   // 手动不要，取消本回合托管
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
         const res = play(room.game, seat, null, 'pass');
-        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        if (!res.ok) {
+          logSlowOp('pass.reject', __t0, { roomId: msg.roomId, seat, err: res.error });
+          return send(ws, { type: 'error', message: res.error });
+        }
         captureHumanAction({ roomId: msg.roomId, seat, action: 'pass', cards: null, suggestion: servedSug });
         afterAction(room, res);
+        logSlowOp('pass', __t0, { roomId: msg.roomId, seat });
         break;
       }
 
@@ -463,7 +486,9 @@ function scheduleTributeAI(room) {
 }
 
 function afterAction(room, res) {
+  const __t0 = performance.now();
   saveRoom(room);
+  const __tSave1 = performance.now();
   if (res.finished) {
     try {
       room.finishRound();
@@ -479,10 +504,18 @@ function afterAction(room, res) {
     saveRoom(room);
     broadcast(room, { type: 'game_finished' });
     broadcastRoomList();
+    logSlowOp('afterAction.finished', __t0, { roomId: room.id, save1: (__tSave1 - __t0).toFixed(1) });
     return;
   }
   broadcast(room, { type: 'action_done' });
+  const __tBcast = performance.now();
   scheduleAI(room);
+  logSlowOp('afterAction', __t0, {
+    roomId: room.id,
+    save1: (__tSave1 - __t0).toFixed(1),
+    bcast: (__tBcast - __tSave1).toFixed(1),
+    sched: (performance.now() - __tBcast).toFixed(1),
+  });
 }
 
 // 真人回合超时托管：20 秒按 5 档建议自动出牌。
