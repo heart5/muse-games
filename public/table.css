@@ -12,44 +12,52 @@
   flex-shrink: 0;
 }
 
-/* ── 页首设置条：有 AI 牌手时显示，四项一级入口 ── */
-.table-settings {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-  padding: 5px 8px;
-  background: linear-gradient(180deg, #17261e, #13201a);
-  border-bottom: 1px solid #1f2f27;
-  flex-shrink: 0;
-  z-index: 90;
-}
-.table-settings .ts-item {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+/* ── 顶栏「第几局」后的 AI 设置摘要：有 AI 牌手才显示，一点进设置 ── */
+.ts-mini {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 1px;
-  padding: 4px 2px;
-  background: rgba(255,255,255,.03);
+  gap: 0;
+  min-width: 0;
+  max-width: 42vw;
+  padding: 3px 8px;
+  background: rgba(255,255,255,.04);
   border: 1px solid #2a4034;
-  border-radius: 8px;
+  border-radius: 999px;
   color: var(--text);
-  font: inherit;
-  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
-.table-settings .ts-item:disabled { cursor: default; opacity: .85; }
-.table-settings .ts-k { font-size: 10px; color: var(--muted); line-height: 1.2; }
-.table-settings .ts-item b {
-  font-size: 12px; color: var(--gold); font-weight: 600; line-height: 1.3;
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.ts-mini .tsm-part { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.ts-mini .tsm-part i { color: #4f6a5c; font-style: normal; }
+.ts-mini .tsm-part b {
+  color: var(--gold); font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 顶栏状态与按钮收紧，给摘要让位 */
+#view-table .topbar { gap: 7px; padding: 9px 10px; }
+#view-table .topbar .status { margin-left: auto; font-size: 11px; }
+/* 窄屏：逐级隐藏引擎、风格，只留档位，摘要不挤占关键按钮 */
+@media (max-width: 540px) {
+  .ts-mini .tsm-engine { display: none; }
+}
+@media (max-width: 430px) {
+  .ts-mini .tsm-style { display: none; }
+  .ts-mini { max-width: 34vw; padding: 3px 6px; font-size: 10px; }
+  #view-table .topbar { gap: 5px; padding: 8px 7px; }
+  #view-table .topbar .brand { font-size: 13px; }
+  #view-table .topbar .status { font-size: 10px; }
+  #view-table .topbar button.small { font-size: 11px; padding: 5px 7px; }
 }
 @media (max-width: 360px) {
-  .table-settings { gap: 4px; padding: 4px 5px; }
-  .table-settings .ts-k { font-size: 9px; }
-  .table-settings .ts-item b { font-size: 11px; }
+  #view-table .topbar .status { display: none; }
+  .ts-mini { max-width: 40vw; }
+}
+/* 极矮屏：顶栏再压一层，把高度留给牌桌 */
+@media (max-height: 700px) {
+  #view-table .topbar { padding-top: 6px; padding-bottom: 6px; }
 }
 
 /* 牌桌主体：三行 = 对手区 / 我的出牌 / 桌面中心（级数徽章 + 待压提示） */

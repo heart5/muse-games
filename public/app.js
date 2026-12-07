@@ -9,18 +9,17 @@ function refreshSettingsUI() {
   if (typeof window.refreshAcctSettings === 'function') window.refreshAcctSettings();
   renderTableSettings();
 }
-// 页首设置条：仅在牌局中有 AI 牌手时显示，四项状态实时同步房间实际值。
+// 顶栏「第几局」后的 AI 设置摘要：有 AI 牌手才出现，一点进账户设置面板。
+// 只占顶栏一行，不额外占牌桌高度；窄屏靠 CSS 逐级隐藏引擎/风格。
 function roomHasAI(g) {
   return !!(g && Array.isArray(g.seats) && g.seats.some((s) => s && s.isAI));
 }
 function renderTableSettings() {
-  const bar = $('#table-settings');
-  const btn = $('#btn-settings');
-  if (!bar) return;
+  const btn = $('#table-settings-mini');
+  if (!btn) return;
   const g = roomState;
   const show = !!g && roomHasAI(g);
-  bar.style.display = show ? '' : 'none';
-  if (btn) btn.style.display = show ? '' : 'none';
+  btn.style.display = show ? '' : 'none';
   if (!show) return;
   const levels = window.MuseTiers ? window.MuseTiers.list : AI_TIERS;
   const engines = window.MuseEngines ? window.MuseEngines.list : AI_ENGINES;
@@ -30,33 +29,22 @@ function renderTableSettings() {
   const tierId = live ? g.aiTier : aiTier;
   const engineId = live ? g.aiEngine : aiEngine;
   const styleId = live ? (g.aiStyle || g.defaultStyle) : aiStyle;
-  const setText = (id, v) => { const el = $(id); if (el) el.textContent = v; };
-  setText('#ts-level', g.level ?? '2');
-  setText('#ts-tier-v', levels.find((x) => x.id === tierId)?.name || tierId || '-');
-  setText('#ts-engine-v', engines.find((x) => x.id === engineId)?.name || engineId || '-');
-  setText('#ts-style-v', styles.find((x) => x.id === styleId)?.name || styleId || '-');
-  // 非房主只读：点任何一项都进账户面板看只读说明；房主进对应设置页
+  const short = (list, id) => {
+    const x = list.find((y) => y.id === id);
+    return x ? x.name : (id || '—');
+  };
+  const setText = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
+  setText('#tsm-tier', short(levels, tierId));
+  setText('#tsm-engine', short(engines, engineId));
+  setText('#tsm-style', short(styles, styleId));
   const isHost = g.hostId != null && Number(g.hostId) === Number(USER && USER.id);
-  const host = isHost ? (live ? 'live' : 'future') : 'readonly';
-  const openSettings = (key) => {
+  const readonly = !isHost;
+  btn.onclick = () => {
     window.openAccount?.();
     const pane = document.querySelector('.acct-tab[data-acct-tab="settings"]');
     if (pane) pane.click();
-    if (key) {
-      const id = key === 'tier' ? '#acct-tiers' : key === 'engine' ? '#acct-engines' : '#acct-styles';
-      const box = document.querySelector(id);
-      if (box) box.scrollIntoView({ block: 'center' });
-    }
-    if (host === 'readonly') toast('设置由房主控制，这里只显示房间实际值');
+    if (readonly) toast('设置由房主控制，这里只显示房间实际值');
   };
-  const bind = (sel, key) => {
-    const el = $(sel);
-    if (el) el.onclick = () => openSettings(key);
-  };
-  bind('#ts-tier', 'tier');
-  bind('#ts-engine', 'engine');
-  bind('#ts-style', 'style');
-  bind('#btn-settings', null);
 }
 let leftRoom = false;   // 主动点过「退出」后为 true，防止房间广播把视图拽回去
 let selected = new Set();

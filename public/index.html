@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
-<link rel="stylesheet" href="/style.css?v=1796620897386">
-<link rel="stylesheet" href="/table.css?v=1796620897386">
+<link rel="stylesheet" href="/style.css?v=1796622083418">
+<link rel="stylesheet" href="/table.css?v=1796622083418">
 </head>
 <body>
 <div id="app">
@@ -80,19 +80,17 @@
   <section id="view-table" class="view">
     <header class="topbar">
       <span class="brand">掼蛋 · <span id="table-level">2</span></span>
+      <!-- AI 陪练时的紧凑摘要：紧跟「第几局」，点它进设置面板；窄屏按层级隐藏 -->
+      <button id="table-settings-mini" class="ts-mini" type="button" style="display:none" title="AI 设置">
+        <span class="tsm-part tsm-tier"><i>·</i><b id="tsm-tier">—</b></span
+        ><span class="tsm-part tsm-engine"><i>·</i><b id="tsm-engine">—</b></span
+        ><span class="tsm-part tsm-style"><i>·</i><b id="tsm-style">—</b></span>
+      </button>
       <span id="table-status" class="status"></span>
       <button id="btn-dissolve" class="ghost small" style="display:none">解散</button>
-      <button id="btn-settings" class="ghost small" style="display:none">设定</button>
       <button id="btn-suspend" class="ghost small">封盘</button>
       <button id="btn-leave" class="ghost small">退出</button>
     </header>
-    <!-- AI 陪练页首设置条：牌局中有 AI 牌手时出现，一眼看到当前档位/引擎/风格/级别 -->
-    <div class="table-settings" id="table-settings" style="display:none">
-      <span class="ts-item"><span class="ts-k">级别</span><b id="ts-level">2</b></span>
-      <button class="ts-item" id="ts-tier" type="button"><span class="ts-k">设定</span><b id="ts-tier-v">普通</b></button>
-      <button class="ts-item" id="ts-engine" type="button"><span class="ts-k">引擎</span><b id="ts-engine-v">磐石 v1</b></button>
-      <button class="ts-item" id="ts-style" type="button"><span class="ts-k">风格</span><b id="ts-style-v">激进</b></button>
-    </div>
     <!-- 双方级数：两枚小徽章左右并排贴在桌面中央 -->
     <div class="table-wrap" id="table-wrap">
       <div class="seats" id="seats"></div>
@@ -161,9 +159,9 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1796620897386"></script>
-<script src="/account-ui.js?v=1796620897386"></script>
-<script src="/email-ui.js?v=1796620897386"></script>
+<script src="/app.js?v=1796622083418"></script>
+<script src="/account-ui.js?v=1796622083418"></script>
+<script src="/email-ui.js?v=1796622083418"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">
