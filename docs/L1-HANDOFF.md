@@ -20,6 +20,11 @@ node tools/check_determinism.mjs     # 确定性自检 12/12（同 seed 连跑�
 node tools/baseline.mjs --games 40   # 基线；门禁=权威 45.7% ±5
 ```
 
+**工具名更正（2026-12-07 L3 清理）**：旧文档/报告里提到的
+`tools/arena.mjs`、`tools/tier_arena.mjs`、`tools/_verify_det.mjs` 在 R0–R5 重构中已删除，
+现分别由 `tools/arena_core.mjs`、`tools/cluster.mjs`、`tools/check_determinism.mjs` 取代。
+照旧名字跑会报文件不存在——不是环境坏了，见 `L3-asset-inventory.md` §2.6。
+
 **铁律 11 升级（2026-12-06）**：任何基线出数必须**同时**附「确定性自检通过」证据。
 只报胜率不报确定性 = 不完整交付。规则来源见治理文档第八节。
 基线口径：`mctsBudget=1e9` + 配对镜像 + 归属自检。当前权威 40 局=47.5%，120 局=44.2%。
@@ -210,3 +215,15 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 3. 交付前跑 §1 门禁 + 该条专项自检；
 4. 按 §3 双端同 hash，按 §4 部署生效；
 5. 写报告 `/root/workspace/MUSE/guandan/reports/L1-N-report.md`，末尾写 `L1-N_DONE`。
+
+## 11. 阶段收尾清单（2026-12-07 立，防止漏步）
+
+每个阶段收尾按序做四步：
+
+1. 报告写进 `guandan/reports/`，末尾写 `<PHASE>_DONE`；
+2. 更新 `guanlan-06-reports.md` 索引（含「类型」列）；
+3. `md2note sync <报告> --notebook programer/掼蛋AI工程 --title "<标题>" --no-suffix`；
+4. `ssh tc "joplin sync"`。
+
+现状快照只在本文 §七 与 `guanlan-03-axes.md` 维护，其余文档只写指向
+（见 `INDEX.md` §二「现状快照单一来源」）。
