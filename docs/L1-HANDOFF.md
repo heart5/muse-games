@@ -142,7 +142,7 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 
 - 治理口径：`docs/guandan-l0-governance.md`（唯一权威）
 - 索引：`docs/README.md`；旧简报在 `docs/archive/`（仅考古）
-- L0 重构报告：`/root/workspace/MUSE/guandan/L0-refactor-report.md`
+- L0 重构报告：`/root/workspace/MUSE/guandan/reports/L0-refactor-report.md`（全部报告在 `reports/`）
 - 基线历史：`docs/baseline-trend.jsonl`（只追加，不改写）
 
 ## 9. 已完成阶段（截至 2026-12-06）
@@ -199,4 +199,4 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 2. 只做该条任务，**不顺手改别的**；
 3. 交付前跑 §1 门禁 + 该条专项自检；
 4. 按 §3 双端同 hash，按 §4 部署生效；
-5. 写报告 `/root/workspace/MUSE/guandan/L1-N-report.md`，末尾写 `L1-N_DONE`。
+5. 写报告 `/root/workspace/MUSE/guandan/reports/L1-N-report.md`，末尾写 `L1-N_DONE`。

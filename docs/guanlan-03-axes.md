@@ -1,0 +1,80 @@
+# 掼蛋 AI 工程 · 03 三轴工程档案
+
+> 定位：L1 三轴的**进展档案**。回答「每轴做到哪、关键结论是什么」。
+> 带日期与 HEAD，阶段推进时更新。技术细节见 `guandan-l1-archive.md`。
+
+## 一、智力轴（strength）
+
+**状态：已生效，五档（1–5）。**
+
+- 1–3 档：启发式（CFG 驱动）。
+- 4–5 档：IS-MCTS + 信念 + 残局求解。
+- 重构期修复（L1-4 前置）：MCTS 候选种子原先硬编码 tier3，导致 4/5 档的 CFG 差异被静默丢弃；
+  改为按真实档位取 seedCfg（`f83a7b1`），400 局配对 A/B 中性（tier4 50.0% / tier5 49.6%）。
+- 回退开关：`GD_SEED_TIER=3` 复现旧行为，仅供 A/B，生产不设。
+
+## 二、引擎轴（engine）
+
+**状态：v1 磐石（搜索，默认）/ v2 谋定（知识，实验）。**
+
+- v1：搜索驱动，成熟稳定，生产默认。
+- v2：知识驱动，COMPO/ROLE 层默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
+  实际跑 tier2 启发式 + 残局 + 贡还。`GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层消融。
+- 已删除：v3net（registry 注销，代码存 `legacy/pre-genesis` tag）。
+- 统一接口：`decideWith(id, game, seat, tier, styleKnobs)` / `decideWithAxes(...,strength,style)`。
+
+## 三、风格轴（style）
+
+**状态：通道全线打通；conservative 已填值，aggressive 仍空。**
+
+### 3.1 旋钮体系
+
+`STYLE_KNOBS`（6）：`bombFloor / blockAt / teamplay / thrift / noise / topNext`
+`STYLE_CFG_KNOBS`（5）：前 5 个（`topNext` 尚未接入）。
+覆盖语义：键不出现 → 沿用 tier CFG；键出现 → 用预设值覆盖。空集 `{}` = 恒等映射。
+
+### 3.2 预设值（2026-12-07）
+
+| 风格 | 值 | 依据 |
+|---|---|---|
+| balanced | `{}` | 恒等映射，永不改；脏值清洗目标 |
+| conservative | `{bombFloor:0.8, noise:0.16}` | 362 条真人配对样本（22 局）校准 |
+| aggressive | `{}`（空占位） | 数据不足，拒绝猜值 |
+
+**conservative 证据链**：
+- `bombFloor 0.8`：吻合率单调递增（0.1→33.1% … 0.8→43.6%），McNemar 16:1 p<0.05，A/B 强度中性。
+- `noise 0.16`：吻合率单调递减（0.6→35.1% … 0→41.7%），McNemar 25:8 p<0.05，A/B 变强（可接受）。
+- `blockAt`/`thrift` 无信号、`teamplay` tier2 默认已最优 → 不动。宁少勿多。
+
+### 3.3 风格语义定档（治理 §九，四种情形）
+
+| 场景 | 决策调用 | 受风格影响 |
+|---|---|---|
+| 真人建议（托管关，默认） | `decideWith` 四参 | 否 |
+| 真人建议（托管开） | `decideWithAxes` 带风格 | 是（设计变更） |
+| `analyzeFor` 算牌 | `decideWith` 四参 | 否（恒中立） |
+| AI 座位自己行棋 | `decideWithAxes` 带座位风格 | 是 |
+
+**两条不变量**：
+1. 界面亮着的牌 === 托管打出的牌（`runTurnTimer` 绝不二次计算）。
+2. 默认路径中立：托管开关默认 false，关时全链路不读风格。
+
+**两个默认值刻意不同**：内核 `DEFAULT_STYLE='balanced'`（脏值清洗目标，必须中立）
+vs 平台 `DEFAULT_ROOM_STYLE='aggressive'`（房间业务默认）。J3 断言守护，禁止"统一"。
+
+### 3.4 采集链路
+
+prod 7001 开采集（`GD_CAPTURE_STYLE=1`），纯记录（绝不调用决策函数），
+离线用隔离子进程扫描（铁律 14）。数据落 `/home/baiyefeng/style-capture.jsonl`，不碰 DB。
+采样仅用于离线校准，不得回灌生产决策路径。
+
+## 四、三轴自检
+
+```bash
+node tools/check_style_axes.mjs      # 29/29（A 契约/B 接口/C 决策级/D 整局/E 覆盖真生效/新 conservative 验收）
+node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口径/J 默认值/K 界面出牌一致）
+```
+
+## 五、下一步
+
+观察真实对局数据；若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B。
