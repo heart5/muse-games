@@ -18,7 +18,7 @@
 | P-3 普通 | 其余游戏/工具文件 | 常规开发 | 常规 code review + 门禁 |
 | 已删除 | `engines/v3net.js`、`tools/arena.mjs`、`tools/tier_arena.mjs`、`tools/legacy/ai_legacy.js` | R2/R3 重构移除 | 仅存于 tag `legacy/pre-genesis`；禁止复活 |
 
-> 契约现覆盖 **19 个文件**（`node tools/check_contract.mjs` 双端须 19/19）。新增 L0 模块请同步纳入契约。
+> 契约现覆盖 **20 个文件**（`node tools/check_contract.mjs` 双端须 20/20）。新增 L0 模块请同步纳入契约。
 
 **旧表述作废**：`ai_mcts.js 冻结，绝不可改`、`ai.js/belief.js/endgame.js 本轮不改`——这些是特定阶段的施工约束，不是永久架构定律。L0-finish 报告中的表述仅描述当期施工范围，不代表后续禁令。
 
@@ -66,7 +66,7 @@
 
 **日常三条命令**：
 ```bash
-node tools/check_contract.mjs        # 契约 19/19
+node tools/check_contract.mjs        # 契约 20/20
 node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 58/58）
 node tools/baseline.mjs --games 120  # 确定性基线 + 权威值断言
 ```
@@ -260,5 +260,5 @@ new 行为 120 局 40.8%（偏差 4.9 PASS）。即该批 seed 下改不改都 F
 | 采集落盘 | `/home/baiyefeng/style-capture.jsonl`（独立文件，不碰 DB） |
 | 三风格行为 | **conservative ≠ balanced**；aggressive = balanced（仍空占位）。balanced 恒等 `{}` 未动 |
 | baseline 权威值 | 45.7%±5，**未修改**；窗口未放松 |
-| 门禁 | 契约 19/19、模块 16/16、确定性 12/12、平台 79/79、风格轴 29/29 |
+| 门禁 | 契约 20/20、模块 16/16、确定性 12/12、平台 79/79、风格轴 29/29 |
 | 进程 | 7001 生产 01:39:55 启动（晚于 01:36:52 提交）；**7002 测试仍是 21:26 旧进程，验证保守风格前须先重启** |

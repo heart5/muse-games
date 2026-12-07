@@ -1,9 +1,11 @@
 // 对局跑分核心：被 par_arena.mjs（本机多进程）和 cluster.mjs（跨机）共用。
 // 所有对局用固定种子区间，保证可复现、可切片。
 
-import { createGame, play, PHASE } from '../games/guandan/game.js';
+import { createGame, play, submitTribute, PHASE } from '../games/guandan/game.js';
 import { decide, setRng, CFG } from '../games/guandan/ai.js';
-import { decideWith } from '../games/guandan/engines/index.js';
+import { decideWith, getEngine } from '../games/guandan/engines/index.js';
+// P1-2：贡还统一走 L0 入口（与线上 ws.js / engine_run.mjs 同一路径）
+import { aiTributeCard } from '../games/guandan/game.js';
 
 // 总控修复（2026-12-05）：关闭 MCTS 时间预算，确定性口径（与 baseline.mjs 一致）。
 // Date.now() 兜底会让同 seed 因机器负载跑出不同世界数，破坏配对镜像可复现性。
@@ -47,20 +49,23 @@ export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines
   let steps = 0;
   while (game.phase !== PHASE.FINISHED && steps < 2000) {
     if (game.phase === PHASE.TRIBUTE) {
-      // 贡还阶段：直接用内置规则推进（进贡强制最大牌，还贡由引擎/AI 决定）
+      // P1-2：贡还统一走 L0 入口（与 ws.js / engine_run.mjs 同一路径）
       const t = game.tributeTask;
       if (!t) break;
-      const hand = game.hands[t.from] || [];
-      if (!hand.length) break;
-      let cardId;
-      if (t.kind === 'tribute') {
-        cardId = null; // 让 play() 走内置强制逻辑
-      } else {
-        const mv = decideWith(engine, game, t.from, 2, styleFor(t.from));
-        cardId = mv.cards && mv.cards[0] ? mv.cards[0].id : null;
+      const seat = t.from;
+      const engId = engine.includes('@')
+        ? ((seat % 2 === 0) !== swapEngines ? engine.split('@')[0] : engine.split('@')[1])
+        : engine;
+      let card = null;
+      const eng = getEngine(engId);
+      if (typeof eng.decideTribute === 'function') {
+        const r = eng.decideTribute(game, seat);
+        card = r && r.card ? r.card : null;
       }
-      const res = play(game, t.from, cardId ? [cardId] : [], 'play');
-      if (!res.ok) return { err: `tribute from=${t.from} ${res.error}` };
+      if (!card) card = aiTributeCard(game, seat);
+      if (!card) return { err: `tribute no card from=${seat}` };
+      const res = submitTribute(game, seat, card.id);
+      if (!res.ok) return { err: `tribute from=${seat} ${res.error}` };
       steps++;
       continue;
     }

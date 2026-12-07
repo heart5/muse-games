@@ -1,7 +1,7 @@
 {
   "version": "1.0",
-  "date": "2026-12-06",
-  "note": "受保护模块与共享服务的 SHA-256 契约；改动须先声明、附证据、更新本文件。见 docs/guandan-l0-governance.md",
+  "date": "2026-12-07",
+  "note": "受保护模块与共享服务的 SHA-256 契约；P1-2 贡还上移后 20 项（新增 tribute.js）。改动须先声明、附证据、更新本文件。见 docs/guandan-l0-governance.md",
   "files": {
     "games/guandan/ai_mcts.js": {
       "level": "P-1",
@@ -46,7 +46,7 @@
     "games/guandan/engines/v2.js": {
       "level": "P-2",
       "role": "v2 引擎入口（双端已对齐）",
-      "sha256": "cb6be268303e959871be59b0096259bf6ba8c6b595e902793d6e7951f9b4ebd4"
+      "sha256": "fd2f021f70ddf8d6bf623018aeaab2b57351897988b12f863bb48d7a0d699da4"
     },
     "games/guandan/engines/v2/compo.js": {
       "level": "P-2",
@@ -91,12 +91,17 @@
     "games/guandan/game.js": {
       "level": "P-2",
       "role": "对局状态机（规则层核心）",
-      "sha256": "0a8a5237f783340a3561bd3d2f792acc88e39ae9bfa9584460589797cb77a59a"
+      "sha256": "55dd50e5a420d739d83dad6543b2e377259886c0a07b735881b80e63c54a83e3"
     },
     "games/guandan/engines/v1.js": {
       "level": "P-2",
-      "role": "v1 磐石 facade（默认生产引擎）",
-      "sha256": "2baed512275d09466358ffa2eb414224fcca0548d9d40c035a25d55a420bac0f"
+      "role": "v1 磐石 facade（默认生产引擎；P1-2 新增默认关的贡还策略口）",
+      "sha256": "39d1f17c7c1e4c3e3006d900aeccab62681f8d42681ab6eb3d46aa5b53c261a0"
+    },
+    "games/guandan/tribute.js": {
+      "level": "P-2",
+      "role": "L0 共享贡还策略（P1 阶段 2 从 v2/trib.js 上移，v1/v2 共用）",
+      "sha256": "70c1ecf140d7089b7ccb894f06ae1fbb85012797413461c7b789964118b911eb"
     }
   }
 }

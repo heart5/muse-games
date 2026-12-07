@@ -20,10 +20,10 @@
 
 ## 三、契约机制（把铁律变成机器门禁）
 
-`games/guandan/L0_CONTRACT.json`：19 个文件的 SHA-256 + 保护级别。
+`games/guandan/L0_CONTRACT.json`：20 个文件的 SHA-256 + 保护级别。
 
 ```bash
-node tools/check_contract.mjs        # 19/19，文件字节被改即 FAIL
+node tools/check_contract.mjs        # 20/20，文件字节被改即 FAIL
 node tools/check_l0_modules.mjs      # 16/16，含 identify 58/58
 ```
 
@@ -81,7 +81,7 @@ MCTS rollout 的模拟策略（`greedyMove`）**不消费风格旋钮**，固定
 ## 七、日常三门禁（起跑线确认）
 
 ```bash
-node tools/check_contract.mjs        # 19/19
+node tools/check_contract.mjs        # 20/20
 node tools/check_l0_modules.mjs      # 16/16
 node tools/check_determinism.mjs     # 12/12
 node tools/baseline.mjs --games 120  # 基线断言

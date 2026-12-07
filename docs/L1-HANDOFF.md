@@ -1,7 +1,7 @@
 # L1 交接卡（新会话开工必读）
 
 > 本文件只放**事实与命令**，不放叙事。新会话先读这里，再从任务指令开始做。
-> L0 已收官：dev/prod 双端 HEAD 相同，契约 19/19、模块自检 16/16、identify 58/58、基线 40 局 47.5%。
+> L0 已收官：dev/prod 双端 HEAD 相同，契约 20/20、模块自检 16/16、identify 58/58、基线 40 局 47.5%。
 
 ## 0. 位置与身份
 
@@ -14,7 +14,7 @@ cd /root/workspace/MUSE/guandan/muse-games    # 开发库
 ## 1. 三条日常门禁
 
 ```bash
-node tools/check_contract.mjs        # 契约（现 19 项，改动 P-2 文件后必须更新 sha256）
+node tools/check_contract.mjs        # 契约（现 20 项，改动 P-2 文件后必须更新 sha256）
 node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 58/58）
 node tools/check_determinism.mjs     # 确定性自检 12/12（同 seed 连跑两次逐字节一致）
 node tools/baseline.mjs --games 40   # 基线；门禁=权威 45.7% ±5
@@ -37,7 +37,7 @@ R0 后两端 hash/tree 逐字节一致，L1-1 又剔除了「机器忙闲」这�
 - **dev 全跑（唯一计算场）**：上面三条门禁 + 专项自检 + 集群跑分。
 - **prod 只做落地核对（秒级，必须做）**：
   1. `git rev-parse HEAD` 与 dev 一致；
-  2. 契约 19/19 + 模块 16/16 + identify 58/58（秒级静态，不跑对局）；
+  2. 契约 20/20 + 模块 16/16 + identify 58/58（秒级静态，不跑对局）；
   3. **核对决定行为的 env**（`GD_V2_COMPO`/`GD_V2_ROLE`/`GD_V2_MLBEL`/`GD_MCTS_TIME_BUDGET`/`GD_EG_NODE_BUDGET`）——
      代码相同但 env 不同照样行为分叉，这才是真差异点，查 env 不查对局；
   4. 重启后 `ps -eo pid,lstart,args` 确认进程启动时间晚于提交时间；

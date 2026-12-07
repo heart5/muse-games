@@ -13,7 +13,8 @@
 import { decide as tier2Decide, setRng, enumeratePlays } from '../ai.js';
 import { solveEndgame, solveEndgame2 } from '../endgame.js';
 import { PHASE, aiTributeCard } from '../game.js';
-import { chooseTributeAction } from './v2/trib.js';
+// P1-2：贡还上移 L0，统一经 decideTributeFor；v2/trib.js 仅保留 shim 供旧 import 兼容。
+import { decideTributeFor } from '../tribute.js';
 import { readSitu } from './v2/situ.js';
 import { pickLead } from './v2/compo.js';
 import { judgeRole, shouldPassToPartner } from './v2/role.js';
@@ -64,14 +65,11 @@ export const meta = Object.freeze({
  *   贡还（trib）/ 残局（endgame）/ 角色（role）层不读 CFG，无需覆盖。
  */
 export function decide(game, seat, tier = 2, styleKnobs) {
-  // 1) 贡还窗口：进贡无选择权（强制最大牌），只有还贡走知识层策略
+  // 1) 贡还窗口：统一经 L0（P1-2 彻底上移）
   if (game.phase === PHASE.TRIBUTE && game.tributeTask && game.tributeTask.from === seat) {
-    const t = game.tributeTask;
-    if (t.kind === 'return') {
-      const r = chooseTributeAction(game, seat);
-      if (r && r.card) return { action: 'tribute', card: r.card, reason: r.reason };
-    }
-    // 进贡 / 知识层无解：交内置最大牌（规则强制）
+    const r = decideTributeFor(game, seat, true);
+    if (r && r.card) return { action: 'tribute', card: r.card, reason: r.reason };
+    // 进贡 / 策略无解：交内置最大牌（规则强制）
     const card = aiTributeCard(game, seat);
     if (card) return { action: 'tribute', card, reason: '进贡强制交最大牌' };
   }
@@ -134,12 +132,8 @@ export function decide(game, seat, tier = 2, styleKnobs) {
 // 贡还阶段专用口：生产 ws.js 的 AI 代选直接调它（不经 decide）。
 // 进贡无选择权（强制最大牌），只有还贡返回策略选牌。
 export function decideTribute(game, seat) {
-  if (!game || !game.tributeTask || game.tributeTask.from !== seat) return null;
-  const t = game.tributeTask;
-  if (t.kind === 'return') {
-    const r = chooseTributeAction(game, seat);
-    if (r && r.card) return r;
-  }
+  const r = decideTributeFor(game, seat, true);
+  if (r && r.card) return r;
   const card = aiTributeCard(game, seat);
   return card ? { card, reason: '进贡强制交最大牌' } : null;
 }

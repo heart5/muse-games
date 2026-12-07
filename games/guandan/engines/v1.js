@@ -4,6 +4,7 @@
 // 本模块只提供「引擎元数据 + 统一接口」，转调时逐字不改参数与行为，
 // 确保 tier5 vs tier3 ≈77%、identify 58/58 的基线不被触碰。
 import { decide as coreDecide, setRng as coreSetRng, TIERS as CORE_TIERS, CFG as CORE_CFG } from '../ai.js';
+import { decideTributeFor } from '../tribute.js';
 
 export const id = 'v1';
 export const name = '磐石 Bedrock';
@@ -40,3 +41,13 @@ export function config() {
 }
 
 export const tiers = CORE_TIERS;
+
+/**
+ * 贡还阶段专用口（P1 阶段 2：贡还上移，2026-12-07）。
+ * 默认不接策略（返回 null）→ ws.js 走内置 aiTributeCard，线上行为逐字节不变。
+ * 仅 GD_V1_TRIBUTE=1 时启用 L0 共享的还贡策略，供配对 A/B 验证；
+ * 进贡无选择权，仍由 game.js 强制取最大牌。
+ */
+export function decideTribute(game, seat) {
+  return decideTributeFor(game, seat, process.env.GD_V1_TRIBUTE === '1');
+}

@@ -1,6 +1,8 @@
 // 掼蛋对局状态机
-import { buildDeck, RANKS, naturalValue, cardValue } from './rules.js';
+import { buildDeck } from './rules.js';
 import { identify, canBeat } from './identify.js';
+// P1-2：贡还逻辑全部上移 L0，game.js 只保留状态容器与流程调度。
+import { validateTribute, advanceTributeTask } from './tribute.js';
 
 // mulberry32 可复现随机
 export function makeRng(seed) {
@@ -154,39 +156,10 @@ export function submitTribute(game, seat, cardId) {
   const idx = hand.findIndex((c) => c.id === cardId);
   if (idx < 0) return { ok: false, error: '你没有这张牌' };
   const card = hand[idx];
-  const lv = game.level;
 
-  if (t.kind === 'tribute') {
-    // 进贡是强制行为：必须交手里最大的牌（红桃级牌除外），进贡方没有选择权。
-    // 口径（2026-12-03 用户确认）：王 > 级牌 > A > K > ... > 2，红桃级牌本身不可贡。
-    // 同点数的多张牌任选其一不影响结果，故只校验「点数等于最大值」。
-    if (card.suit === '♥' && String(card.rank) === String(lv)) {
-      return { ok: false, error: '红桃级牌不能进贡' };
-    }
-    const must = pickTributeCard(hand, lv);
-    if (must && String(must.rank) !== String(card.rank)) {
-      return { ok: false, error: `进贡必须交最大的牌（${must.rank}）` };
-    }
-  } else {
-    // 还贡：不大于 10，不含王、不含级牌（统一口径，2026-12-03 用户确认）
-    if (card.isJoker) return { ok: false, error: '王不能还贡' };
-    if (String(card.rank) === String(lv)) return { ok: false, error: '级牌不能还贡' };
-    if (naturalValue(card) > 10) {
-      // 整手没有 ≤10 的牌时（实测几乎不可能，但必须能走完流程）：
-      // 只允许还「最小的那一张」，避免死锁
-      const lvStr = String(lv);
-      const legalPool = hand.filter(
-        (c) => !c.isJoker && String(c.rank) !== lvStr && naturalValue(c) <= 10
-      );
-      if (legalPool.length > 0) return { ok: false, error: '还贡的牌不能大于 10' };
-      const smallest = hand
-        .filter((c) => !c.isJoker && String(c.rank) !== lvStr)
-        .sort((a, b) => naturalValue(a) - naturalValue(b))[0];
-      if (!smallest || smallest.id !== card.id) {
-        return { ok: false, error: '无 ≤10 的牌可还，须还手中最小的非级牌' };
-      }
-    }
-  }
+  // 规则校验统一走 L0（P1-2 贡还上移）
+  const check = validateTribute(game, seat, card, t.kind, hand);
+  if (!check.ok) return check;
 
   // 转移牌
   game.hands[seat].splice(idx, 1);
@@ -200,65 +173,13 @@ export function submitTribute(game, seat, cardId) {
     seq: game.history.length,
   });
 
-  if (t.kind === 'tribute') {
-    // 下一小步：受贡方还贡
-    t.kind = 'return';
-    t.from = t.to;
-    t.to = seat;
-    t.given = card;
-    return { ok: true, done: false };
-  }
-
-  // 一个进贡对完成，推进到下一对或开局
-  t.index += 1;
-  if (t.index < t.pairs.length) {
-    t.kind = 'tribute';
-    t.from = t.pairs[t.index][0];
-    t.to = t.pairs[t.index][1];
-    t.given = null;
-    return { ok: true, done: false };
-  }
-
-  game.tributeTask = null;
-  game.phase = PHASE.PLAYING;
-  game.currentSeat = t.pairs[0][0];   // 进贡方先出
-  return { ok: true, done: true };
+  // 任务推进统一走 L0（P1-2 贡还上移）
+  const adv = advanceTributeTask(game, t, seat, card);
+  return { ok: true, done: adv.done };
 }
 
-// 还贡兜底：优先最小的 ≤10 非级牌；整手无 ≤10 时还最小非级牌（与 submitTribute 校验一致）
-function pickReturnCard(hand, level) {
-  const lv = String(level);
-  const eligible = hand.filter(
-    (c) => !c.isJoker && String(c.rank) !== lv && naturalValue(c) <= 10
-  );
-  if (eligible.length) {
-    return eligible.slice().sort((a, b) => naturalValue(a) - naturalValue(b))[0];
-  }
-  const nonLevel = hand.filter((c) => !c.isJoker && String(c.rank) !== lv);
-  if (nonLevel.length) {
-    return nonLevel.slice().sort((a, b) => naturalValue(a) - naturalValue(b))[0];
-  }
-  // 极端：只剩王/级牌（正常规则下不可能，保证流程不死锁）
-  return hand.slice().sort((a, b) => naturalValue(a) - naturalValue(b))[0] || null;
-}
-
-// 找最大的进贡牌（红桃级牌除外）
-export function pickTributeCard(hand, level) {
-  // 进贡强制交最大牌：红桃级牌（逢人配）不可贡，其余按 cardValue 取最大。
-  // 口径：大王1000 > 小王900 > 级牌800 > A14..2
-  const candidates = hand.filter((c) => !(c.suit === '♥' && String(c.rank) === String(level)));
-  if (candidates.length === 0) return null;
-  return candidates.slice().sort((a, b) => cardValue(b, level) - cardValue(a, level))[0];
-}
-
-// AI 自动选：进贡用最大牌，还贡用最小合规牌
-export function aiTributeCard(game, seat) {
-  const t = game.tributeTask;
-  if (!t || t.from !== seat) return null;
-  const hand = game.hands[seat] || [];
-  if (t.kind === 'tribute') return pickTributeCard(hand, game.level);
-  return pickReturnCard(hand, game.level); // 与 submitTribute 校验一致，避免回执失败
-}
+// P1-2：贡还选牌全部上移 L0，game.js 保留同名导出以兼容现有调用方。
+export { pickTributeCard, pickReturnCard, aiTributeCard } from './tribute.js';
 
 /**
  * 出牌
