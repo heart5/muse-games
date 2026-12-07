@@ -50,6 +50,36 @@ let leftRoom = false;   // 主动点过「退出」后为 true，防止房间广
 // 「恢复牌局」待解封的房间 id：点按钮时登记，收到该房间的 room 状态回执后再发
 // resume_room。用于取代原先 join_room + resume_room 几乎同时连发的写法（有竞态）。
 let pendingResumeRoomId = null;
+// 出牌按钮的 pending 锁：点击瞬间置 true 并禁用按钮，任何界面重绘都清回 false。
+// 目的：公网往返 500~1500 ms 期间给出立刻可见的反馈，并挡住连点重复提交。
+let playPending = false;
+function markPlayPending() {
+  playPending = true;
+  const b = document.getElementById('btn-play');
+  if (b) {
+    b.disabled = true;
+    b.textContent = '出牌中…';
+  }
+}
+// 连接与操作质量打点（只在内存里，不上报）。用于回答「卡顿是不是网络造成的」：
+//   connects/reconnects —— 连接次数与断线次数，重连多说明链路不稳；
+//   samples —— 每次连接建立耗时（TCP+TLS+WS），即每次重连要重付的成本；
+//   playRtts —— 出牌往返延迟，直接对应「按了多久才有反应」。
+// 在浏览器控制台执行 __museConnStat() 即可查看。
+const connStat = { connects: 0, reconnects: 0, connectAt: 0, lastConnectMs: 0, lastCloseAt: 0, samples: [], playRtts: [] };
+// 出牌往返计时起点：点击出牌时记时间，轮次推进时结算差值（0 表示没有进行中的测量）。
+let playRttStart = 0;
+window.__museConnStat = () => {
+  const s = [...connStat.samples];
+  const r = [...connStat.playRtts];
+  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
+  return {
+    connects: connStat.connects,
+    reconnects: connStat.reconnects,
+    建连耗时_ms: { 样本: s, 平均: avg(s), 最大: s.length ? Math.max(...s) : null },
+    出牌往返_ms: { 样本: r, 平均: avg(r), 最大: r.length ? Math.max(...r) : null },
+  };
+};
 let selected = new Set();
 // 出牌被服务端判非法（不是合法牌型/管不上）时保留已选牌，并亮出「重选」按钮，
 // 玩家不必重新一张张点。真正进入下一手/出牌成功/换局时才清掉。
@@ -211,8 +241,17 @@ function connectWS() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = `${proto}//${location.host}/ws?token=${encodeURIComponent(TOKEN)}`;
   ws = new WebSocket(url);
+  connStat.connectAt = Date.now();
 
   ws.onopen = () => {
+    // 连接建立耗时（含 TCP + TLS + WS 升级）：公网实测 500~1500 ms，
+    // 这就是每次重连后第一手牌「明显慢」的来源，打点便于量化。
+    if (connStat.connectAt) {
+      connStat.lastConnectMs = Date.now() - connStat.connectAt;
+      connStat.connects++;
+      connStat.samples.push(connStat.lastConnectMs);
+      if (connStat.samples.length > 20) connStat.samples.shift();
+    }
     // 刷新/断线重连后，先尝试回到原来的房间；服务端允许对局中原座位直接恢复
     const saved = currentRoomId || loadRoomMem();
     if (saved) {
@@ -234,9 +273,16 @@ function connectWS() {
   };
 
   ws.onclose = () => {
+    // 连接质量打点：记录断线次数与原因，用于判断「体感卡顿」是否源于频繁重连。
+    // 公网实测 TCP+TLS 建连 500~1500 ms，每重连一次都要重付这个成本。
+    connStat.reconnects++;
+    connStat.lastCloseAt = Date.now();
+    // 重连退避：原来固定等 2500 ms，网络抖动时太慢。前几次快速重试，
+    // 连续失败再拉长间隔，避免服务端不可用时疯狂重连。
+    const delay = connStat.reconnects <= 3 ? 300 * connStat.reconnects : Math.min(5000, 1000 * connStat.reconnects);
     setTimeout(() => {
       if (TOKEN) connectWS();
-    }, 2500);
+    }, delay);
   };
 
   ws.onerror = () => {};
@@ -687,6 +733,10 @@ function setButtons(mode, opts = {}) {
 
   // 每次进入任何模式都先复位文本，避免进贡阶段改过的「确定还贡」残留到出牌阶段
   play.textContent = '出牌';
+  // 任何一次界面重绘都视为「上一手已落地」，解开出牌按钮的 pending 锁。
+  // 这是 markPlayPending 的天然释放点：出牌成功会有 room 广播触发重绘，
+  // 失败会走 error 分支也会重绘，两边都覆盖到，不需要单独计时器兜底。
+  playPending = false;
   if (next) next.textContent = '下一局';
 
   if (mode === 'tribute') {
@@ -925,6 +975,12 @@ function renderTableBody() {
   const turnKey = g.roundNo + ':' + g.history?.length;
   if (_lastTurnKey !== turnKey) {
     _lastTurnKey = turnKey;
+    // 出牌往返结算：轮次真正推进了，说明这次出牌已经被服务端接受并广播回来。
+    if (playRttStart) {
+      connStat.playRtts.push(Date.now() - playRttStart);
+      if (connStat.playRtts.length > 30) connStat.playRtts.shift();
+      playRttStart = 0;
+    }
     if (selected.size || _badSelection) clearSelection();
   }
 }
@@ -1298,6 +1354,17 @@ $('#btn-play').onclick = () => {
   }
   const cards = roomState.myHand.filter((c) => selected.has(c.id));
   if (!cards.length) return toast('先选牌');
+  // 连接没就绪时不能静默丢弃：以前 sendWS 直接 return，玩家点了毫无反应，
+  // 只看到「按钮没响应」。这里明确告知并阻断，避免连点造成重复提交。
+  if (!ws || ws.readyState !== 1) {
+    toast('正在重连，稍等一下再出牌…');
+    return;
+  }
+  // 即时反馈：公网往返实测 500~1500 ms，等回执再变界面会有「按了没反应」的体感。
+  // 点击瞬间就锁按钮 + 标记状态，回执（room 广播 / error）后由 renderTable 解锁。
+  markPlayPending();
+  // 记录出牌往返：从这里开始计时，收到 room 广播推进 history 时结算。
+  playRttStart = Date.now();
   sendWS({ type: 'play_cards', roomId: roomState.id, cards });
   // 不清选择：等服务端回执。成功时 room 广播推进 history，由 renderTableBody 的轮次签名清除；
   // 失败（非法牌型/管不上）时 error 分支保留选中并亮「重选」，不用从头再点。
