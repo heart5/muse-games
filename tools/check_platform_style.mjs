@@ -470,8 +470,14 @@ if (E2E) {
   // ── K3：publicState 四个分支都下发 defaultStyle ────────────────────────────
   const psStart = lobbySrc.indexOf('publicState(forUserId');
   const psRest = lobbySrc.slice(psStart);
-  const nextMethod = psRest.search(/\n  [a-zA-Z_$][\w$]*\([^)]*\) \{/);
-  const psAll = nextMethod > 0 ? psRest.slice(0, nextMethod) : psRest;
+  // 截到下一个「类方法」为止：缩进恰好两个空格且形如 name(...) {。
+  // 注意必须同时排除模块级函数（缩进 0 或 1 个空格）与 export function —— 否则
+  // 类结束后的模块级函数会被误算进 publicState 的返回块（2026-12-07 踩过：
+  // 新增 auditOrphanMatches 后 K3 报 returns=4，实为检查器截断过宽）。
+  const nextMethod = psRest.search(/\n  {2}[a-zA-Z_$][\w$]*\([^)]*\) \{\n/);
+  const classEnd = psRest.search(/\n}\n/); // 类体收尾（顶格 }）
+  const limit = [nextMethod, classEnd].filter((n) => n > 0).reduce((a, b) => Math.min(a, b), Number.MAX_SAFE_INTEGER);
+  const psAll = limit !== Number.MAX_SAFE_INTEGER ? psRest.slice(0, limit) : psRest;
   // 按「返回块」切：每个 return { 起一个新块
   const rets = [...psAll.matchAll(/return \{/g)].map((m) => m.index);
   const branches = rets.map((i, k) => psAll.slice(i, k + 1 < rets.length ? rets[k + 1] : psAll.length));

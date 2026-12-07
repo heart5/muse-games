@@ -7,6 +7,7 @@ import authRouter, { verifyToken } from './auth.js';
 import accountRouter from './account.js';
 import emailAuthRouter from './emailauth.js';
 import { attachWebSocket, lobby, resumeRestoredRoom } from './ws.js';
+import { auditOrphanMatches } from './lobby.js';
 import db from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -99,6 +100,11 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`[muse-games] listening on 127.0.0.1:${PORT}`);
   // 把上次封盘的对局读回来，重启后仍可继续
   try {
+    // 先自检孤儿对局：历史上「开了没打完」的记录会一直挂在 ended_at IS NULL 上，
+    // 让「重启前未完成对局必须为 0」这条铁律永远无法满足（2026-12-07 实测 259 号）。
+    // 只收尾「启动前就已存在、且已过期」的，不影响任何正在进行的对局。
+    const auc = auditOrphanMatches({ dryRun: false });
+    if (auc.found) console.log(`[muse-games] 孤儿对局自检：发现 ${auc.found}，收尾 ${auc.closed}`);
     const r = lobby.loadSuspended();
     if (r.loaded) console.log(`[muse-games] 已恢复 ${r.loaded} 个封盘房间`);
     // 关键：恢复出来的房间必须重排 AI 调度，否则轮到 AI 时无人推进 → 对局卡死。

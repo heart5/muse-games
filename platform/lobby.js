@@ -486,6 +486,69 @@ export class Room {
   }
 }
 
+/**
+ * 把某房间名下「开了没打完」的对局收尾（ended_at 置当前时间）。
+ * 为什么需要：recordMatchStart 在开局就落一行 ended_at=NULL 的记录（崩溃也留痕），
+ * 但一局被放弃时（房间解散/被回收/重开）没有对应的收尾路径 → 留下孤儿对局。
+ * 孤儿对局会让 `SELECT count(*) FROM matches WHERE ended_at IS NULL` 恒 > 0，
+ * 直接阻塞铁律 6「重启前未完成对局必须为 0」。2026-12-07 实测踩到（259 号）。
+ * @param {string} roomId
+ * @returns {number} 收尾条数
+ */
+function closeAbandonedMatches(roomId) {
+  if (!roomId) return 0;
+  try {
+    const info = db.prepare(
+      'UPDATE matches SET ended_at=? WHERE room_id=? AND ended_at IS NULL'
+    ).run(new Date().toISOString(), String(roomId));
+    const n = Number(info.changes) || 0;
+    if (n) console.log(`[lobby] 房间 ${roomId} 有 ${n} 局未打完，已标记结束（避免孤儿对局）`);
+    return n;
+  } catch (e) {
+    console.error('[lobby] 收尾未完成对局失败', e.message);
+    return 0;
+  }
+}
+
+/**
+ * 启动自检：统计并（可选）收尾历史孤儿对局。
+ * 只处理「房间已不存在 / 重启前就挂着的旧记录」，不动正在进行的对局。
+ * @param {{dryRun?: boolean, olderThanMs?: number}} opts
+ * @returns {{found: number, closed: number, ids: number[]}}
+ */
+export function auditOrphanMatches({ dryRun = true, olderThanMs = 10 * 60e3 } = {}) {
+  let rows = [];
+  try {
+    rows = db.prepare(
+      'SELECT id, room_id, started_at FROM matches WHERE ended_at IS NULL ORDER BY id'
+    ).all();
+  } catch (e) {
+    console.error('[lobby] 孤儿对局自检失败', e.message);
+    return { found: 0, closed: 0, ids: [] };
+  }
+  const now = Date.now();
+  const stale = rows.filter((r) => {
+    const t = Date.parse(r.started_at || '');
+    // 时间解析不出来就当陈旧处理（宁可收尾也不要永远挂着）
+    return !Number.isFinite(t) || now - t > olderThanMs;
+  });
+  const ids = stale.map((r) => Number(r.id));
+  let closed = 0;
+  if (!dryRun && ids.length) {
+    for (const id of ids) {
+      try {
+        const info = db.prepare('UPDATE matches SET ended_at=? WHERE id=? AND ended_at IS NULL')
+          .run(new Date().toISOString(), id);
+        closed += Number(info.changes) || 0;
+      } catch (e) {
+        console.error(`[lobby] 收尾孤儿对局 ${id} 失败`, e.message);
+      }
+    }
+    console.log(`[lobby] 孤儿对局自检：发现 ${rows.length} 个，收尾 ${closed} 个`);
+  }
+  return { found: rows.length, closed, ids };
+}
+
 export class Lobby {
   constructor() {
     this.rooms = new Map();
@@ -613,6 +676,9 @@ export class Lobby {
     } catch (e) {
       console.error('[lobby] 清理封盘记录失败', e.message);
     }
+    // 房间没了，它名下「开了没打完」的对局要收尾，否则会一直挂在
+    // matches.ended_at IS NULL 上，阻塞「重启前未完成对局必须为 0」这条铁律。
+    closeAbandonedMatches(id);
     return !!room;
   }
 
