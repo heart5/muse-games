@@ -717,7 +717,44 @@ export class Lobby {
       console.log(`[lobby] 回收房间 ${removed.length} 个：` +
         removed.map((r) => `${r.id}(${r.why})`).join(' '));
     }
+    // 兜底：清掉库里的陈旧封盘记录。上面的循环只能处理「房间在内存里」的情况，
+    // 若某条记录对应房间从未成功恢复、或恢复失败时未及删除，它会永远留在库里，
+    // 并让房间编号扫描（maxUsedRoomSeq）一直把它算进去。这里按 updated_at 兜底清理。
+    this.pruneStaleSuspended(pausedTTL, now);
     return removed;
+  }
+
+  /**
+   * 库级兜底：删除 updated_at 超过 TTL 的封盘记录（对应房间通常已不在内存）。
+   * 只删库里查得到、且内存里没有对应房间的，避免误删刚恢复的房间。
+   * @param {number} ttlMs
+   * @param {number} now
+   * @returns {{pruned: number, ids: string[]}}
+   */
+  pruneStaleSuspended(ttlMs = 30 * 24 * 3600e3, now = Date.now()) {
+    let rows = [];
+    try {
+      rows = db.prepare('SELECT id, updated_at FROM suspended_rooms').all();
+    } catch (e) {
+      console.error('[lobby] 读取封盘记录失败', e.message);
+      return { pruned: 0, ids: [] };
+    }
+    const ids = [];
+    for (const row of rows) {
+      if (this.rooms.has(row.id)) continue; // 内存里还活着的不动，交给上面的循环判定
+      // updated_at 是 SQLite 的 'YYYY-MM-DD HH:MM:SS'（UTC），解析失败则保守跳过
+      const t = Date.parse(String(row.updated_at || '').replace(' ', 'T') + 'Z');
+      if (!Number.isFinite(t)) continue;
+      if (now - t <= ttlMs) continue;
+      try {
+        db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(row.id);
+        ids.push(row.id);
+      } catch (e) {
+        console.error(`[lobby] 清理封盘记录 ${row.id} 失败`, e.message);
+      }
+    }
+    if (ids.length) console.log(`[lobby] 清理陈旧封盘记录 ${ids.length} 条：${ids.join(' ')}`);
+    return { pruned: ids.length, ids };
   }
 }
 
