@@ -163,21 +163,27 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 | L1-4 P-1 MCTS 档位解耦 | `f83a7b1` | 候选种子按真实档位；配对 A/B tier4 50.0%/tier5 49.6% |
 | L1-4 采集链路（纯记录 + 隔孙子进程） | `0cf9f6f` | 已上生产，开关常开，等真人样本 |
 
-### L1-4 当前状态（2026-12-06，下一会话从这里接）
+### L1-4 当前状态（2026-12-07 总控复核，下一会话从这里接）
 
-**主体未完成，但已把"不能填值"证成数据结论。详见 `docs/guandan-l1-archive.md` 与治理 §十。**
+**用户口径已变：早期报告写「主体未完成」是写报告当时的快照（conservative 尚未填值）。
+如今 conservative 已填值上线，L1-4 的阶段目标已达成。详见 `docs/guandan-l1-archive.md` 与治理 §十。**
 
-- 状态标记：`L1-4_BLOCKED_DATA` → 现在推进到 `L1-4_CAPTURE_DEPLOYED`（等样本）。
-- **`STYLE_PRESETS` 三风格仍全空**，线上三风格行为完全相同，balanced 恒等映射未被破坏。
+- 状态标记：`L1-4_CAPTURE_DEPLOYED` → `L1-4_DONE`（conservative 填值完成；aggressive 留空是数据结论，不是欠账）。
+- **当前 `STYLE_PRESETS`**：balanced `{}`（恒等）/ conservative `{bombFloor:0.8, noise:0.16}` /
+  aggressive `{}`（数据不足，拒绝猜值）。线上唯一行为变化 = conservative。
 - baseline 权威值 45.7%±5 **未修改**，窗口未放松。
-- 待办顺序：
-  1. 用户打 6–10 局 tier2（prod 7001，建房间选 AI 等级 2）；
-  2. `bash /root/workspace/MUSE/guandan/pull-and-scan.sh` 拉样本 + 自检 + 旋钮扫描；
+- 待办顺序（2026-12-07 校正）：
+  1. 用户打 6–10 局 tier2（prod 7001，建房间选 AI 等级 2）——现有 599 条样本全为 tier5/v2，
+     不能用于 tier2 旋钮校准；
+  2. `bash /root/workspace/MUSE/guandan/pull-and-scan.sh` 拉样本 + 自检 + 旋钮扫描
+     （或手动 `scp` + `node tools/style_scan.mjs --in /tmp/sc.jsonl --tier 2 --min 200`）；
   3. 凑够 ≥200/旋钮/档位后做单旋钮 A/B → 组装 1–3 个强证据旋钮 →
      改写 `check_style_axes` A 组 → 三风格两两差异率 → baseline → 确定性 12/12 →
      托管 E2E（`L13_STYLE_TIMEOUT=1`）；
-  4. `tools/style_scan.mjs` 的科学版改进仍在 dev 未提交（离线工具，不影响线上），
-     与最终填值一并提交，保证 dev/prod 同 hash。
+  4. `tools/style_scan.mjs` 的科学版改进**已于 `e7ac951` 提交**，dev/prod 两端均为 166 行
+     `decide(g,seat,tier,knobs)` + 同口径基线版本（旧记录「未提交」已失效，2026-12-07 复核）；
+  5. **新发现并收口**：prod 7002 隔离实例 21:26 旧进程已于 2026-12-07 11:12 重启（PID 3525342），
+     现运行当前代码。验证新行为前按此 PID 核对。
 
 ### L1-4 的两条硬教训（不要再踩）
 
