@@ -21,6 +21,10 @@
 - v2：知识驱动，COMPO/ROLE 层默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
   实际跑 tier2 启发式 + 残局 + 贡还。`GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层消融。
 - 已删除：v3net（registry 注销，代码存 `legacy/pre-genesis` tag）。
+- **v4（case/反事实推理）已否决**（2026-12-07）：用 382 条生产真人样本验证「同类局面反复犯同类错」，
+  全特征口径重复率仅 **5.5%**（门槛 30%），分歧行 8.8%。原因不是样本不足而是**结构性障碍**——
+  case 库要求「同 seed 同局面 ≥3 案例」，但每局只有 19 个决策点，扩局数不会增加同局内样本。
+  详见 `reports/L2-1-case-hypothesis-report.md`。**不要再提「做第三引擎」，除非前提改变。**
 - 统一接口：`decideWith(id, game, seat, tier, styleKnobs)` / `decideWithAxes(...,strength,style)`。
 
 ## 三、风格轴（style）
