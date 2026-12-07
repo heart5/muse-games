@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
-<link rel="stylesheet" href="/style.css?v=1796549406645">
-<link rel="stylesheet" href="/table.css?v=1796549406645">
+<link rel="stylesheet" href="/style.css?v=1796620897386">
+<link rel="stylesheet" href="/table.css?v=1796620897386">
 </head>
 <body>
 <div id="app">
@@ -82,9 +82,17 @@
       <span class="brand">掼蛋 · <span id="table-level">2</span></span>
       <span id="table-status" class="status"></span>
       <button id="btn-dissolve" class="ghost small" style="display:none">解散</button>
+      <button id="btn-settings" class="ghost small" style="display:none">设定</button>
       <button id="btn-suspend" class="ghost small">封盘</button>
       <button id="btn-leave" class="ghost small">退出</button>
     </header>
+    <!-- AI 陪练页首设置条：牌局中有 AI 牌手时出现，一眼看到当前档位/引擎/风格/级别 -->
+    <div class="table-settings" id="table-settings" style="display:none">
+      <span class="ts-item"><span class="ts-k">级别</span><b id="ts-level">2</b></span>
+      <button class="ts-item" id="ts-tier" type="button"><span class="ts-k">设定</span><b id="ts-tier-v">普通</b></button>
+      <button class="ts-item" id="ts-engine" type="button"><span class="ts-k">引擎</span><b id="ts-engine-v">磐石 v1</b></button>
+      <button class="ts-item" id="ts-style" type="button"><span class="ts-k">风格</span><b id="ts-style-v">激进</b></button>
+    </div>
     <!-- 双方级数：两枚小徽章左右并排贴在桌面中央 -->
     <div class="table-wrap" id="table-wrap">
       <div class="seats" id="seats"></div>
@@ -122,14 +130,16 @@
       </div>
       <div class="tribute-banner" id="tribute-banner" style="display:none"></div>
       <div class="myhand" id="myhand"></div>
+      <!-- 我的身份条：移到出牌按钮上方，和下方的「我」头像条是同一条，先看身份再操作 -->
+      <div class="self-seat" id="self-seat"></div>
       <div class="actions-row" id="actions-row">
+        <button id="btn-reset" class="ghost" style="display:none">重选（清空已选）</button>
+        <button id="btn-hint" class="ghost">提示</button>
+        <button id="btn-pass" class="ghost">不要</button>
         <button id="btn-start" class="primary" style="display:none">开始（AI 补满）</button>
         <button id="btn-next" class="primary" style="display:none">下一局</button>
-        <button id="btn-hint" class="ghost">提示</button>
         <button id="btn-play" class="primary">出牌</button>
-        <button id="btn-pass" class="ghost">不要</button>
       </div>
-      <div class="self-seat" id="self-seat"></div>
     </div>
   </section>
 
@@ -151,9 +161,9 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1796549406645"></script>
-<script src="/account-ui.js?v=1796549406645"></script>
-<script src="/email-ui.js?v=1796549406645"></script>
+<script src="/app.js?v=1796620897386"></script>
+<script src="/account-ui.js?v=1796620897386"></script>
+<script src="/email-ui.js?v=1796620897386"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">

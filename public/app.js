@@ -7,9 +7,62 @@ let currentRoomId = null;
 let roomState = null;
 function refreshSettingsUI() {
   if (typeof window.refreshAcctSettings === 'function') window.refreshAcctSettings();
+  renderTableSettings();
+}
+// 页首设置条：仅在牌局中有 AI 牌手时显示，四项状态实时同步房间实际值。
+function roomHasAI(g) {
+  return !!(g && Array.isArray(g.seats) && g.seats.some((s) => s && s.isAI));
+}
+function renderTableSettings() {
+  const bar = $('#table-settings');
+  const btn = $('#btn-settings');
+  if (!bar) return;
+  const g = roomState;
+  const show = !!g && roomHasAI(g);
+  bar.style.display = show ? '' : 'none';
+  if (btn) btn.style.display = show ? '' : 'none';
+  if (!show) return;
+  const levels = window.MuseTiers ? window.MuseTiers.list : AI_TIERS;
+  const engines = window.MuseEngines ? window.MuseEngines.list : AI_ENGINES;
+  const styles = window.MuseStyles ? window.MuseStyles.list : AI_STYLES;
+  // 对局中显示房间实际值，确保不是「看起来改了却没生效」
+  const live = g.status === 'playing';
+  const tierId = live ? g.aiTier : aiTier;
+  const engineId = live ? g.aiEngine : aiEngine;
+  const styleId = live ? (g.aiStyle || g.defaultStyle) : aiStyle;
+  const setText = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  setText('#ts-level', g.level ?? '2');
+  setText('#ts-tier-v', levels.find((x) => x.id === tierId)?.name || tierId || '-');
+  setText('#ts-engine-v', engines.find((x) => x.id === engineId)?.name || engineId || '-');
+  setText('#ts-style-v', styles.find((x) => x.id === styleId)?.name || styleId || '-');
+  // 非房主只读：点任何一项都进账户面板看只读说明；房主进对应设置页
+  const isHost = g.hostId != null && Number(g.hostId) === Number(USER && USER.id);
+  const host = isHost ? (live ? 'live' : 'future') : 'readonly';
+  const openSettings = (key) => {
+    window.openAccount?.();
+    const pane = document.querySelector('.acct-tab[data-acct-tab="settings"]');
+    if (pane) pane.click();
+    if (key) {
+      const id = key === 'tier' ? '#acct-tiers' : key === 'engine' ? '#acct-engines' : '#acct-styles';
+      const box = document.querySelector(id);
+      if (box) box.scrollIntoView({ block: 'center' });
+    }
+    if (host === 'readonly') toast('设置由房主控制，这里只显示房间实际值');
+  };
+  const bind = (sel, key) => {
+    const el = $(sel);
+    if (el) el.onclick = () => openSettings(key);
+  };
+  bind('#ts-tier', 'tier');
+  bind('#ts-engine', 'engine');
+  bind('#ts-style', 'style');
+  bind('#btn-settings', null);
 }
 let leftRoom = false;   // 主动点过「退出」后为 true，防止房间广播把视图拽回去
 let selected = new Set();
+// 出牌被服务端判非法（不是合法牌型/管不上）时保留已选牌，并亮出「重选」按钮，
+// 玩家不必重新一张张点。真正进入下一手/出牌成功/换局时才清掉。
+let _badSelection = false;
 let _tributeCdTimer = null;
 let _shownAntiKey = null;
 let authMode = 'login';
@@ -25,9 +78,29 @@ let _turnTickTimer = null;
 let _turnAutoSelected = false;  // 15 秒是否已模拟选中（避免重复）
 let _handOrder = [];            // 手牌 DOM 顺序 → card.id，供托管模拟选中
 let _lastTurnKey = null;        // 轮次签名：推进时清掉旧选中态
+const PLAY_ERROR_RE = /不是合法牌型|管不上这手牌|未选择牌|手牌里没有这张|有重复的牌/;
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
+
+// ── 选牌状态 ─────────────────────────────────────────
+// 非法出牌：保留选中牌，亮「重选」，避免玩家从头再点一遍。
+function markBadSelection() {
+  _badSelection = true;
+  const row = $('#actions-row');
+  const btn = $('#btn-reset');
+  if (btn) btn.style.display = '';
+  if (row) row.classList.add('show-reset');
+}
+function clearSelection() {
+  selected.clear();
+  _badSelection = false;
+  document.querySelectorAll('#myhand .card.selected').forEach((n) => n.classList.remove('selected'));
+  const row = $('#actions-row');
+  const btn = $('#btn-reset');
+  if (btn) btn.style.display = 'none';
+  if (row) row.classList.remove('show-reset');
+}
 
 // 「记住当前房间」按账号隔离：同一浏览器换人登录不会串到别人的房间。
 // 老版本存的是裸 room id，读出来发现 key 不匹配就丢弃。
@@ -255,6 +328,8 @@ function handleWS(msg) {
       break;
     case 'error':
       toast(msg.message, 2800);
+      // 非法牌型/管不上：保留已选牌，亮「重选」，不用从头再点一遍
+      if (PLAY_ERROR_RE.test(msg.message || '') && selected.size) markBadSelection();
       if (_nextPending?.btn?.isConnected) {
         _nextPending.btn.disabled = false;
         _nextPending.btn.textContent = '重试：开始下一局';
@@ -842,10 +917,7 @@ function renderTableBody() {
   const turnKey = g.roundNo + ':' + g.history?.length;
   if (_lastTurnKey !== turnKey) {
     _lastTurnKey = turnKey;
-    if (selected.size) {
-      selected.clear();
-      document.querySelectorAll('#myhand .card.selected').forEach((n) => n.classList.remove('selected'));
-    }
+    if (selected.size || _badSelection) clearSelection();
   }
 }
 
@@ -1153,6 +1225,10 @@ function renderMyHand(hand) {
     node.classList.toggle('selected', selected.has(card.id));
     node.onclick = (ev) => {
       ev.stopPropagation();
+      if (_badSelection) {
+        // 玩家开始重选：清掉「非法」标记与重选按钮，回到正常选牌流程
+        clearSelection();
+      }
       if (selected.has(card.id)) {
         selected.delete(card.id);
         node.classList.remove('selected');
@@ -1208,15 +1284,24 @@ $('#btn-play').onclick = () => {
   const cards = roomState.myHand.filter((c) => selected.has(c.id));
   if (!cards.length) return toast('先选牌');
   sendWS({ type: 'play_cards', roomId: roomState.id, cards });
-  selected.clear();
+  // 不清选择：等服务端回执。成功时 room 广播推进 history，由 renderTableBody 的轮次签名清除；
+  // 失败（非法牌型/管不上）时 error 分支保留选中并亮「重选」，不用从头再点。
   closeAnalysis();
 };
 
 $('#btn-pass').onclick = () => {
   if (!roomState) return;
   sendWS({ type: 'pass', roomId: roomState.id });
-  selected.clear();
+  clearSelection();
   closeAnalysis();
+};
+
+// 非法出牌后的「重选」：清空所有已选牌，玩家重新点牌即可，不再反复踩同一个坑
+$('#btn-reset').onclick = () => {
+  if (!selected.size && !_badSelection) return;
+  clearSelection();
+  closeAnalysis();
+  toast('已清空选择，请重新选牌');
 };
 
 $('#btn-hint').onclick = () => {
