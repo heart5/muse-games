@@ -25,7 +25,9 @@
 
 ## 三、风格轴（style）
 
-**状态：通道全线打通；conservative 已填值，aggressive 仍空。**
+**状态：通道全线打通；conservative 已填值并经两批样本复证，aggressive 仍空。**
+**topNext 挂起**：第 6 个旋钮未接入 CFG，领出分歧分析（`reports/L1-4-topnext-analysis.md`）
+证实方向偏保守（66.7%）但样本仅 90 条、且混杂 AI 2 档强度不足，未达裁定门槛 → 维持忽略，等样本。
 
 ### 3.1 旋钮体系
 

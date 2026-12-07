@@ -31,6 +31,7 @@
 | `L1-4-capture-report.md` | 采集链路方案 A：纯记录+隔离子进程，零污染 | 在线扫描 4/5 局污染→方案 A PASS |
 | `L1-4-report.md` | conservative 填值 `{bombFloor:0.8,noise:0.16}`；aggressive 留空 | 362 样本/22 局；风格轴 29/29 |
 | `L1-4-verify-report.md` | **独立复证**：382 条新样本交叉验证 conservative 填值，不改 | bombFloor0.8 p<0.0001；noise0.16 p=0.0023 |
+| `L1-4-topnext-analysis.md` | topNext 领出分歧分析：信号存在但样本不足，**挂起** | 90 条领出/63 分歧；66.7% 偏保守但不显著 |
 
 ## 报告中的关键更正（务必记住）
 
