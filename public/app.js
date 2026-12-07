@@ -47,6 +47,9 @@ function renderTableSettings() {
   };
 }
 let leftRoom = false;   // 主动点过「退出」后为 true，防止房间广播把视图拽回去
+// 「恢复牌局」待解封的房间 id：点按钮时登记，收到该房间的 room 状态回执后再发
+// resume_room。用于取代原先 join_room + resume_room 几乎同时连发的写法（有竞态）。
+let pendingResumeRoomId = null;
 let selected = new Set();
 // 出牌被服务端判非法（不是合法牌型/管不上）时保留已选牌，并亮出「重选」按钮，
 // 玩家不必重新一张张点。真正进入下一手/出牌成功/换局时才清掉。
@@ -251,6 +254,13 @@ function handleWS(msg) {
   // 任何携带 room 状态的消息都刷新牌桌（但已主动离开时不再接管视图）
   if (msg.room && !leftRoom) {
     roomState = msg.room;
+    // 「恢复牌局」的第二步：确认人已经进了目标房间，再发解封。
+    // 用回执驱动而非连发，避免 join/resume 竞态（见 renderRooms 里的说明）。
+    if (pendingResumeRoomId && msg.room.id === pendingResumeRoomId) {
+      const rid = pendingResumeRoomId;
+      pendingResumeRoomId = null;
+      if (msg.room.paused) sendWS({ type: 'resume_room', roomId: rid });
+    }
     // L1-3c：服务端下发的默认风格（四分支都带）→ 覆盖首屏兜底值
     noteServerDefaultStyle(msg.room.defaultStyle);
     refreshSettingsUI();
@@ -316,6 +326,9 @@ function handleWS(msg) {
       break;
     case 'error':
       toast(msg.message, 2800);
+      // 「恢复牌局」失败（房间不存在/已在别处恢复等）：清掉待解封标记，
+      // 否则它会一直挂着，下一次进任何房间都可能被误当成待恢复目标。
+      pendingResumeRoomId = null;
       // 非法牌型/管不上：保留已选牌，亮「重选」，不用从头再点一遍
       if (PLAY_ERROR_RE.test(msg.message || '') && selected.size) markBadSelection();
       if (_nextPending?.btn?.isConnected) {
@@ -541,12 +554,19 @@ function renderRooms(rooms) {
     .join('');
   el.querySelectorAll('[data-join]:not([disabled])').forEach((b) => {
     b.onclick = () => {
+      // 每次点击进房都重置待解封标记：上一个是「恢复牌局」但没等到回执、
+      // 用户改点别的房间时，旧标记绝不能打到新房间上。
+      pendingResumeRoomId = null;
       currentRoomId = b.dataset.join;
       leftRoom = false;
       saveRoomMem(currentRoomId);
       sendWS({ type: 'join_room', roomId: currentRoomId });
-      // 「恢复牌局」一步到位：进房后接着解封，不用进去再点一次
-      if (b.dataset.resume === '1') sendWS({ type: 'resume_room', roomId: currentRoomId });
+      // 「恢复牌局」：**不能**紧接着就发 resume_room。
+      // 两条消息几乎同时出门，服务端处理顺序不保证；若 resume_room 先到，
+      // 房间还没把这个人接进来（或 currentRoomId 尚未被 room_created 覆写），
+      // 就会解封到错误目标 / 报「你不在这个房间」。2026-12-07 用户实测画面混乱即此路径。
+      // 改为：先登记「待恢复房间」，等收到该房间的 room 状态回执再发解封。
+      if (b.dataset.resume === '1') pendingResumeRoomId = currentRoomId;
     };
   });
 }
