@@ -168,13 +168,15 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 **用户口径已变：早期报告写「主体未完成」是写报告当时的快照（conservative 尚未填值）。
 如今 conservative 已填值上线，L1-4 的阶段目标已达成。详见 `docs/guandan-l1-archive.md` 与治理 §十。**
 
-- 状态标记：`L1-4_CAPTURE_DEPLOYED` → `L1-4_DONE`（conservative 填值完成；aggressive 留空是数据结论，不是欠账）。
+- 状态标记：`L1-4_CAPTURE_DEPLOYED` → `L1-4_DONE` → **`L1-4_VERIFY_DONE`（2026-12-07 独立复证通过，L1 主体收官）**。
+  conservative 填值完成并经两批独立样本（362+382=744 条）交叉验证；aggressive 留空是数据结论，不是欠账。
 - **当前 `STYLE_PRESETS`**：balanced `{}`（恒等）/ conservative `{bombFloor:0.8, noise:0.16}` /
   aggressive `{}`（数据不足，拒绝猜值）。线上唯一行为变化 = conservative。
 - baseline 权威值 45.7%±5 **未修改**，窗口未放松。
 - 待办顺序（2026-12-07 校正）：
-  1. 用户打 6–10 局 tier2（prod 7001，建房间选 AI 等级 2）——现有 599 条样本全为 tier5/v2，
-     不能用于 tier2 旋钮校准；
+  1. ~~用户打 6–10 局 tier2~~ **已完成**（2026-12-07）：382 条 v1/tier2 有效样本，
+     原始 1074 条含 692 条 v2 已剔除；样本归档 `data-samples/`；复证结论见
+     `reports/L1-4-verify-report.md`——**填值不改**；
   2. `bash /root/workspace/MUSE/guandan/pull-and-scan.sh` 拉样本 + 自检 + 旋钮扫描
      （或手动 `scp` + `node tools/style_scan.mjs --in /tmp/sc.jsonl --tier 2 --min 200`）；
   3. 凑够 ≥200/旋钮/档位后做单旋钮 A/B → 组装 1–3 个强证据旋钮 →
