@@ -317,7 +317,26 @@ export function cheapMove(g, seat) {
       return { action: 'pass' };      // 快路径确认压不住
     }
   } else {
-    // 领出：只按点数分组挑一组，不走全量枚举
+    // 领出：多牌齐出分支（GD_ROLLOUT_MULTI=1 开启；默认 0 走原行为）
+    // 背景：原 cheapMove 领出只按点数分组挑小对子/三张，漏掉顺子/连对/钢板等 4+ 张组合。
+    // 新分支复用 enumeratePlays(hand, g.level, null)，挑「张数最多、同张数时牌力最低」的合法组合。
+    // 枚举已由 rules.js 保证零非法动作，不碰 fastFollow/payoff/worlds/budget。
+    // 与 ai_mcts.js:594 的 GD_BOMB_TIMING 写法同口径。
+    const ROLLOUT_MULTI = process.env.GD_ROLLOUT_MULTI === '1';
+    if (ROLLOUT_MULTI) {
+      const leadOpts = enumeratePlays(hand, g.level, null);
+      let bestCards = null, bestLen = 0, bestPow = Infinity;
+      for (const o of leadOpts) {
+        if (BOMB.has(o.info.type) && leadOpts.length > 1) continue;  // 模拟里不轻易炸
+        const len = o.cards.length;
+        const pow = o.cards.reduce((s, c) => s + cardPower(c, g.level), 0);
+        if (len > bestLen || (len === bestLen && pow < bestPow)) {
+          bestLen = len; bestPow = pow; bestCards = o.cards;
+        }
+      }
+      if (bestCards && bestLen >= 2) return { action: 'play', cards: bestCards };
+    }
+    // 原行为（GD_ROLLOUT_MULTI=0 或新分支未找到 ≥2 张组合时兜底）
     const groupsL = new Map();
     for (const c of hand) {
       if (isWildCard(c, g.level)) continue;
