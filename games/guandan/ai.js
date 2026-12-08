@@ -561,22 +561,6 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
     // 3) 张数收益
     score += p.cards.length * (isLead ? 5 : 2.5);
 
-    // 3.3) 领出开局禁超大 combo（P1-stageB，GD_LEAD_OPENING=1 开启）
-    //      tier2(mode='simple', decomp=false) 领出评分缺乏开局约束，
-    //      引擎常 5+ 张顺子/连对/钢板齐出 → wrongCards_lead 13.4%。
-    //      40 分足以翻转张数×5 收益（5 张 +25 → 净罚 -15）。
-    if (process.env.GD_LEAD_OPENING === '1' && isLead && cfg.mode === 'simple'
-        && (game.history?.length ?? 0) < 10
-        && p.cards.length >= 5
-        && !isBomb
-        && ['straight', 'consecutive_pairs', 'plate'].includes(p.info.type)) {
-      const oppMin = Math.min(
-        ...[0, 1, 2, 3].filter((s) => s !== seat && (s + 2) % 4 !== seat)
-          .map((s) => game.hands[s]?.length ?? 99)
-      );
-      if (oppMin > 4 && hand.length > p.cards.length + 3) score -= 40;
-    }
-
     // 3.2) 消化散牌：优先把「孤立单张」顺出去，别留到残局
     //      实测 AI 每手只减少 0.06 个孤立单张；开启后单张占比 54%→49%
     if (cfg.singleDigest && hand.length > 6) {

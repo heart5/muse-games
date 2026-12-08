@@ -12,8 +12,7 @@
     "games/guandan/ai.js": {
       "level": "P-1",
       "role": "v1/v2 共用决策底座",
-      "sha256": "32db544239a6aab039ebd8607511a996ab2f579bce0516e3b42a4b21c2ce35af",
-      "note": "2026-12-08 P1-stageB：新增 GD_LEAD_OPENING 开关——tier2(mode=simple) 领出时开局前10手禁≥5张顺子/连对/钢板combo，score -= 40；默认0=零行为变化（§十一合规）。A/B 400对=50.6%，空对照 50.0%，自检互补 101.3% 双探针✅。见 reports/P1-stageB-lead-opening.md"
+      "sha256": "3a642b08bbbb27b37c973120f00a8a52553bf404b04bf05a74208ca4c1e9d0f0"
     },
     "games/guandan/belief.js": {
       "level": "P-1",
