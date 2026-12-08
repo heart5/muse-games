@@ -317,26 +317,6 @@ export function cheapMove(g, seat) {
       return { action: 'pass' };      // 快路径确认压不住
     }
   } else {
-    // 领出：多牌齐出分支（GD_ROLLOUT_MULTI=1 开启；默认 0 走原行为）
-    // 背景：原 cheapMove 领出只按点数分组挑小对子/三张，漏掉顺子/连对/钢板等 4+ 张组合。
-    // 新分支复用 enumeratePlays(hand, g.level, null)，挑「张数最多、同张数时牌力最低」的合法组合。
-    // 枚举已由 rules.js 保证零非法动作，不碰 fastFollow/payoff/worlds/budget。
-    // 与 ai_mcts.js:594 的 GD_BOMB_TIMING 写法同口径。
-    const ROLLOUT_MULTI = process.env.GD_ROLLOUT_MULTI === '1';
-    if (ROLLOUT_MULTI) {
-      const leadOpts = enumeratePlays(hand, g.level, null);
-      let bestCards = null, bestLen = 0, bestPow = Infinity;
-      for (const o of leadOpts) {
-        if (BOMB.has(o.info.type) && leadOpts.length > 1) continue;  // 模拟里不轻易炸
-        const len = o.cards.length;
-        const pow = o.cards.reduce((s, c) => s + cardPower(c, g.level), 0);
-        if (len > bestLen || (len === bestLen && pow < bestPow)) {
-          bestLen = len; bestPow = pow; bestCards = o.cards;
-        }
-      }
-      if (bestCards && bestLen >= 2) return { action: 'play', cards: bestCards };
-    }
-    // 原行为（GD_ROLLOUT_MULTI=0 或新分支未找到 ≥2 张组合时兜底）
     const groupsL = new Map();
     for (const c of hand) {
       if (isWildCard(c, g.level)) continue;
@@ -600,37 +580,11 @@ export function decideMCTS(game, seat, opts = {}) {
   const cands = [];
   const seen = new Set();
   // ── 炸弹时机（P3 tempo）────────────────────────────────────────────
-  // 背景：ai.js 的启发式本有一套炸弹纪律（基础扣分 100、必须拦 +230、收口 +110、
-  // 领出且牌多再扣 120、bombFloor 门槛）。但 tier4/5 走 MCTS，不经过那段打分，
-  // 纪律就丢了 —— 实测 88 次出炸弹中 86% 发生在手牌 >12 张时。
-  //
-  // 这里把同一套判据移植进 MCTS 的候选筛选，口径与 ai.js 对齐：
-  //   拦（对手 ≤3 张）     → 允许
-  //   收口（我 ≤6 张）     → 允许
-  //   队友牌面             → 允许（由 shouldYieldToPartner 处理，不在这里拦）
-  //   其余（牌还多、局面平）→ 早炸，剔除
-  // GD_BOMB_TIMING=0 可关闭（消融对照用）。
-  const BOMB_TIMING = process.env.GD_BOMB_TIMING === '1';  // 实测负收益（同档碰撞 45.4%/240局），默认关闭保留研究
-  const isBombCards = (list) => {
-    if (!Array.isArray(list) || list.length < 4) return false;
-    const t = list.info && list.info.type;
-    if (t) return BOMB.has(t);
-    // 无 info 时按「同点数 ≥4 张」判断；不能用张数，顺子/连对/钢板都会超 4 张
-    const real = list.filter((c) => !(c.suit === '♥' && String(c.rank) === String(game.level)));
-    return real.length >= 4 && new Set(real.map((c) => String(c.rank))).size === 1;
-  };
-  const bombBadTiming = (cards) => {
-    if (!BOMB_TIMING || !isBombCards(cards)) return false;
-    const myHand = (game.hands[seat] || []).length;
-    const oppsB = [(seat + 1) % 4, (seat + 3) % 4];
-    const oppMinB = Math.min(...oppsB.map((s) => (game.hands[s] || []).length));
-    if (oppMinB <= 3) return false;    // 必须拦
-    if (myHand <= 6) return false;     // 炸弹收口
-    return true;                       // 早炸
-  };
+  // 曾在此处实验过将 ai.js 的炸弹纪律移植进 MCTS 候选筛选（GD_BOMB_TIMING 开关），
+  // 实测同档碰撞 45.4%/240 局，负收益；默认关闭即死代码，已于 P1 收尾阶段移除。
+  // 结论见 reports/P1-switch-prune.md。
   const pushCand = (o) => {
     if (!o || !o.cards) return;
-    if (bombBadTiming(o.cards) && !o.__force) return;   // 早炸票不入选
     const key = o.cards.map((c) => c.id).sort().join(',');
     if (seen.has(key)) return;
     seen.add(key);

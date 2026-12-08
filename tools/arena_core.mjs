@@ -34,7 +34,7 @@ export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines
   // 在每次决策前切换环境变量（引擎内部读 process.env.<flag>）。
   const setFlag = (seat) => {
     if (!teamFlag) return;
-    const name = teamFlag.flag || 'GD_BOMB_TIMING';
+    const name = teamFlag.flag || 'GD_X';
     const v = seat % 2 === 0 ? teamFlag.even : teamFlag.odd;
     if (v === undefined) return;
     if (v === null) delete process.env[name];

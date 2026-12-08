@@ -6,7 +6,8 @@
     "games/guandan/ai_mcts.js": {
       "level": "P-1",
       "role": "v1 搜索核心（受保护参考实现）",
-      "sha256": "b4294f6a63027f85d7e41843cf07b71c1a617450d5f28f490e72911eeec8113a"
+      "sha256": "8a4afeaa02e225f0dacaaeefbe399be1bf59159e0b2e8d2d8c85743824f13b81",
+      "note": "2026-12-08 P1-switch-prune：删除 GD_ROLLOUT_MULTI（中性 50.0%/400对）和 GD_BOMB_TIMING（负收益 45.4%/240局）两段已定论死代码；默认关从未生效，生产行为零变化，20 局同 seed 逐字节一致。见 reports/P1-switch-prune.md"
     },
     "games/guandan/ai.js": {
       "level": "P-1",
