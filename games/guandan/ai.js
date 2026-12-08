@@ -37,7 +37,8 @@ const CFG = {
   //   · 实测负收益、已删除的做法：用记牌「加分/扣分」、残局「留必胜手收口」、重省牌纪律
   //   · noise 是分数扰动幅度（±30×noise 分）
   1: { mode: 'naive',  noise: 0.60, decomp: false, teamplay: false, endgame: false, countCards: false, blockAt: 0, bombFloor: 0.10, bombGuard: false, tieEps: 0,  thrift: 0 },
-  2: { mode: 'simple', noise: 0.30, decomp: false, teamplay: true,  endgame: false, countCards: false, blockAt: 0, bombFloor: 0.45, bombGuard: true,  tieEps: 0,  thrift: 0 },
+  // tier2 bombFloor 0.45→0.8：任务⑦报告 P1-stage1b-bombfloor-verify + McNemar 16:1 p<0.05 + A/B tier2/v2 400对=46.9%[43.4,50.3] 强度中性；-46% suggestPlayFail_aggressive 弱点
+  2: { mode: 'simple', noise: 0.30, decomp: false, teamplay: true,  endgame: false, countCards: false, blockAt: 0, bombFloor: 0.80, bombGuard: true,  tieEps: 0,  thrift: 0 },
   3: { mode: 'decomp', noise: 0.16, decomp: true,  teamplay: true,  endgame: true,  countCards: false, blockAt: 3, bombFloor: 0.65, bombGuard: true,  tieEps: 0,  thrift: 0 },
   4: { mode: 'decomp', noise: 0.08, decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 4, bombFloor: 0.80, bombGuard: true,  tieEps: 8,  thrift: 0, singleDigest: 6, mcts: true, mctsWorlds: 25, mctsBudget: 80, belief: false }, // 高手：MCTS 均匀采样（原基线）
   5: { mode: 'decomp', noise: 0,    decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 5, bombFloor: 0.50, bombGuard: true,  tieEps: 12, thrift: 0.2, singleDigest: 6, mcts: true, mctsWorlds: 25, mctsBudget: 80, belief: true }, // 大师：MCTS + 信念世界采样

@@ -9,7 +9,8 @@
 // 五档能力矩阵（逐项抄自 ai.js CFG，含数值旋钮；仅作契约/文档用途）
 export const TIER_CAPABILITIES = Object.freeze({
   1: Object.freeze({ mode: 'naive',   noise: 0.60, decomp: false, teamplay: false, endgame: false, countCards: false, blockAt: 0, bombFloor: 0.10, bombGuard: false, tieEps: 0,  thrift: 0,   mcts: false, belief: false }),
-  2: Object.freeze({ mode: 'simple',  noise: 0.30, decomp: false, teamplay: true,  endgame: false, countCards: false, blockAt: 0, bombFloor: 0.45, bombGuard: true,  tieEps: 0,  thrift: 0,   mcts: false, belief: false }),
+  // tier2 bombFloor 0.45→0.8：任务⑦报告 P1-stage1b-bombfloor-verify + McNemar 16:1 p<0.05 + A/B tier2/v2 400对=46.9%[43.4,50.3] 强度中性；-46% suggestPlayFail_aggressive 弱点
+  2: Object.freeze({ mode: 'simple',  noise: 0.30, decomp: false, teamplay: true,  endgame: false, countCards: false, blockAt: 0, bombFloor: 0.80, bombGuard: true,  tieEps: 0,  thrift: 0,   mcts: false, belief: false }),
   3: Object.freeze({ mode: 'decomp',  noise: 0.16, decomp: true,  teamplay: true,  endgame: true,  countCards: false, blockAt: 3, bombFloor: 0.65, bombGuard: true,  tieEps: 0,  thrift: 0,   mcts: false, belief: false }),
   4: Object.freeze({ mode: 'decomp',  noise: 0.08, decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 4, bombFloor: 0.80, bombGuard: true,  tieEps: 8,  thrift: 0,   mcts: true,  mctsWorlds: 25, mctsBudget: 80, belief: false }),
   5: Object.freeze({ mode: 'decomp',  noise: 0,    decomp: true,  teamplay: true,  endgame: true,  countCards: true,  blockAt: 5, bombFloor: 0.50, bombGuard: true,  tieEps: 12, thrift: 0.2, mcts: true,  mctsWorlds: 25, mctsBudget: 80, belief: true }),
