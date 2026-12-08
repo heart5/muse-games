@@ -74,20 +74,20 @@ if (process.argv.includes('--selfcheck')) {
   //   fixedOnEven=true  → ON 在偶座 → onWin = 偶座胜 → rate = P(偶胜|ON偶)
   //   fixedOnEven=false → ON 在奇座 → onWin = 奇座胜 → P(偶胜|ON奇) = 1 - rate
   // 镜像互补判据用「偶座胜率」统一口径：两配置偶座胜率之和应 ≈100%。
-  const pEvenWhenOnEven = (even.onWin + even.offWin) ? even.onWin / (even.onWin + even.offWin) : 0;
-  const pOddWhenOnOdd   = (odd.onWin + odd.offWin) ? odd.onWin / (odd.onWin + odd.offWin) : 0;
-  const rateEven = pEvenWhenOnEven;
-  const rateOdd = pOddWhenOnOdd;
-  const pEvenWhenOnOdd = 1 - pOddWhenOnOdd;
-  const { sum } = complementCheck(rateEven, pEvenWhenOnOdd);
+  const nE = even.onWin + even.offWin, nO = odd.onWin + odd.offWin;
+  const rateEven = nE ? even.onWin / nE : 0;   // P(ON胜 | ON在偶座)
+  const rateOdd  = nO ? odd.onWin / nO  : 0;   // P(ON胜 | ON在奇座)
+  // 真正互补的是「按 ON 侧」两个胜率：rateEven + rateOdd ≈ 100%
+  // 旧版曾错误地用 rateEven + (1-rateOdd) = 1 + (rateEven-rateOdd)，
+  // 这是两个条件概率 P(偶胜|ON偶) vs P(偶胜|ON奇) 相加，本来就不该互补。
+  const { sum } = complementCheck(rateEven, rateOdd);
   // 探针：ON 恒偶时只允许偶座写 ONV；ON 恒奇时只允许奇座写 ONV
   const probeEven = (even.flagLog||[]).filter(e => e.value === ONV).every(e => e.seat % 2 === 0);
   const probeOdd  = (odd.flagLog||[]).filter(e => e.value === ONV).every(e => e.seat % 2 === 1);
   console.log(`SELFCHECK ${FLAG} ON=${ONV} OFF=${OFFV} tier${TIER} N=${N}`);
   console.log(`ON恒偶座胜率(按ON侧): ${(rateEven*100).toFixed(1)}% (${even.onWin}:${even.offWin})`);
   console.log(`ON恒奇座胜率(按ON侧): ${(rateOdd*100).toFixed(1)}% (${odd.onWin}:${odd.offWin})`);
-  console.log(`偶座胜率: ON偶 ${(rateEven*100).toFixed(1)}% / ON奇 ${(pEvenWhenOnOdd*100).toFixed(1)}%`);
-  console.log(`互补和(偶座胜率口径): ${(sum*100).toFixed(1)}%  (目标 ≈100%)`);
+  console.log(`按ON侧互补和: ${(sum*100).toFixed(1)}%  (目标 ≈100%)`);
   console.log(`归属探针: ON恒偶→偶座写ON ${probeEven?'✅':'❌'} ; ON恒奇→奇座写ON ${probeOdd?'✅':'❌'}`);
   const ok = Math.abs(sum - 1) <= 0.08 && probeEven && probeOdd;
   console.log(ok ? 'SELFCHECK ✅ 通过' : 'SELFCHECK ❌ 未过——先修工具，勿用对局数字');
