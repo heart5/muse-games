@@ -1,17 +1,17 @@
 {
   "version": "1.0",
-  "date": "2026-12-07",
+  "date": "2026-12-08",
   "note": "受保护模块与共享服务的 SHA-256 契约；P1-2 贡还上移后 20 项（新增 tribute.js）。改动须先声明、附证据、更新本文件。见 docs/guandan-l0-governance.md",
   "files": {
     "games/guandan/ai_mcts.js": {
       "level": "P-1",
       "role": "v1 搜索核心（受保护参考实现）",
-      "sha256": "c418e7bf6383cba6556343a1fcbaf25a1904da60d12c0237287661a14d948e89"
+      "sha256": "b4294f6a63027f85d7e41843cf07b71c1a617450d5f28f490e72911eeec8113a"
     },
     "games/guandan/ai.js": {
       "level": "P-1",
       "role": "v1/v2 共用决策底座",
-      "sha256": "e3b2fbab844d8487395ee7dc8faaf573d451af92dea8b0c50dec1a150eb0dc9b"
+      "sha256": "3a642b08bbbb27b37c973120f00a8a52553bf404b04bf05a74208ca4c1e9d0f0"
     },
     "games/guandan/belief.js": {
       "level": "P-1",
@@ -81,7 +81,7 @@
     "games/guandan/capabilities.js": {
       "level": "P-2",
       "role": "L0 能力/风格契约 schema",
-      "sha256": "b8de52533937301162e9353a817d2516a99085df4e242185598821aea5b9240b"
+      "sha256": "3c4a9a9d89d99cef7b59234b5e83ef3ac14c4c2ff0a962a5287a2f6fea329f46"
     },
     "games/guandan/engines/index.js": {
       "level": "P-2",
