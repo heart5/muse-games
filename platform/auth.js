@@ -83,6 +83,105 @@ export function requireAuth(req, res, next) {
   next();
 }
 
+// 游客一键试玩：服务端真建账号（is_guest=1），签发与 /register 完全同构的 JWT。
+// 游客与正式玩家同池对战、权限一致；转正走 /api/auth/claim。
+router.post('/guest', async (req, res) => {
+  const randomHex = (n) =>
+    Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+  // 随机密码：游客无需知晓，但 password_hash NOT NULL 必须有值
+  const password = randomHex(24) + Date.now().toString(36);
+  const hash = await bcrypt.hash(password, 10);
+  // 用户名 guest_ + 8位hex；UNIQUE 冲突重试 ≤5 次
+  let info = null;
+  for (let i = 0; i < 5 && !info; i++) {
+    const username = 'guest_' + randomHex(8);
+    try {
+      info = db
+        .prepare('INSERT INTO users (username, password_hash, nickname, is_guest) VALUES (?, ?, ?, 1)')
+        .run(username, hash, '游客' + randomHex(4));
+    } catch (e) {
+      if (!/UNIQUE/i.test(String(e.message))) {
+        console.error('[auth] 游客账号创建失败', e.message);
+        return res.status(500).json({ error: '创建游客账号失败，请重试' });
+      }
+    }
+  }
+  if (!info) return res.status(500).json({ error: '游客名生成冲突，请重试' });
+  // 复用 /register 的用户安全过滤（外加 is_guest 供前端识别游客态）
+  const user = db
+    .prepare('SELECT id, username, nickname, avatar, is_guest FROM users WHERE id = ?')
+    .get(info.lastInsertRowid);
+  const sid = makeSessionId();
+  recordSession(user.id, sid, req);
+  const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
+  res.json({ token, user });
+});
+
+// 游客转正：is_guest=1 的用户设置昵称/(可选)用户名/密码，转为正式账号。
+// 返回【新签发的 token】—— 用户名可能变了，旧 JWT 里的 username 会陈旧。
+router.post('/claim', requireAuth, async (req, res) => {
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.uid);
+  if (!row) return res.status(401).json({ error: '用户不存在' });
+  if (!row.is_guest) return res.status(400).json({ error: '当前账号已是正式账号，无需转正' });
+
+  const { username, nickname, password } = req.body || {};
+  // nickname/password 校验沿用 register 的规则
+  if (!nickname || nickname.length < 1 || nickname.length > 16) {
+    return res.status(400).json({ error: '昵称需 1-16 个字符' });
+  }
+  if (!password || password.length < 6) {
+    return res.status(400).json({ error: '密码至少 6 位' });
+  }
+  // username 可选：给了就按注册同口径校验（3-20 字符）
+  let newUsername = null;
+  if (username !== undefined && username !== null && String(username) !== '') {
+    const u = String(username);
+    if (u.length < 3 || u.length > 20) {
+      return res.status(400).json({ error: '用户名需 3-20 个字符' });
+    }
+    newUsername = u;
+  }
+  const hash = await bcrypt.hash(String(password), 10);
+
+  // 事务内：唯一性终检 + 更新（is_guest=0、改用户名时同步、bcrypt 新密码）
+  let done = false;
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    if (newUsername) {
+      const dup = db
+        .prepare('SELECT id FROM users WHERE username = ? AND id <> ?')
+        .get(newUsername, req.uid);
+      if (dup) {
+        db.exec('ROLLBACK');
+        return res.status(409).json({ error: '用户名已被占用' });
+      }
+    }
+    const info = newUsername
+      ? db.prepare('UPDATE users SET is_guest = 0, username = ?, nickname = ?, password_hash = ? WHERE id = ? AND is_guest = 1')
+        .run(newUsername, nickname, hash, req.uid)
+      : db.prepare('UPDATE users SET is_guest = 0, nickname = ?, password_hash = ? WHERE id = ? AND is_guest = 1')
+        .run(nickname, hash, req.uid);
+    if (!info.changes) {
+      db.exec('ROLLBACK');
+      return res.status(400).json({ error: '当前账号已是正式账号，无需转正' });
+    }
+    db.exec('COMMIT');
+    done = true;
+  } catch (e) {
+    if (!done) { try { db.exec('ROLLBACK'); } catch {} }
+    console.error('[auth] 游客转正失败', e.message);
+    return res.status(500).json({ error: '转正失败，请重试' });
+  }
+
+  const user = db
+    .prepare('SELECT id, username, nickname, avatar, is_guest FROM users WHERE id = ?')
+    .get(req.uid);
+  const sid = makeSessionId();
+  recordSession(user.id, sid, req);
+  const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
+  res.json({ token, user });
+});
+
 // 注册
 router.post('/register', async (req, res) => {
   const { username, password, nickname } = req.body || {};
@@ -128,7 +227,7 @@ router.post('/login', async (req, res) => {
 // 这样 requireAuth 未来的升级（设备会话校验/审计）会自动作用到这里，
 // 且带 sid 但会话已失效的 token 也会被拦（与其他路由行为一致）。
 router.get('/me', requireAuth, (req, res) => {
-  const user = db.prepare('SELECT id, username, nickname, avatar FROM users WHERE id = ?').get(req.uid);
+  const user = db.prepare('SELECT id, username, nickname, avatar, is_guest FROM users WHERE id = ?').get(req.uid);
   if (!user) return res.status(401).json({ error: '用户不存在' });
   res.json({ user });
 });

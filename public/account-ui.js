@@ -69,6 +69,12 @@ async function renderAccount() {
       apiFetch('/me/sessions'),
     ]);
     if (avatars?.length) _acctAvatars = avatars;
+    // 游客态识别：/api/account/me 的 publicUser 已带 is_guest（2026-12-10 修复；
+    // 此前刷新页面后 /api/auth/me 覆盖全局 USER 会丢字段，靠 localStorage 兜底；
+    // 双源都在后，localStorage USER 仍作为兜底保留）
+    const isGuest = Number(
+      user.is_guest ?? (typeof USER !== 'undefined' ? USER?.is_guest : null) ?? 0
+    ) === 1;
 
     body.innerHTML = `
       <nav class="acct-tabs">
@@ -78,6 +84,16 @@ async function renderAccount() {
       </nav>
 
       <div class="acct-pane on" data-acct-pane="profile">
+      ${isGuest ? `
+      <section class="acct-sec acct-claim">
+        <h4>转正 · 保存你的游客账号</h4>
+        <div class="acct-hint">现在是游客账号，换个设备就找不回来了。设置昵称和密码即可转正，战绩与房间记忆都会保留。</div>
+        <input id="acct-claim-nick" class="acct-input" maxlength="16" placeholder="昵称（1-16 字）" value="${esc(user.nickname)}" />
+        <input id="acct-claim-uname" class="acct-input" maxlength="20" placeholder="用户名（可选，3-20 字，留空沿用）" />
+        <input id="acct-claim-pw" class="acct-input" type="password" placeholder="密码（至少 6 位）" />
+        <button id="acct-claim-save" class="primary" style="font-size:16px;padding:12px;margin-top:6px">转正并保存</button>
+        <div id="acct-claim-tip" class="acct-hint">绑定邮箱可在下方「设置 → 邮箱」完成</div>
+      </section>` : ''}
       <div class="acct-profile">
         <div class="acct-avatar">${avatarOf(user.avatar)}</div>
         <div class="acct-id">
@@ -361,6 +377,54 @@ function esc(s) {
 }
 
 function bindAccount(user) {
+  // 游客转正：POST /api/auth/claim → 覆盖 localStorage 的新 token → 刷新面板
+  const claimBtn = $('#acct-claim-save');
+  if (claimBtn) {
+    claimBtn.onclick = async () => {
+      const tip = $('#acct-claim-tip');
+      const nickname = $('#acct-claim-nick').value.trim();
+      const username = $('#acct-claim-uname').value.trim();
+      const password = $('#acct-claim-pw').value;
+      if (!nickname || !password) { tip.textContent = '请填写昵称和密码'; return; }
+      claimBtn.disabled = true;
+      try {
+        const body = { nickname, password };
+        if (username) body.username = username;
+        const d = await fetch('/api/auth/claim', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + localStorage.getItem('muse_token'),
+          },
+          body: JSON.stringify(body),
+        }).then(async (r) => {
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(data.error || '转正失败');
+          return data;
+        });
+        // 用户名可能变了：旧 JWT 会陈旧，必须用新 token 覆盖
+        if (d.token) {
+          localStorage.setItem('muse_token', d.token);
+          if (typeof TOKEN !== 'undefined') TOKEN = d.token;
+        }
+        USER = { ...USER, ...d.user };
+        localStorage.setItem('muse_user', JSON.stringify(USER));
+        const nameEl = $('#user-name');
+        if (nameEl) nameEl.textContent = USER.nickname || USER.username;
+        toast('已转正，账号已保存');
+        renderAccount();
+        if (typeof connectWS === 'function') {
+          try { if (ws) ws.close(); } catch {}
+          if (typeof TOKEN !== 'undefined' && TOKEN) connectWS();  // 旧 token 的 WS 需换新
+        }
+      } catch (e) {
+        tip.textContent = e.message;
+      } finally {
+        claimBtn.disabled = false;
+      }
+    };
+  }
+
   // 改昵称
   $('#acct-nick-save').onclick = async () => {
     const v = $('#acct-nick-input').value.trim();

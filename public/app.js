@@ -186,6 +186,29 @@ $$('.tab').forEach((t) => {
   };
 });
 
+/* 一键试玩：服务端建游客账号发 token，成功后走与登录完全相同的路径。
+   失败一律显示在 #auth-error，任何一步都不跳过 clearRoomMem（防串账号房间记忆）。 */
+$('#btn-guest').onclick = async () => {
+  const btn = $('#btn-guest');
+  btn.disabled = true;
+  try {
+    const data = await api('/api/auth/guest', { method: 'POST' });
+    clearRoomMem();          // 先清掉上一账号（含旧格式）的房间记忆
+    TOKEN = data.token;
+    USER = data.user;
+    localStorage.setItem('muse_token', TOKEN);
+    localStorage.setItem('muse_user', JSON.stringify(USER));
+    currentRoomId = null;
+    roomState = null;
+    leftRoom = false;
+    enterLobby();
+  } catch (e) {
+    $('#auth-error').textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+
 $('#btn-auth').onclick = async () => {
   const username = $('#username').value.trim();
   const password = $('#password').value;

@@ -116,6 +116,10 @@ try {
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)");
     console.log('[db] 已为 users 添加 email 列');
   }
+  if (!names.has('is_guest')) {
+    db.exec("ALTER TABLE users ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0");
+    console.log('[db] 已为 users 添加 is_guest 列');
+  }
 } catch (e) {
   console.error('[db] 迁移失败', e.message);
 }

@@ -27,6 +27,7 @@ function publicUser(row) {
     nickname: row.nickname,
     avatar: row.avatar ?? '0',
     email: row.email ?? null,
+    is_guest: row.is_guest ? 1 : 0,
     createdAt: row.created_at,
     lastLogin: row.last_login,
   };
