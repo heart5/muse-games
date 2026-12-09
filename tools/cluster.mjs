@@ -135,7 +135,8 @@ async function syncTo(node, hash) {
 /** 在节点上跑一段任务 */
 async function runOn(node, remoteDir, start, count) {
   const host = node.host;
-  const env = `GD_V2_COMPO=${process.env.GD_V2_COMPO ?? ''} GD_BOMB_TIMING=${process.env.GD_BOMB_TIMING ?? ''}`;
+  // A4 退役清理：移除 GD_BOMB_TIMING 透传（负收益已退役；bench=tier-pair 路径不用该 flag）
+  const env = `GD_V2_COMPO=${process.env.GD_V2_COMPO ?? ''}`;
   const bin = node.nodePath || 'node';
   const cmd = `cd ${remoteDir} && ${env} ${bin} tools/worker.mjs --start ${start} --count ${count} --tiers ${TIERS} --engine ${ENGINE} --procs ${node.procs || PROCS_PER_NODE}`;
   const out = await sh(host, cmd, 900000);

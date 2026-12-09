@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "node platform/server.js",
     "start": "node platform/server.js",
-    "test": "node --test platform/**/*.test.js games/**/*.test.js && node tools/check_contract.mjs && node tools/check_l0_modules.mjs",
+    "test": "node --test platform/**/*.test.js games/**/*.test.js && node tools/check_contract.mjs && node tools/check_l0_modules.mjs && node tools/check_experiments.mjs --strict",
     "test:full": "npm test && node tools/check_determinism.mjs"
   },
   "engines": {

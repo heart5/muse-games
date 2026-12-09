@@ -48,7 +48,7 @@
 | 第三引擎 v4（case/反事实） | **否决**（2026-12-07） | 真人样本全特征重复率 5.5% vs 30% 门槛；结构性障碍非样本不足 |
 | v3net（神经网络） | **判死**（R2 重构） | registry 注销，仅存 `legacy/pre-genesis` tag |
 
-详见 `reports/L2-1-case-hypothesis-report.md`。
+详见 `reports/game-platform-and-delivery.md`。
 
 ## 五、一句话现状（2026-12-08）
 

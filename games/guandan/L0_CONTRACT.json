@@ -1,13 +1,13 @@
 {
   "version": "1.0",
-  "date": "2026-12-08",
-  "note": "受保护模块与共享服务的 SHA-256 契约；P1-2 贡还上移后 20 项（新增 tribute.js）。改动须先声明、附证据、更新本文件。见 docs/guandan-l0-governance.md",
+  "date": "2026-12-09",
+  "note": "受保护模块与共享服务的 SHA-256 契约；P1-2 贡还上移后 20 项（新增 tribute.js）。改动须先声明、附证据、更新本文件。见 docs/guandan-l0-governance.md；A2 跟改（12-09）更新 endgame.js / compo.js 两项哈希，见 reports/game-experiment-governance.md",
   "files": {
     "games/guandan/ai_mcts.js": {
       "level": "P-1",
       "role": "v1 搜索核心（受保护参考实现）",
-      "sha256": "8a4afeaa02e225f0dacaaeefbe399be1bf59159e0b2e8d2d8c85743824f13b81",
-      "note": "2026-12-08 P1-switch-prune：删除 GD_ROLLOUT_MULTI（中性 50.0%/400对）和 GD_BOMB_TIMING（负收益 45.4%/240局）两段已定论死代码；默认关从未生效，生产行为零变化，20 局同 seed 逐字节一致。见 reports/P1-switch-prune.md"
+      "sha256": "25c7334aef156d80fd1a9e0d44c7f96eca2ccf359d639594cd5a9c05fc6305a9",
+      "note": "2026-12-08 P1-switch-prune：删除 GD_ROLLOUT_MULTI（中性 50.0%/400对）和 GD_BOMB_TIMING（负收益 45.4%/240局）两段已定论死代码；默认关从未生效，生产行为零变化，20 局同 seed 逐字节一致。见 reports/game-p1-engine.md"
     },
     "games/guandan/ai.js": {
       "level": "P-1",
@@ -22,7 +22,8 @@
     "games/guandan/endgame.js": {
       "level": "P-1",
       "role": "v1/v2 共用残局求解",
-      "sha256": "181b91f49e1bf7607a3a302d836e34f6d6a9ddf77ed3ff25773023045202f895"
+      "sha256": "4a9abb5844573a5cf4579d9f9d0de0f2a519fa22f925bf65937a9edcd100ef7e",
+      "note": "A2 跟改（2026-12-09）：删顶层 NODE_BUDGET const，solveEndgame/solveEndgame2 内每次调用读 GD_EG_NODE_BUDGET；固定节点预算算法不变，确定性 12/12 复验通过。见 reports/game-experiment-governance.md"
     },
     "games/guandan/evaluation.js": {
       "level": "P-2",
@@ -52,7 +53,8 @@
     "games/guandan/engines/v2/compo.js": {
       "level": "P-2",
       "role": "v2 组牌层（双端已对齐）",
-      "sha256": "b32a2408daa49f4ac2a90222df4c43dda68c5608d7619685f7409177f90044c6"
+      "sha256": "d237a82a8efa22462bde8a707beaeee6814efa6ea98cc8edffed2201d3ee0137",
+      "note": "A2 跟改（2026-12-09）：删顶层 C_RULES const，scoreLeads 内逐决策读 GD_V2_C1~C4；同进程切值探针生效。见 reports/game-experiment-governance.md"
     },
     "games/guandan/engines/v2/role.js": {
       "level": "P-2",

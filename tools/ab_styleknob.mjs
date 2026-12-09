@@ -74,6 +74,16 @@ if (process.argv.includes('--sub')) {
   const st = Number(arg('start', 0));
   const ct = Number(arg('count', 10));
   const r = await runSub(st, ct, { fixedOnEven: undefined });
+  // A3 步骤④：--sub 末行统一 N1；NEW 侧→highWin，OLD 侧→lowWin。
+  // --onoff 保留旧 {newWin,oldWin,errs} 作回退/诊断；父 CLI 文本不变。
+  if (!process.argv.includes('--onoff')) {
+    const { emitResult } = await import('./ab_core.mjs');
+    emitResult({
+      games: r.newWin + r.oldWin,
+      lowWin: r.oldWin, highWin: r.newWin, errs: r.errs,
+    });
+    process.exit(0);
+  }
   process.stdout.write(JSON.stringify(r));
   process.exit(0);
 }

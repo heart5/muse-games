@@ -1,0 +1,675 @@
+{
+  "$comment": "掼蛋实验声明注册表（A1 · 业务自有账本）。唯一权威在 muse-games；dsh-cluster 等消费者只读取，不定义实验语义。字段规格见 reports/FINAL-REPORT.md §4.1；分类与开关清单见 docs/guandan-l0-governance.md §11.3（20 组 = 22 个独立 flag；C1~C4 合并为 1 组行），另补 P1-stageC 退役的 GD_EG_MAX4，共 21 组 / 23 个 flag 登记。本文件不写任何集群连接/调度配置。status=retired 表示结论已落纸且生产代码分支已清理（历史存量允许无害残留：注释、工具默认 flag 名、旧 env 透传）；校验门禁 tools/check_experiments.mjs 拦截 retired 项仍存在 process.env 分支的情况。",
+  "schema": "guandan-experiments/v1",
+  "sourceOfTruth": "muse-games",
+  "conventions": {
+    "governance": "docs/guandan-l0-governance.md §11",
+    "spec": "../reports/FINAL-REPORT.md §4.1",
+    "activeCategories": [
+      "active-research",
+      "negative-retained",
+      "diagnostic-fallback",
+      "mechanism-required"
+    ],
+    "statuses": [
+      "active",
+      "retired",
+      "control-only"
+    ],
+    "readTimings": [
+      "per-decision",
+      "module-load"
+    ],
+    "pairings": [
+      "mirror-seed",
+      "two-process",
+      "tier-pair",
+      "none"
+    ]
+  },
+  "experiments": {
+    "rollout-multi": {
+      "id": "rollout-multi",
+      "flag": "GD_ROLLOUT_MULTI",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/ai_mcts.js",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "rollout-multi-candidate",
+        "off": "groupsL"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "retired",
+      "category": "negative-retained",
+      "purpose": "P1-stage1 领出多牌齐出分支的收益验证",
+      "conclusion": "中性：50.0% / 400 对（同档碰撞）",
+      "report": "../reports/game-p1-engine.md",
+      "evidence": "git c2acea3：2026-12-08 与 GD_BOMB_TIMING 一同删除；生产分支已清理"
+    },
+    "seed-tier": {
+      "id": "seed-tier",
+      "flag": "GD_SEED_TIER",
+      "default": "3",
+      "on": "3",
+      "owner": "games/guandan/ai.js",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "tier3-seed",
+        "off": "natural-seed"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": "../reports/game-p1-engine.md",
+      "category": "active-research",
+      "purpose": "种子档位覆盖，A/B 配对基线",
+      "note": "治理 §11.3 记为「无（读 '3' 回退）」：未设时走自然种子，设值后 clamp 到 1~5 并回退 3"
+    },
+    "v1-tribute": {
+      "id": "v1-tribute",
+      "flag": "GD_V1_TRIBUTE",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v1.js（策略实现 games/guandan/tribute.js）",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "strategy",
+        "off": "legacy"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": "../reports/game-p1-engine.md",
+      "category": "active-research",
+      "purpose": "还贡策略配对验证（L0 共享实现，v1/v2 统一入口）"
+    },
+    "v2-compo": {
+      "id": "v2-compo",
+      "flag": "GD_V2_COMPO",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2.js、games/guandan/engines/v2/compo.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "compo-layer",
+        "off": "baseline"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": null,
+      "category": "active-research",
+      "purpose": "v2 B 线第三层总开关"
+    },
+    "v2-role": {
+      "id": "v2-role",
+      "flag": "GD_V2_ROLE",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2.js、games/guandan/engines/v2/role.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "role-layer",
+        "off": "baseline"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": null,
+      "category": "active-research",
+      "purpose": "v2 B 线第四层总开关"
+    },
+    "v2-mlbel": {
+      "id": "v2-mlbel",
+      "flag": "GD_V2_MLBEL",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2/mlbel.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "ml-follow",
+        "off": "heuristic-follow"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": null,
+      "category": "active-research",
+      "purpose": "v2 B 线第五层 ML 信念跟牌"
+    },
+    "v2-mlbel-pmin": {
+      "id": "v2-mlbel-pmin",
+      "flag": "GD_V2_MLBEL_PMIN",
+      "default": "0.3",
+      "on": "0.3",
+      "owner": "games/guandan/engines/v2/mlbel.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "pmin-override",
+        "off": "0.3"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": null,
+      "category": "active-research",
+      "purpose": "ML 信念阈值参数",
+      "note": "参数型开关：default/on 为数值而非 0/1；on=0.3 表示显式设阈值，实验时改为其它值"
+    },
+    "v2-role-narrow": {
+      "id": "v2-role-narrow",
+      "flag": "GD_V2_ROLE_NARROW",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2/role.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "r1narrow",
+        "off": "r1"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": null,
+      "category": "active-research",
+      "purpose": "R1narrow 收窄实验"
+    },
+    "v2-eg2": {
+      "id": "v2-eg2",
+      "flag": "GD_V2_EG2",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "solveEndgame2",
+        "off": "solveEndgame"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": "../reports/game-p1-engine.md",
+      "category": "active-research",
+      "purpose": "双方对抗残局解（互斥替代单方解）",
+      "note": "历史 engine-versions.md:1817 曾判负一次；治理 §11.3 仍列活跃研究，状态维持 active 待正式复验"
+    },
+    "v2-c1": {
+      "id": "v2-c1",
+      "flag": "GD_V2_C1",
+      "default": "",
+      "on": "0",
+      "owner": "games/guandan/engines/v2/compo.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "c1-disabled",
+        "off": "c1-enabled"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": null,
+      "category": "active-research",
+      "purpose": "心法 C1「先出死牌」逐条消融",
+      "note": "消融语义反常：代码 `!== '0'`，即默认空串=开、设 '0'=关；模块加载期读常量，必须两进程隔离 | A2规整：C_RULES 顶层 const 无必要，可改为 scoreLeads 内逐决策读；同进程切值生效（探针已验证模块级会失效），A/B 统一 mirror-seed；代码待总控确认后改。"
+    },
+    "v2-c2": {
+      "id": "v2-c2",
+      "flag": "GD_V2_C2",
+      "default": "",
+      "on": "0",
+      "owner": "games/guandan/engines/v2/compo.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "c2-disabled",
+        "off": "c2-enabled"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": null,
+      "category": "active-research",
+      "purpose": "心法 C2「情况不明对子先行」逐条消融（默认开，设 '0' 关；模块加载期读）",
+      "note": " | A2规整：C_RULES 顶层 const 无必要，可改为 scoreLeads 内逐决策读；同进程切值生效（探针已验证模块级会失效），A/B 统一 mirror-seed；代码待总控确认后改。"
+    },
+    "v2-c3": {
+      "id": "v2-c3",
+      "flag": "GD_V2_C3",
+      "default": "",
+      "on": "0",
+      "owner": "games/guandan/engines/v2/compo.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "c3-disabled",
+        "off": "c3-enabled"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": null,
+      "category": "active-research",
+      "purpose": "心法 C3「大牌力后置」逐条消融（默认开，设 '0' 关；模块加载期读）",
+      "note": " | A2规整：C_RULES 顶层 const 无必要，可改为 scoreLeads 内逐决策读；同进程切值生效（探针已验证模块级会失效），A/B 统一 mirror-seed；代码待总控确认后改。"
+    },
+    "v2-c4": {
+      "id": "v2-c4",
+      "flag": "GD_V2_C4",
+      "default": "",
+      "on": "0",
+      "owner": "games/guandan/engines/v2/compo.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "c4-disabled",
+        "off": "c4-enabled"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": null,
+      "category": "active-research",
+      "purpose": "心法 C4「留火余地」逐条消融（默认开，设 '0' 关；模块加载期读）",
+      "note": " | A2规整：C_RULES 顶层 const 无必要，可改为 scoreLeads 内逐决策读；同进程切值生效（探针已验证模块级会失效），A/B 统一 mirror-seed；代码待总控确认后改。"
+    },
+    "bomb-timing": {
+      "id": "bomb-timing",
+      "flag": "GD_BOMB_TIMING",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/ai_mcts.js",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "bomb-bad-timing-filter",
+        "off": "no-filter"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "retired",
+      "category": "negative-retained",
+      "purpose": "炸弹坏时机过滤的收益验证",
+      "conclusion": "负收益：45.4% / 240 局",
+      "report": "../reports/game-p1-engine.md",
+      "evidence": "git c2acea3：2026-12-08 删除 ai_mcts.js L613-637 整段（含模块级 const BOMB_TIMING）；A4（2026-12-09）清除 tools/ab_collide.mjs、ab_worker.mjs 默认 flag 名与 tools/cluster.mjs env 透传；仅 ai_mcts.js:583 历史注释保留",
+      "note": "| A2规整：退役 flag，生产分支已删（c2acea3），无实读；标记 per-decision 仅表示无模块级缓存，pairing 语义不适用。"
+    },
+    "style-debug": {
+      "id": "style-debug",
+      "flag": "GD_STYLE_DEBUG",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/ai.js",
+      "engine": "v1",
+      "readTiming": "module-load",
+      "arms": {
+        "on": "debug-log",
+        "off": "silent"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "diagnostic",
+      "selfcheck": {
+        "minPairs": null,
+        "probe": false,
+        "timeoutMs": null
+      },
+      "control": false,
+      "status": "active",
+      "report": null,
+      "category": "diagnostic-fallback",
+      "purpose": "风格调试日志（非 A/B 实验，诊断兜底）",
+      "readTimingReason": "诊断日志开关，非 A/B 实验、无决策分支；生产路径零影响，模块级读足够（§11.1(c) 不适用）。"
+    },
+    "eg-node-budget": {
+      "id": "eg-node-budget",
+      "flag": "GD_EG_NODE_BUDGET",
+      "default": "6000",
+      "on": "3000",
+      "owner": "games/guandan/endgame.js",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "budget-override",
+        "off": "6000"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 40,
+        "probe": true,
+        "timeoutMs": 900000,
+        "adaptive": {
+          "until": 60,
+          "trigger": "no-behavior-diff"
+        }
+      },
+      "control": true,
+      "status": "active",
+      "report": "../reports/game-p1-engine.md",
+      "category": "diagnostic-fallback",
+      "purpose": "残局节点预算覆盖（测试调参）",
+      "note": "模块加载期常量 NODE_BUDGET，必须两进程隔离；残局样本 K 太小时两臂全同，自适应加到 60 | A2规整：NODE_BUDGET 顶层 const 可在 solveEndgame/solveEndgame2 内逐决策读（固定节点预算算法不变、确定性口径不变），不再强制两进程；代码与 eg_worker 注释待总控确认后改。"
+    },
+    "capture-style": {
+      "id": "capture-style",
+      "flag": "GD_CAPTURE_STYLE",
+      "default": "0",
+      "on": "1",
+      "owner": "platform/style_capture.js",
+      "engine": "v1",
+      "readTiming": "module-load",
+      "arms": {
+        "on": "capture",
+        "off": "no-op"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "diagnostic",
+      "selfcheck": {
+        "minPairs": null,
+        "probe": false,
+        "timeoutMs": null
+      },
+      "control": false,
+      "status": "active",
+      "report": null,
+      "category": "diagnostic-fallback",
+      "purpose": "L1-4 风格采集链路开关（prod 已开；关闭时零副作用）",
+      "readTimingReason": "风格采集链路开关，prod 已开；开/关为进程生命周期配置，非逐决策变量。"
+    },
+    "capture-file": {
+      "id": "capture-file",
+      "flag": "GD_CAPTURE_FILE",
+      "default": "/tmp/style-capture.jsonl",
+      "on": "/tmp/style-capture.jsonl",
+      "owner": "platform/style_capture.js",
+      "engine": "v1",
+      "readTiming": "module-load",
+      "arms": {
+        "on": "path-override",
+        "off": "/tmp/style-capture.jsonl"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "diagnostic",
+      "selfcheck": {
+        "minPairs": null,
+        "probe": false,
+        "timeoutMs": null
+      },
+      "control": false,
+      "status": "active",
+      "report": null,
+      "category": "diagnostic-fallback",
+      "purpose": "采集文件路径参数（非 A/B 实验）",
+      "readTimingReason": "采集文件路径参数，进程生命周期内固定；逐决策读无意义。"
+    },
+    "slow-op-ms": {
+      "id": "slow-op-ms",
+      "flag": "GD_SLOW_OP_MS",
+      "default": "500",
+      "on": "500",
+      "owner": "platform/ws.js",
+      "engine": "v1",
+      "readTiming": "module-load",
+      "arms": {
+        "on": "threshold-override",
+        "off": "500"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "diagnostic",
+      "selfcheck": {
+        "minPairs": null,
+        "probe": false,
+        "timeoutMs": null
+      },
+      "control": false,
+      "status": "active",
+      "report": null,
+      "category": "diagnostic-fallback",
+      "purpose": "慢操作打点阈值（非 A/B 实验）",
+      "readTimingReason": "慢操作打点阈值，诊断参数、非决策路径。"
+    },
+    "trace": {
+      "id": "trace",
+      "flag": "GD_TRACE",
+      "default": null,
+      "on": "1",
+      "owner": "tools/trace_decisions.mjs",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "trace",
+        "off": "silent"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "diagnostic",
+      "selfcheck": {
+        "minPairs": null,
+        "probe": false,
+        "timeoutMs": null
+      },
+      "control": false,
+      "status": "active",
+      "report": null,
+      "category": "diagnostic-fallback",
+      "purpose": "决策追踪工具（离线）"
+    },
+    "mcts-time-budget": {
+      "id": "mcts-time-budget",
+      "flag": "GD_MCTS_TIME_BUDGET",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/ai_mcts.js",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "time-budget-fallback",
+        "off": "deterministic"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "safety",
+      "selfcheck": {
+        "minPairs": null,
+        "probe": false,
+        "timeoutMs": null
+      },
+      "control": false,
+      "status": "active",
+      "report": null,
+      "category": "mechanism-required",
+      "purpose": "时间预算回退：放弃确定性换生产安全（线上兜底）",
+      "note": "机制必需开关，非实验、不受退役规则约束；离线工具/自检/对打台勿设"
+    },
+    "cluster-lan": {
+      "id": "cluster-lan",
+      "flag": "GD_CLUSTER_LAN",
+      "default": "lan",
+      "on": "0",
+      "owner": "tools/cluster.mjs",
+      "engine": null,
+      "readTiming": "module-load",
+      "arms": {
+        "on": "jump-host",
+        "off": "lan"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "routing",
+      "selfcheck": {
+        "minPairs": null,
+        "probe": false,
+        "timeoutMs": null
+      },
+      "control": false,
+      "status": "active",
+      "report": null,
+      "category": "mechanism-required",
+      "purpose": "集群调度路由（同 WiFi 走 LAN 直连；设 0 回退跳板别名）",
+      "note": "机制必需开关（非决策路径），不受退役规则约束；属于业务工具自有配置，不是 dsh-cluster 配置",
+      "readTimingReason": "集群路由工具 tools/cluster.mjs:46 在启动期读一次（const P6_HOST），非生产决策路径；§11.1(c) 铁律不适用。"
+    },
+    "eg-max4": {
+      "id": "eg-max4",
+      "flag": "GD_EG_MAX4",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/endgame.js",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "maxHands-4",
+        "off": "maxHands-3"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000,
+        "adaptive": {
+          "until": 60,
+          "trigger": "no-behavior-diff"
+        }
+      },
+      "control": true,
+      "status": "retired",
+      "category": "active-research",
+      "purpose": "残局单方解窄门 3→4 的收益验证",
+      "conclusion": "中性：49.0%（392:408，z=-0.566，p=0.572，CI95=[45.5%,52.5%]）；触发率 4.54%→6.49% 未转化为整局收益",
+      "report": "../reports/game-p1-engine.md",
+      "evidence": "2026-12-09 实验态已回退，无 commit；生产 endgame.js 已恢复到 L0_CONTRACT.json 记录的当前值（见 games/guandan/L0_CONTRACT.json，口径修正见 reports/FINAL-REPORT.md §7 B3 hash 口径修正）。账本不写死 sha256，避免凌晨回退态旧口径误导；退役候选生成器只按 status/evidence/report 判断，不解析 hash。工具侧注释为无害残留"
+    }
+  }
+}

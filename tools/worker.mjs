@@ -18,9 +18,17 @@ const count = Number(arg('count', 10));
 const tiers = arg('tiers', '3,5');
 const engine = arg('engine', 'v1');
 const procs = Math.max(1, Number(arg('procs', 4)));
+const noTimeBudget = !process.argv.includes('--time-budget');  // 默认关时间预算，对齐 tier_arena
 
 // 子进程模式
 if (process.argv.includes('--sub')) {
+  // 对齐 tier_arena.mjs：把 mctsBudget 强制设大，避免同 seed 因机器负载跑出不同世界数
+  if (noTimeBudget) {
+    const { CFG } = await import('../games/guandan/ai.js');
+    for (const t of [1, 2, 3, 4, 5]) {
+      if (CFG[t]) CFG[t].mctsBudget = 1e9;
+    }
+  }
   const { runRange } = await import('./arena_core.mjs');
   process.stdout.write(JSON.stringify(runRange({ start, count, tiers, engine })));
   process.exit(0);

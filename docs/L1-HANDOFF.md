@@ -23,7 +23,7 @@ node tools/baseline.mjs --games 40   # 基线；门禁=权威 45.7% ±5
 **工具名更正（2026-12-07 L3 清理）**：旧文档/报告里提到的
 `tools/arena.mjs`、`tools/tier_arena.mjs`、`tools/_verify_det.mjs` 在 R0–R5 重构中已删除，
 现分别由 `tools/arena_core.mjs`、`tools/cluster.mjs`、`tools/check_determinism.mjs` 取代。
-照旧名字跑会报文件不存在——不是环境坏了，见 `L3-asset-inventory.md` §2.6。
+照旧名字跑会报文件不存在——不是环境坏了，见 `../reports/game-platform-and-delivery.md` §2.6。
 
 **铁律 11 升级（2026-12-06）**：任何基线出数必须**同时**附「确定性自检通过」证据。
 只报胜率不报确定性 = 不完整交付。规则来源见治理文档第八节。
@@ -163,7 +163,7 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 
 - 治理口径：`docs/guandan-l0-governance.md`（唯一权威）
 - 索引：`docs/README.md`；旧简报在 `docs/archive/`（仅考古）
-- L0 重构报告：`/root/workspace/MUSE/guandan/reports/L0-refactor-report.md`（全部报告在 `reports/`）
+- L0 重构报告：`/root/workspace/MUSE/guandan/reports/game-foundation.md`（全部报告在 `reports/`）
 - 基线历史：`docs/baseline-trend.jsonl`（只追加，不改写）
 
 ## 9. 已完成阶段（截至 2026-12-06）
@@ -197,14 +197,14 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 - 待办顺序（2026-12-07 校正）：
   1. ~~用户打 6–10 局 tier2~~ **已完成**（2026-12-07）：382 条 v1/tier2 有效样本，
      原始 1074 条含 692 条 v2 已剔除；样本归档 `data-samples/`；复证结论见
-     `reports/L1-4-verify-report.md`——**填值不改**；
+     `reports/game-foundation.md`——**填值不改**；
   2. `bash /root/workspace/MUSE/guandan/pull-and-scan.sh` 拉样本 + 自检 + 旋钮扫描
      （或手动 `scp` + `node tools/style_scan.mjs --in /tmp/sc.jsonl --tier 2 --min 200`）；
   3. 凑够 ≥200/旋钮/档位后做单旋钮 A/B → 组装 1–3 个强证据旋钮 →
      改写 `check_style_axes` A 组 → 三风格两两差异率 → baseline → 确定性 12/12 →
      托管 E2E（`L13_STYLE_TIMEOUT=1`）；
   4. ~~topNext 接入~~ **已判定挂起**（2026-12-07）：领出分歧 66.7% 偏保守但样本仅 90 条且混杂，
-     未达门槛 → 维持忽略。详见 `reports/L1-4-topnext-analysis.md`。**L1 尾账关闭。**
+     未达门槛 → 维持忽略。详见 `reports/game-foundation.md`。**L1 尾账关闭。**
   5. `tools/style_scan.mjs` 的科学版改进**已于 `e7ac951` 提交**，dev/prod 两端均为 166 行
      `decide(g,seat,tier,knobs)` + 同口径基线版本（旧记录「未提交」已失效，2026-12-07 复核）；
   6. **新发现并收口**：prod 7002 隔离实例 21:26 旧进程已于 2026-12-07 11:12 重启（PID 3525342），

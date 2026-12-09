@@ -102,6 +102,11 @@ async function main() {
   const rate = total ? (onWins / total * 100).toFixed(1) : 'NA';
   console.log(`贡还策略 A/B | engine=${ENGINE} seeding-tier=${TIER}(ranks only) play-tier=${PLAY_TIER} pairs=${GAMES} (${total} games) err=${errs}`);
   console.log(`ON 胜率 ${rate}% (${onWins}:${offWins}) | ${SELFCHECK ? '空对照期望≈50%' : '正收益需 >53.5%'}`);
+  // A3 步骤④：可选 --n1 追加 N1 末行（ON 侧→highWin，OFF 侧→lowWin）；默认文本口径不变。
+  if (process.argv.includes('--n1')) {
+    const { emitResult } = await import('./ab_core.mjs');
+    emitResult({ games: total, lowWin: offWins, highWin: onWins, errs });
+  }
 }
 
 main();

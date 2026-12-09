@@ -2,8 +2,9 @@
 // 同档碰撞：同一档位下，偶数位（0/2）开某规则，奇数位（1/3）关该规则。
 // 一局里同时存在「开」和「关」两种策略，能干净隔离单一变量的效果。
 //
-// 用法: node tools/ab_collide.mjs --games 240 --tier 4 --flag GD_BOMB_TIMING --on 1
+// 用法: node tools/ab_collide.mjs --games 240 --tier 4 --flag <GD_* 开关名> --on 1
 //       [--procs 6] [--engine v1]
+// 注意：--flag 必填。退役开关不得作为默认值，避免裸跑时拿死 flag 得出无意义的 50%。
 
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -16,10 +17,30 @@ function arg(name, def) {
 
 const GAMES = Number(arg('games', 240));
 const TIER = Number(arg('tier', 4));
-const FLAG = arg('flag', 'GD_BOMB_TIMING');
+const FLAG = arg('flag', '');
 const ON = arg('on', '1');
 const ENGINE = arg('engine', 'v1');
 const PROCS = Math.max(1, Number(arg('procs', 4)));
+if (!FLAG && !process.argv.includes('--control')) {
+  console.error('ab_collide: 缺 --flag（A4 退役清理后不再有默认开关名，必须显式指定；--control 空对照除外）');
+  process.exit(2);
+}
+
+// B2：自检规格从账本声明读取（样本/阈值/超时）。CLI --games 显式给出时优先。
+// 诊断型（minPairs=null / probe=false）不应走到自检分支；这里只提供声明读取能力。
+async function selfcheckSpec() {
+  const { findExperimentByFlag, getExperiment } = await import('./ab_core.mjs');
+  const id = findExperimentByFlag(FLAG);
+  const exp = id ? getExperiment(id) : null;
+  const sc = exp?.selfcheck || {};
+  return {
+    exp,
+    minPairs: sc.minPairs ?? 80,          // 活跃实验多为 80 对（声明权威，缺省 80 仅为未知 flag 兜底）
+    complementBand: sc.complementBand ?? 0.08,
+    probe: sc.probe !== false,
+    adaptive: sc.adaptive || null,
+  };
+}
 
 // 偶数位 ON，奇数位显式 '0'（避免「未设置」被当成开启）
 const ONV = ON, OFFV = ON === '0' ? '1' : '0';
@@ -39,17 +60,19 @@ async function runSub(start, count, opts = {}) {
     const seed = coreCollideSeed(idx, TIER);
     const assignments = opts.fixedOnEven === undefined ? [true, false] : [opts.fixedOnEven];
     for (const onEven of assignments) {
-      const swap = !onEven;
-      const flag = swap
-        ? { flag: FLAG, even: OFFV, odd: ONV }
-        : { flag: FLAG, even: ONV, odd: OFFV };
+      // B2 bothOld：空对照两侧同 OFFV，和 ab_core.runMirrored 同口径（只计偶座胜一次）。
+      const flag = opts.bothOld
+        ? { flag: FLAG, even: OFFV, odd: OFFV }
+        : (onEven ? { flag: FLAG, even: ONV, odd: OFFV } : { flag: FLAG, even: OFFV, odd: ONV });
       if (opts.selfcheck) flag.log = flagLog;
       const r = runGame(seed, [TIER, TIER, TIER, TIER], ENGINE, flag);
       if (!r.game || r.err) { errs++; continue; }
       const w = r.game.result?.winnerSeat;
       if (w === undefined || w === null) { errs++; continue; }
       const evenWon = (w === 0 || w === 2);
-      if (evenWon === onEven) onWin++; else offWin++;
+      if (opts.bothOld) {
+        if (onEven) { if (evenWon) onWin++; else offWin++; }
+      } else if (evenWon === onEven) onWin++; else offWin++;
     }
   }
   return { onWin, offWin, errs, flagLog };
@@ -58,7 +81,37 @@ async function runSub(start, count, opts = {}) {
 if (process.argv.includes('--sub')) {
   const st = Number(arg('start', 0));
   const ct = Number(arg('count', 10));
-  const r = await runSub(st, ct, { selfcheck: process.argv.includes('--selfcheck') });
+  // A3 步骤②：N=80 双跑逐位一致（见 ../reports/game-experiment-governance.md），默认切到内核 N1。
+  // --onoff 保留旧 {onWin,offWin,errs,flagLog} 作回退/诊断；--n1 显式写等价于默认。
+  const legacy = process.argv.includes('--onoff') && !process.argv.includes('--n1');
+  if (!legacy) {
+    const { runMirrored, emitResult, findExperimentByFlag, getExperiment, checkControlRate } = await import('./ab_core.mjs');
+    const sid = findExperimentByFlag(FLAG);
+    const base = sid ? getExperiment(sid) : null;
+    const exp = base
+      ? { ...base, flag: FLAG, on: ON, pairing: 'mirror-seed', readTiming: 'per-decision' }
+      : { id: FLAG, flag: FLAG, on: ON, pairing: 'mirror-seed', readTiming: 'per-decision' };
+    const control = process.argv.includes('--control');
+    const r = await runMirrored(exp, {
+      start: st, count: ct, tier: TIER, engine: ENGINE,
+      onValue: ONV, offValue: OFFV, flagName: FLAG,
+      bothOld: control,
+      probe: process.argv.includes('--selfcheck'),
+    });
+    if (control) {
+      // F6：--control 是独立 50% 门禁，不复用 --selfcheck 的互补/探针逻辑。
+      // F11：bothOld 只锚定偶座胜率，需另加 |rate-0.5|<=band 断言。
+      const rate = r.games ? r.highWin / r.games : 0;
+      const c = checkControlRate(rate, exp);
+      console.log(`CONTROL ${FLAG || '(空)'} tier${TIER} N=${r.games} 偶座胜 ${r.highWin}:${r.lowWin} rate=${(rate*100).toFixed(1)}% tol=${c.band}`);
+      console.log(c.ok ? 'CONTROL ✅ 空对照 50% 门禁通过' : `CONTROL ❌ ${c.reason}`);
+      emitResult({ games: r.games, lowWin: r.lowWin, highWin: r.highWin, errs: r.errs });
+      process.exit(c.ok ? 0 : 1);
+    }
+    emitResult({ games: r.games, lowWin: r.lowWin, highWin: r.highWin, errs: r.errs });
+    process.exit(0);
+  }
+  const r = await runSub(st, ct, { selfcheck: process.argv.includes('--selfcheck'), bothOld: process.argv.includes('--control') });
   process.stdout.write(JSON.stringify(r));
   process.exit(0);
 }
@@ -67,31 +120,67 @@ if (process.argv.includes('--sub')) {
 // 两组「ON 方胜率」必须互补（和≈100%）。再用 flag 写入探针确认归属真随 fixedOnEven 翻转。
 // 空对照（ON==OFF）两侧同配置，抓不到归属翻转失效——所以自检必须用 ON≠OFF 的正式配置。
 if (process.argv.includes('--selfcheck')) {
-  const N = Number(arg('games', 40));
+  const spec = await selfcheckSpec();
+  // diagnose 型（probe=false / minPairs=null）：跳过归属自检，打印原因（F1）。
+  if (!spec.probe || spec.exp?.selfcheck?.minPairs == null) {
+    console.log(`SELFCHECK 跳过：${spec.exp?.id || FLAG} 为诊断型（probe=${spec.probe}, minPairs=${spec.exp?.selfcheck?.minPairs ?? 'null'}），无归属自检契约`);
+    process.exit(0);
+  }
+  // CLI 覆盖优先级：--selfcheck-games > --games > 声明 minPairs
+  const rawGames = arg('selfcheck-games', arg('games', null));
+  const cliGames = rawGames != null ? Number(rawGames) : null;
+  const N = cliGames ?? spec.minPairs;   // 声明样本；CLI 显式覆盖
   const even = await runSub(0, N, { fixedOnEven: true, selfcheck: true });
   const odd  = await runSub(0, N, { fixedOnEven: false, selfcheck: true });
-  // runSub 的 onWin 计的是「ON 所在侧获胜」：
-  //   fixedOnEven=true  → ON 在偶座 → onWin = 偶座胜 → rate = P(偶胜|ON偶)
-  //   fixedOnEven=false → ON 在奇座 → onWin = 奇座胜 → P(偶胜|ON奇) = 1 - rate
-  // 镜像互补判据用「偶座胜率」统一口径：两配置偶座胜率之和应 ≈100%。
   const nE = even.onWin + even.offWin, nO = odd.onWin + odd.offWin;
-  const rateEven = nE ? even.onWin / nE : 0;   // P(ON胜 | ON在偶座)
-  const rateOdd  = nO ? odd.onWin / nO  : 0;   // P(ON胜 | ON在奇座)
-  // 真正互补的是「按 ON 侧」两个胜率：rateEven + rateOdd ≈ 100%
-  // 旧版曾错误地用 rateEven + (1-rateOdd) = 1 + (rateEven-rateOdd)，
-  // 这是两个条件概率 P(偶胜|ON偶) vs P(偶胜|ON奇) 相加，本来就不该互补。
-  const { sum } = complementCheck(rateEven, rateOdd);
-  // 探针：ON 恒偶时只允许偶座写 ONV；ON 恒奇时只允许奇座写 ONV
-  const probeEven = (even.flagLog||[]).filter(e => e.value === ONV).every(e => e.seat % 2 === 0);
-  const probeOdd  = (odd.flagLog||[]).filter(e => e.value === ONV).every(e => e.seat % 2 === 1);
-  console.log(`SELFCHECK ${FLAG} ON=${ONV} OFF=${OFFV} tier${TIER} N=${N}`);
+  const rateEven = nE ? even.onWin / nE : 0;
+  const rateOdd  = nO ? odd.onWin / nO  : 0;
+  const { selfcheckFromSpec } = await import('./ab_core.mjs');
+  const sc = selfcheckFromSpec(spec.exp || { selfcheck: {} }, {
+    rateA: rateEven, rateB: rateOdd,
+    probeA: (even.flagLog||[]).filter(e => e.value === ONV).every(e => e.seat % 2 === 0),
+    probeB: (odd.flagLog||[]).filter(e => e.value === ONV).every(e => e.seat % 2 === 1),
+    band: spec.complementBand,
+  });
+  console.log(`SELFCHECK ${FLAG} ON=${ONV} OFF=${OFFV} tier${TIER} N=${N}（声明 minPairs=${spec.minPairs}${cliGames != null ? ', CLI 覆盖' : ''}, band=${sc.band}）`);
   console.log(`ON恒偶座胜率(按ON侧): ${(rateEven*100).toFixed(1)}% (${even.onWin}:${even.offWin})`);
   console.log(`ON恒奇座胜率(按ON侧): ${(rateOdd*100).toFixed(1)}% (${odd.onWin}:${odd.offWin})`);
-  console.log(`按ON侧互补和: ${(sum*100).toFixed(1)}%  (目标 ≈100%)`);
-  console.log(`归属探针: ON恒偶→偶座写ON ${probeEven?'✅':'❌'} ; ON恒奇→奇座写ON ${probeOdd?'✅':'❌'}`);
-  const ok = Math.abs(sum - 1) <= 0.08 && probeEven && probeOdd;
-  console.log(ok ? 'SELFCHECK ✅ 通过' : 'SELFCHECK ❌ 未过——先修工具，勿用对局数字');
-  process.exit(ok ? 0 : 1);
+  console.log(`按ON侧互补和: ${(sc.sum*100).toFixed(1)}%  (目标 ≈100%, tol=${sc.band})`);
+  console.log(`归属探针: ON恒偶→偶座写ON ${sc.probeA?'✅':'❌'} ; ON恒奇→奇座写ON ${sc.probeB?'✅':'❌'}`);
+  console.log(sc.ok ? 'SELFCHECK ✅ 通过' : 'SELFCHECK ❌ 未过——先修工具，勿用对局数字');
+  process.exit(sc.ok ? 0 : 1);
+}
+
+// B2 · --control 空对照（F6：与 --selfcheck 完全独立；F11：另加 50% 锚定）。
+// 用 runMirrored 的 bothOld（两侧同 offValue、只计偶座胜一次），再 checkControlRate 锚定 50%。
+// 只对 mirror-seed 开放；two-process 无 bothOld 等价物，列为后续项。
+if (process.argv.includes('--control')) {
+  const spec = await selfcheckSpec();
+  if (!spec.exp || spec.exp.pairing !== 'mirror-seed') {
+    console.log(`CONTROL 拒绝：${spec.exp?.id || FLAG} pairing=${spec.exp?.pairing || 'unknown'}，--control 仅对 mirror-seed 开放（two-process 后续项）`);
+    process.exit(2);
+  }
+  if (!spec.exp.control) {
+    console.log(`CONTROL 拒绝：${spec.exp.id} 声明 control=false（非 50% 门禁实验）`);
+    process.exit(2);
+  }
+  if (!spec.probe || spec.exp.selfcheck?.minPairs == null) {
+    console.log(`CONTROL 跳过：${spec.exp.id} 为诊断型，无空对照契约`);
+    process.exit(0);
+  }
+  const rawGames = arg('selfcheck-games', arg('games', null));
+  const cliGames = rawGames != null ? Number(rawGames) : null;
+  const N = cliGames ?? spec.minPairs;
+  const { runMirrored, emitResult, checkControlRate } = await import('./ab_core.mjs');
+  const exp = { ...spec.exp, flag: FLAG, on: ON, pairing: 'mirror-seed', readTiming: 'per-decision' };
+  const r = await runMirrored(exp, { start: 0, count: N, tier: TIER, engine: ENGINE,
+    onValue: ONV, offValue: OFFV, flagName: FLAG, bothOld: true });
+  const rate = r.games ? r.highWin / r.games : 0;
+  const c = checkControlRate(rate, exp);
+  console.log(`CONTROL ${FLAG} tier${TIER} N=${N}（声明 minPairs=${spec.minPairs}${cliGames != null ? ', CLI 覆盖' : ''}） 偶座胜 ${r.highWin}:${r.lowWin} rate=${(rate*100).toFixed(1)}% tol=${c.band}`);
+  console.log(c.ok ? 'CONTROL ✅ 空对照 50% 门禁通过' : `CONTROL ❌ ${c.reason}`);
+  emitResult({ games: r.games, lowWin: r.lowWin, highWin: r.highWin, errs: r.errs });
+  process.exit(c.ok ? 0 : 1);
 }
 
 const chunk = Math.ceil(GAMES / PROCS);

@@ -1,0 +1,744 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-09T10:16:43.021Z",
+  "sourceLedger": "dsh.experiments.json",
+  "sourceSchema": "guandan-experiments/v1",
+  "generator": "scripts/generate_cluster_config.mjs",
+  "$comment": "B1 生成物：实验语义仍以 dsh.experiments.json 为唯一权威；本文件只做 env/selfcheck/retired 摘要展开，不进集群仓库。schemaVersion 不符请重生成，集群侧 fail-fast 不静默降级。",
+  "bundle": [],
+  "bundleFiles": [],
+  "tasks": {
+    "bench": {
+      "$comment": "跨机跑分：worker 最后一行输出 JSON，调度器累加 lowWin/highWin。--tiers 3,4,5 自动展开多对（C(n,2)）。",
+      "kind": "range",
+      "runner": "bench",
+      "worker": "tools/worker.mjs",
+      "argTemplate": [
+        "--start",
+        "{{start}}",
+        "--count",
+        "{{count}}",
+        "--tiers",
+        "{{tiers}}",
+        "--engine",
+        "{{engine}}",
+        "--procs",
+        "{{procs}}"
+      ],
+      "envPassthrough": [
+        "GD_BOMB_TIMING",
+        "GD_EG_MAX4",
+        "GD_EG_NODE_BUDGET",
+        "GD_FOLLOW_FLOOR",
+        "GD_LEAD_OPENING",
+        "GD_ROLLOUT_MULTI",
+        "GD_SEED_TIER",
+        "GD_STYLE_DEBUG",
+        "GD_V1_TRIBUTE",
+        "GD_V2_C1",
+        "GD_V2_C2",
+        "GD_V2_C3",
+        "GD_V2_C4",
+        "GD_V2_COMPO",
+        "GD_V2_EG2",
+        "GD_V2_MLBEL",
+        "GD_V2_MLBEL_PMIN",
+        "GD_V2_ROLE",
+        "GD_V2_ROLE_NARROW"
+      ],
+      "resultSchema": {
+        "games": "number",
+        "lowWin": "number",
+        "highWin": "number",
+        "errs": "number"
+      },
+      "reduce": {
+        "sum": [
+          "games",
+          "lowWin",
+          "highWin",
+          "errs"
+        ]
+      },
+      "bundleFiles": [
+        "tools/worker.mjs",
+        "tools/arena_core.mjs",
+        "tools/ab_core.mjs",
+        "tools/gen_dataset.mjs",
+        "tools/eval_core.mjs",
+        "tools/bc_runtime.mjs",
+        "tools/dagger_gen.mjs",
+        "tools/ab_worker.mjs",
+        "tools/ab_collide.mjs",
+        "tools/ab_styleknob.mjs",
+        "tools/ab_seedtier.mjs",
+        "tools/eg_worker.mjs",
+        "tools/experiment_worker.mjs",
+        "dsh.experiments.json",
+        "data/bc_model.json"
+      ]
+    },
+    "ab": {
+      "$comment": "同档 A/B 碰撞（ab_collide.mjs 封装在 ab_worker.mjs 里）。--games N = N 对 seed（每对 2 局）。--engine 必须与 flag 所属引擎一致：GD_V2_* 只在 v2 生效，漏传 = 空对照恒 50%。带 --flag 时自动在同步代码上跑一次归属自检（--no-selfcheck 关）。",
+      "kind": "range",
+      "runner": "ab",
+      "worker": "tools/ab_worker.mjs",
+      "argTemplate": [
+        "--start",
+        "{{start}}",
+        "--count",
+        "{{count}}",
+        "--tier",
+        "{{tier}}",
+        "--flag",
+        "{{flag}}",
+        "--on",
+        "{{on}}",
+        "--engine",
+        "{{engine}}",
+        "--procs",
+        "{{procs}}",
+        "{{extraArgs}}"
+      ],
+      "unit": 2,
+      "envPassthrough": [
+        "AB_FLAG",
+        "AB_ON",
+        "GD_BOMB_TIMING",
+        "GD_EG_MAX4",
+        "GD_EG_NODE_BUDGET",
+        "GD_FOLLOW_FLOOR",
+        "GD_LEAD_OPENING",
+        "GD_ROLLOUT_MULTI",
+        "GD_SEED_TIER",
+        "GD_STYLE_DEBUG",
+        "GD_V1_TRIBUTE",
+        "GD_V2_C1",
+        "GD_V2_C2",
+        "GD_V2_C3",
+        "GD_V2_C4",
+        "GD_V2_COMPO",
+        "GD_V2_EG2",
+        "GD_V2_MLBEL",
+        "GD_V2_MLBEL_PMIN",
+        "GD_V2_ROLE",
+        "GD_V2_ROLE_NARROW"
+      ],
+      "bundle": [
+        "games/guandan",
+        "tools"
+      ],
+      "label": "AB 同档碰撞",
+      "winLabel": "开启方胜率",
+      "resultSchema": {
+        "games": "number",
+        "lowWin": "number",
+        "highWin": "number",
+        "errs": "number"
+      },
+      "reduce": {
+        "sum": [
+          "games",
+          "lowWin",
+          "highWin",
+          "errs"
+        ]
+      },
+      "bundleFiles": [
+        "tools/worker.mjs",
+        "tools/arena_core.mjs",
+        "tools/ab_core.mjs",
+        "tools/gen_dataset.mjs",
+        "tools/eval_core.mjs",
+        "tools/bc_runtime.mjs",
+        "tools/dagger_gen.mjs",
+        "tools/ab_worker.mjs",
+        "tools/ab_collide.mjs",
+        "tools/ab_styleknob.mjs",
+        "tools/ab_seedtier.mjs",
+        "tools/eg_worker.mjs",
+        "tools/experiment_worker.mjs",
+        "dsh.experiments.json",
+        "data/bc_model.json"
+      ]
+    },
+    "experiment": {
+      "$comment": "B3 统一 worker：语义（flag/on/tier/engine/pairing）从 --spec 声明读，CLI 可覆盖；runner=experiment 与老 ab/bench 并存。argTemplate 的 --spec {{spec}} 来自 --spec CLI，{{extraArgs}} 透传未识别 --xxx（如 --control/--selfcheck）。unit=2（mirror-seed 一对=2局）。bundle 含 tools/ab_core.mjs 单文件（F8）。",
+      "kind": "range",
+      "runner": "experiment",
+      "worker": "tools/experiment_worker.mjs",
+      "argTemplate": [
+        "--start",
+        "{{start}}",
+        "--count",
+        "{{count}}",
+        "--spec",
+        "{{spec}}",
+        "--tier",
+        "{{tier}}",
+        "--engine",
+        "{{engine}}",
+        "--procs",
+        "{{procs}}",
+        "{{extraArgs}}"
+      ],
+      "unit": 2,
+      "envPassthrough": [
+        "AB_FLAG",
+        "AB_ON",
+        "GD_BOMB_TIMING",
+        "GD_EG_MAX4",
+        "GD_EG_NODE_BUDGET",
+        "GD_FOLLOW_FLOOR",
+        "GD_LEAD_OPENING",
+        "GD_ROLLOUT_MULTI",
+        "GD_SEED_TIER",
+        "GD_STYLE_DEBUG",
+        "GD_V1_TRIBUTE",
+        "GD_V2_C1",
+        "GD_V2_C2",
+        "GD_V2_C3",
+        "GD_V2_C4",
+        "GD_V2_COMPO",
+        "GD_V2_EG2",
+        "GD_V2_MLBEL",
+        "GD_V2_MLBEL_PMIN",
+        "GD_V2_ROLE",
+        "GD_V2_ROLE_NARROW"
+      ],
+      "bundle": [
+        "games/guandan",
+        "tools"
+      ],
+      "bundleFiles": [
+        "tools/worker.mjs",
+        "tools/arena_core.mjs",
+        "tools/ab_core.mjs",
+        "tools/gen_dataset.mjs",
+        "tools/eval_core.mjs",
+        "tools/bc_runtime.mjs",
+        "tools/dagger_gen.mjs",
+        "tools/ab_worker.mjs",
+        "tools/ab_collide.mjs",
+        "tools/ab_styleknob.mjs",
+        "tools/ab_seedtier.mjs",
+        "tools/eg_worker.mjs",
+        "tools/experiment_worker.mjs",
+        "dsh.experiments.json",
+        "data/bc_model.json"
+      ],
+      "label": "实验声明统一 worker",
+      "winLabel": "开启方胜率",
+      "resultSchema": {
+        "games": "number",
+        "lowWin": "number",
+        "highWin": "number",
+        "errs": "number"
+      },
+      "reduce": {
+        "sum": [
+          "games",
+          "lowWin",
+          "highWin",
+          "errs"
+        ]
+      }
+    },
+    "egbench": {
+      "$comment": "残局求解 bench（eg_worker.mjs）：seed 构造残局局面，seat0 求解 vs 启发式各跑到底。--games N = N 个局面。不带 --flag = 结构对比；带 --flag GD_X --on 1 = 求解方内 A/B（两臂同结构，仅环境开关不同，空对照恰 50%）。",
+      "kind": "range",
+      "runner": "ab",
+      "worker": "tools/eg_worker.mjs",
+      "argTemplate": [
+        "--start",
+        "{{start}}",
+        "--count",
+        "{{count}}",
+        "--flag",
+        "{{flag}}",
+        "--on",
+        "{{on}}",
+        "--engine",
+        "{{engine}}",
+        "--procs",
+        "{{procs}}",
+        "{{extraArgs}}"
+      ],
+      "unit": 1,
+      "envPassthrough": [
+        "GD_EG_MAX4",
+        "GD_EG_NODE_BUDGET",
+        "GD_SEED_TIER",
+        "GD_STYLE_DEBUG",
+        "GD_V1_TRIBUTE",
+        "GD_V2_C1",
+        "GD_V2_C2",
+        "GD_V2_C3",
+        "GD_V2_C4",
+        "GD_V2_COMPO",
+        "GD_V2_EG2",
+        "GD_V2_MLBEL",
+        "GD_V2_MLBEL_PMIN",
+        "GD_V2_ROLE",
+        "GD_V2_ROLE_NARROW"
+      ],
+      "bundle": [
+        "games/guandan",
+        "tools"
+      ],
+      "selfcheck": "tools/eg_worker.mjs",
+      "label": "残局求解 bench",
+      "winLabel": "求解方胜率",
+      "resultSchema": {
+        "games": "number",
+        "lowWin": "number",
+        "highWin": "number",
+        "errs": "number"
+      },
+      "reduce": {
+        "sum": [
+          "games",
+          "lowWin",
+          "highWin",
+          "errs"
+        ]
+      },
+      "bundleFiles": [
+        "tools/worker.mjs",
+        "tools/arena_core.mjs",
+        "tools/ab_core.mjs",
+        "tools/gen_dataset.mjs",
+        "tools/eval_core.mjs",
+        "tools/bc_runtime.mjs",
+        "tools/dagger_gen.mjs",
+        "tools/ab_worker.mjs",
+        "tools/ab_collide.mjs",
+        "tools/ab_styleknob.mjs",
+        "tools/ab_seedtier.mjs",
+        "tools/eg_worker.mjs",
+        "tools/experiment_worker.mjs",
+        "dsh.experiments.json",
+        "data/bc_model.json"
+      ]
+    },
+    "gen": {
+      "$comment": "分布式数据生成：按真实全局局号切连续段，各节点跑 gen_dataset 写临时文件，scp 回传按局号序合并",
+      "kind": "indexed",
+      "runner": "gen",
+      "worker": "tools/gen_dataset.mjs",
+      "argTemplate": [
+        "{{count}}",
+        "{{outFile}}",
+        "{{combo}}",
+        "--gi-start",
+        "{{start}}"
+      ],
+      "envPassthrough": [
+        "GEN_COMPACT",
+        "GEN_TIMEBUDGET",
+        "GEN_SCRIPT"
+      ],
+      "outFile": "{{workdir}}/gen_part_tmp.jsonl",
+      "doneFile": "{{workdir}}/gen_part_done.jsonl",
+      "fetch": "scp",
+      "merge": {
+        "order": "byStart",
+        "format": "jsonl"
+      }
+    }
+  },
+  "experiments": {
+    "active": {
+      "seed-tier": {
+        "flag": "GD_SEED_TIER",
+        "default": "3",
+        "on": "3",
+        "engine": "v1",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "tier3-seed",
+          "off": "natural-seed"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v1-tribute": {
+        "flag": "GD_V1_TRIBUTE",
+        "default": "0",
+        "on": "1",
+        "engine": "v1",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "strategy",
+          "off": "legacy"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-compo": {
+        "flag": "GD_V2_COMPO",
+        "default": "0",
+        "on": "1",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "compo-layer",
+          "off": "baseline"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-role": {
+        "flag": "GD_V2_ROLE",
+        "default": "0",
+        "on": "1",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "role-layer",
+          "off": "baseline"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-mlbel": {
+        "flag": "GD_V2_MLBEL",
+        "default": "0",
+        "on": "1",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "ml-follow",
+          "off": "heuristic-follow"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-mlbel-pmin": {
+        "flag": "GD_V2_MLBEL_PMIN",
+        "default": "0.3",
+        "on": "0.3",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "pmin-override",
+          "off": "0.3"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-role-narrow": {
+        "flag": "GD_V2_ROLE_NARROW",
+        "default": "0",
+        "on": "1",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "r1narrow",
+          "off": "r1"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-eg2": {
+        "flag": "GD_V2_EG2",
+        "default": "0",
+        "on": "1",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "solveEndgame2",
+          "off": "solveEndgame"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-c1": {
+        "flag": "GD_V2_C1",
+        "default": "",
+        "on": "0",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "c1-disabled",
+          "off": "c1-enabled"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-c2": {
+        "flag": "GD_V2_C2",
+        "default": "",
+        "on": "0",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "c2-disabled",
+          "off": "c2-enabled"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-c3": {
+        "flag": "GD_V2_C3",
+        "default": "",
+        "on": "0",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "c3-disabled",
+          "off": "c3-enabled"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-c4": {
+        "flag": "GD_V2_C4",
+        "default": "",
+        "on": "0",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "c4-disabled",
+          "off": "c4-enabled"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "eg-node-budget": {
+        "flag": "GD_EG_NODE_BUDGET",
+        "default": "6000",
+        "on": "3000",
+        "engine": "v1",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "budget-override",
+          "off": "6000"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 40,
+          "probe": true,
+          "timeoutMs": 900000,
+          "adaptive": {
+            "until": 60,
+            "trigger": "no-behavior-diff"
+          }
+        }
+      }
+    },
+    "diagnostic": [
+      {
+        "id": "style-debug",
+        "flag": "GD_STYLE_DEBUG",
+        "status": "active"
+      },
+      {
+        "id": "capture-style",
+        "flag": "GD_CAPTURE_STYLE",
+        "status": "active"
+      },
+      {
+        "id": "capture-file",
+        "flag": "GD_CAPTURE_FILE",
+        "status": "active"
+      },
+      {
+        "id": "slow-op-ms",
+        "flag": "GD_SLOW_OP_MS",
+        "status": "active"
+      },
+      {
+        "id": "trace",
+        "flag": "GD_TRACE",
+        "status": "active"
+      },
+      {
+        "id": "mcts-time-budget",
+        "flag": "GD_MCTS_TIME_BUDGET",
+        "status": "active"
+      },
+      {
+        "id": "cluster-lan",
+        "flag": "GD_CLUSTER_LAN",
+        "status": "active"
+      }
+    ],
+    "retired": [
+      {
+        "id": "rollout-multi",
+        "flag": "GD_ROLLOUT_MULTI",
+        "report": "reports/game-p1-engine.md",
+        "conclusion": "中性：50.0% / 400 对（同档碰撞）"
+      },
+      {
+        "id": "bomb-timing",
+        "flag": "GD_BOMB_TIMING",
+        "report": "reports/game-p1-engine.md",
+        "conclusion": "负收益：45.4% / 240 局"
+      },
+      {
+        "id": "eg-max4",
+        "flag": "GD_EG_MAX4",
+        "report": "../reports/game-p1-engine.md",
+        "conclusion": "中性：49.0%（392:408，z=-0.566，p=0.572，CI95=[45.5%,52.5%]）；触发率 4.54%→6.49% 未转化为整局收益"
+      }
+    ],
+    "activeFlags": [
+      "GD_EG_NODE_BUDGET",
+      "GD_SEED_TIER",
+      "GD_V1_TRIBUTE",
+      "GD_V2_C1",
+      "GD_V2_C2",
+      "GD_V2_C3",
+      "GD_V2_C4",
+      "GD_V2_COMPO",
+      "GD_V2_EG2",
+      "GD_V2_MLBEL",
+      "GD_V2_MLBEL_PMIN",
+      "GD_V2_ROLE",
+      "GD_V2_ROLE_NARROW"
+    ],
+    "retiredFlags": [
+      "GD_ROLLOUT_MULTI",
+      "GD_BOMB_TIMING",
+      "GD_EG_MAX4"
+    ]
+  },
+  "diff": {
+    "whitelistOnly": [
+      "GD_FOLLOW_FLOOR",
+      "GD_LEAD_OPENING"
+    ],
+    "ledgerOnly": [
+      "GD_CAPTURE_FILE",
+      "GD_CAPTURE_STYLE",
+      "GD_CLUSTER_LAN",
+      "GD_MCTS_TIME_BUDGET",
+      "GD_SLOW_OP_MS",
+      "GD_TRACE",
+      "GD_V1_TRIBUTE",
+      "GD_V2_MLBEL_PMIN",
+      "GD_V2_ROLE_NARROW"
+    ],
+    "ledgerOnlyActive": [
+      "GD_V1_TRIBUTE",
+      "GD_V2_MLBEL_PMIN",
+      "GD_V2_ROLE_NARROW"
+    ],
+    "ledgerOnlyDiagnostic": [
+      "GD_CAPTURE_FILE",
+      "GD_CAPTURE_STYLE",
+      "GD_CLUSTER_LAN",
+      "GD_MCTS_TIME_BUDGET",
+      "GD_SLOW_OP_MS",
+      "GD_TRACE"
+    ],
+    "retiredInWhitelist": {
+      "bench": [
+        "GD_BOMB_TIMING",
+        "GD_ROLLOUT_MULTI",
+        "GD_EG_MAX4"
+      ],
+      "ab": [
+        "GD_BOMB_TIMING",
+        "GD_ROLLOUT_MULTI",
+        "GD_EG_MAX4"
+      ],
+      "experiment": [
+        "GD_BOMB_TIMING",
+        "GD_ROLLOUT_MULTI",
+        "GD_EG_MAX4"
+      ],
+      "egbench": [
+        "GD_EG_MAX4"
+      ]
+    }
+  }
+}

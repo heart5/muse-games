@@ -24,7 +24,8 @@ const BIG = 1e6;
 // 标定：残局求解本身在小算子空间内，6000 节点单次 ≈0~35ms（实测 >50ms 的端点
 // 全部来自 MCTS rollout，不是这里）。超限抛 'budget' 由调用方按原语义降级为 null
 // （回退启发式）。可用 GD_EG_NODE_BUDGET 覆盖（仅测试/调参用）。
-const NODE_BUDGET = Number(process.env.GD_EG_NODE_BUDGET) || 6000;
+// A2 跟改：预算在 solveEndgame()/solveEndgame2() 调用时读 env（原模块级 const 在
+// import 时定型，同进程切 env 无效）；**固定节点预算算法不变**，确定性口径保持。
 // 窄门：只有「我 N 手内必走完」才用单方出清结果。
 // 2 → 3 是本次实验变量；bench 与对打都要验，别先改更宽。
 const ENDGAME_MAX_HANDS = 3;
@@ -77,7 +78,7 @@ export function solveEndgame(game, seat, level) {
   const others = [0, 1, 2, 3].filter((s) => s !== seat);
   if (others.some((s) => (game.hands[s] || []).length > 12)) return null;
 
-  const budget = { n: 0, max: NODE_BUDGET };
+  const budget = { n: 0, max: Number(process.env.GD_EG_NODE_BUDGET) || 6000 };
   const prevInfo = game.lastPlay && game.lastPlaySeat !== seat ? game.lastPlay.info : null;
   const plays = enumeratePlays(hand, level, prevInfo);
   if (plays.length <= 1) return null;
@@ -262,7 +263,7 @@ export function solveEndgame2(game, seat, level, worlds = 1) {
   if (!others.length) return null;
   if (others.some((s) => (game.hands[s] || []).length > 12)) return null;
 
-  const budget = { n: 0, max: NODE_BUDGET };
+  const budget = { n: 0, max: Number(process.env.GD_EG_NODE_BUDGET) || 6000 };
   const prevInfo = game.lastPlay && game.lastPlaySeat !== seat ? game.lastPlay.info : null;
   const plays = enumeratePlays(hand, level, prevInfo);
   if (plays.length <= 1) return null;

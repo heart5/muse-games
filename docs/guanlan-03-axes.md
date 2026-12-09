@@ -24,13 +24,13 @@
 - **v4（case/反事实推理）已否决**（2026-12-07）：用 382 条生产真人样本验证「同类局面反复犯同类错」，
   全特征口径重复率仅 **5.5%**（门槛 30%），分歧行 8.8%。原因不是样本不足而是**结构性障碍**——
   case 库要求「同 seed 同局面 ≥3 案例」，但每局只有 19 个决策点，扩局数不会增加同局内样本。
-  详见 `reports/L2-1-case-hypothesis-report.md`。**不要再提「做第三引擎」，除非前提改变。**
+  详见 `reports/game-platform-and-delivery.md`。**不要再提「做第三引擎」，除非前提改变。**
 - 统一接口：`decideWith(id, game, seat, tier, styleKnobs)` / `decideWithAxes(...,strength,style)`。
 
 ## 三、风格轴（style）
 
 **状态：通道全线打通；conservative 已填值并经两批样本复证，aggressive 仍空。**
-**topNext 挂起**：第 6 个旋钮未接入 CFG，领出分歧分析（`reports/L1-4-topnext-analysis.md`）
+**topNext 挂起**：第 6 个旋钮未接入 CFG，领出分歧分析（`reports/game-foundation.md`）
 证实方向偏保守（66.7%）但样本仅 90 条、且混杂 AI 2 档强度不足，未达裁定门槛 → 维持忽略，等样本。
 
 ### 3.1 旋钮体系
@@ -55,7 +55,7 @@
   （中途 167 条样本时 p=0.18 不显著，补齐后转显著 = 样本量不足的假阴性，非值无效。）
 - `blockAt`/`thrift` 无信号、`teamplay` tier2 默认已最优 → 不动。宁少勿多。
 - **不改成 noise=0.08 的原因**：0.08（45.8%）虽略高于 0.16（44.5%），但置信区间重叠，
-  且泛指"noise 越低 AI 越强"——改 0.08 等于借风格校准增强 AI 强度，违反正交红线。详见 `reports/L1-4-verify-report.md`。
+  且泛指"noise 越低 AI 越强"——改 0.08 等于借风格校准增强 AI 强度，违反正交红线。详见 `reports/game-foundation.md`。
 
 ### 3.3 风格语义定档（治理 §九，四种情形）
 
@@ -88,7 +88,7 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
 
 ## 五、独立复证（2026-12-07）
 
-`reports/L1-4-verify-report.md`：用第二批 382 条 v1/tier2 真人样本（`data-samples/` 归档）
+`reports/game-foundation.md`：用第二批 382 条 v1/tier2 真人样本（`data-samples/` 归档）
 交叉验证 conservative 填值，**全部旋钮方向与显著性复证通过，填值不改**。
 采集原始 1074 条中含 692 条 v2 样本，按踩坑 10（v1/v2 不可混算）已剔除。
 

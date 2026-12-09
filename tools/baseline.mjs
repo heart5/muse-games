@@ -10,7 +10,7 @@
 // 调度器二选一（2026-12-08 切换）：
 //   默认 = dsh-cluster 公用件（/root/workspace/dsh-cluster/bin/cluster.mjs），快约 15%；
 //   --cluster-bin legacy = 旧的 tools/cluster.mjs（回退路径，保留不删）。
-//   两者 240 局 v1/v2 实测逐位一致，见 reports/P1-cluster-switch-report.md。
+//   两者 240 局 v1/v2 实测逐位一致，见 reports/game-p1-engine.md。
 // 读取 docs/baseline.json 做门禁断言（可用 --no-assert 跳过，用于重立基线）。
 // 确定性口径；权威基线见治理简报 §31。
 

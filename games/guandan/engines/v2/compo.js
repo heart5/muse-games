@@ -12,13 +12,10 @@ import { isWild, naturalValue } from '../../rules.js';
 
 const RANK_SEQ = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
 
-// P3 逐条消融开关（默认全开；GD_V2_C1=0 等可单独关闭某条心法）
-export const C_RULES = {
-  C1: process.env.GD_V2_C1 !== '0', // 先出死牌
-  C2: process.env.GD_V2_C2 !== '0', // 情况不明对子先行
-  C3: process.env.GD_V2_C3 !== '0', // 大牌力后置
-  C4: process.env.GD_V2_C4 !== '0', // 留火余地
-};
+// P3 逐条消融开关（默认全开；GD_V2_C1=0 等可单独关闭某条心法）。
+// A2 跟改：C1~C4 改为 scoreLeads() 决策内逐次读 process.env（原模块级 C_RULES
+// const 会在 import 时定型，导致同进程切 env 无效——见 §11.1(c) / H6）。
+// 逐决策读仅 4 次布尔判断，开销可忽略；A/B 统一 mirror-seed 同进程碰撞。
 
 function rankCount(hand, rank, level) {
   return hand.filter((c) => !c.isJoker && !isWild(c, level) && String(c.rank) === String(rank)).length;
@@ -42,6 +39,13 @@ function ladderAlive(hand, c, level) {
 
 /** 领出候选打分。返回新数组（含 score），不修改入参。 */
 export function scoreLeads(game, seat, plays) {
+  // 每条心法的开关在**本次领出决策**内读取，确保同进程切 env 后立即生效。
+  const rules = {
+    C1: process.env.GD_V2_C1 !== '0', // 先出死牌
+    C2: process.env.GD_V2_C2 !== '0', // 情况不明对子先行
+    C3: process.env.GD_V2_C3 !== '0', // 大牌力后置
+    C4: process.env.GD_V2_C4 !== '0', // 留火余地
+  };
   const hand = game.hands[seat] || [];
   const level = game.level;
   const handCount = hand.length;
@@ -54,7 +58,7 @@ export function scoreLeads(game, seat, plays) {
     let score = 0;
 
     // C3 大牌力后置：power 越高越不该现在领（炸弹/王几乎禁领）
-    if (C_RULES.C3) {
+    if (rules.C3) {
       score -= info.power * 0.02;
       if (info.type === 'bomb' || info.type === 'four_kings') score -= 8;
     }
@@ -63,8 +67,8 @@ export function scoreLeads(game, seat, plays) {
       const c = p.cards[0];
       const cnt = rankCount(hand, c.rank, level);
       // C1 先出死牌：单张 + 不成对(=1) + 顺子窗口死 → 高分奖励；顺子活牌/成对潜力不急着甩
-      if (C_RULES.C1 && cnt === 1 && !ladderAlive(hand, c, level)) score += 5;
-      else if (C_RULES.C1 && cnt === 1) score += 1.5;          // 单张但不死：中性偏出（试探）
+      if (rules.C1 && cnt === 1 && !ladderAlive(hand, c, level)) score += 5;
+      else if (rules.C1 && cnt === 1) score += 1.5;          // 单张但不死：中性偏出（试探）
       // 级牌/2/王不外送
       if (c.isJoker || String(c.rank) === String(level) || naturalValue(c) >= 15) score -= 6;
     }
@@ -72,8 +76,8 @@ export function scoreLeads(game, seat, plays) {
     if (info.type === 'pair') {
       // C2 情况不明对子先行：开局小对子加分
       const top = Math.max(...p.cards.map((c) => naturalValue(c)));
-      if (C_RULES.C2 && opening) score += 2.5;
-      if (C_RULES.C2 && top <= 8) score += 1;                  // 小对优先
+      if (rules.C2 && opening) score += 2.5;
+      if (rules.C2 && top <= 8) score += 1;                  // 小对优先
       // 别拆潜在三张/炸：该点数在手 ≥3 张时惩罚
       const rk = p.cards[0].rank;
       if (rankCount(hand, rk, level) >= 3) score -= 4;
@@ -85,7 +89,7 @@ export function scoreLeads(game, seat, plays) {
       // C4 留火余地惩罚：候选消耗了同花胚子花色的 3 张以上 → 减分（粗判）
       const suitCnt = new Map();
       for (const c of p.cards) if (!c.isJoker && !isWild(c, level)) suitCnt.set(c.suit, (suitCnt.get(c.suit) || 0) + 1);
-      if (C_RULES.C4) for (const [, k] of suitCnt) if (k >= 3) score -= 1.5;
+      if (rules.C4) for (const [, k] of suitCnt) if (k >= 3) score -= 1.5;
     }
 
     // 少出多赢：一次出掉的张数越多越好（宽牌型优先）

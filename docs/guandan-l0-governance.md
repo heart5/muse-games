@@ -333,8 +333,10 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 
 | 分类 | 开关名 | 默认 | 位置 | 说明 |
 |---|---|---|---|---|
-| **活跃研究** | `GD_ROLLOUT_MULTI` | `'0'` | `ai_mcts.js:325` | P1-stage1 多牌齐出分支，待 A/B |
-| | `GD_SEED_TIER` | 无（读 `'3'` 回退） | `ai.js:442` | 种子档位覆盖，A/B 配对基线 |
+| **已退役（2026-12-09 A4）** | `GD_ROLLOUT_MULTI` | — | 已删（c2acea3） | 中性 50.0%/400 对；三清理完成，见 `dsh.experiments.json` |
+| | `GD_BOMB_TIMING` | — | 已删（c2acea3） | 负收益 45.4%/240 局；三清理完成（工具默认名/透传已清），见 `dsh.experiments.json` |
+| | `GD_EG_MAX4` | — | 已回退（P1-stageC，无 commit） | 中性 49.0%（392:408，p=0.572）；三清理完成，见 `dsh.experiments.json` |
+| **活跃研究** | `GD_SEED_TIER` | 无（读 `'3'` 回退） | `ai.js:442` | 种子档位覆盖，A/B 配对基线 |
 | | `GD_V1_TRIBUTE` | `'0'` | `tribute.js` / `engines/v1.js:52` | 还贡策略配对验证 |
 | | `GD_V2_COMPO` | `'0'` | `engines/v2.js:37` | v2 B 线第三层总开关 |
 | | `GD_V2_ROLE` | `'0'` | `engines/v2.js:37` | v2 B 线第四层总开关 |
@@ -343,7 +345,6 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | | `GD_V2_ROLE_NARROW` | `'0'` | `engines/v2/role.js:60` | R1narrow 收窄实验 |
 | | `GD_V2_EG2` | `'0'` | `engines/v2.js:83` | 双方对抗残局解 |
 | | `GD_V2_C1`–`GD_V2_C4` | 全开（`!== '0'`） | `engines/v2/compo.js:17–20` | 心法四条逐条消融 |
-| **负收益保留（历史存量）** | `GD_BOMB_TIMING` | `'0'` | `ai_mcts.js:613` | 实测 45.4%/240 局负，待本轮退役 |
 | **诊断兜底** | `GD_STYLE_DEBUG` | `'0'` | `ai.js:63` | 风格调试日志 |
 | | `GD_EG_NODE_BUDGET` | `6000` | `endgame.js:27` | 残局节点预算覆盖（测试调参） |
 | | `GD_CAPTURE_STYLE` | `'0'` | `platform/style_capture.js:23` | L1-4 风格采集链路，prod 已开 |
@@ -354,7 +355,7 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | | `GD_CLUSTER_LAN` | 默认同 WiFi 路径 | `tools/cluster.mjs:46` | 集群调度路由（非决策路径） |
 
 **分类说明**：
+- **已退役**（3 条，2026-12-09 A4 三清理完成）：`GD_ROLLOUT_MULTI`（中性）、`GD_BOMB_TIMING`（负收益）、`GD_EG_MAX4`（中性）；代码分支/工具默认名/env 透传已清，契约哈希已同步，完整结论与证据见 `dsh.experiments.json`
 - **活跃研究**（13 开关 + 4 子开关 = 17 条）：等待 A/B 判定，判定后必须按退役规则清理
-- **负收益保留**（1 条）：历史存量，下一轮次纳入退役
 - **诊断兜底**（6 条）：默认关、零行为变化，生产路径安全；随工具迭代自然清理
 - **机制必需**（2 条）：非实验性质，是生产安全/运维路由开关，不受退役规则约束

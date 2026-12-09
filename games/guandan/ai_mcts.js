@@ -582,7 +582,7 @@ export function decideMCTS(game, seat, opts = {}) {
   // ── 炸弹时机（P3 tempo）────────────────────────────────────────────
   // 曾在此处实验过将 ai.js 的炸弹纪律移植进 MCTS 候选筛选（GD_BOMB_TIMING 开关），
   // 实测同档碰撞 45.4%/240 局，负收益；默认关闭即死代码，已于 P1 收尾阶段移除。
-  // 结论见 reports/P1-switch-prune.md。
+  // 结论见 reports/game-p1-engine.md。
   const pushCand = (o) => {
     if (!o || !o.cards) return;
     const key = o.cards.map((c) => c.id).sort().join(',');
