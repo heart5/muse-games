@@ -304,3 +304,62 @@ button.danger {
   font-size: 11px; color: var(--gold); margin: 6px 0 2px;
   padding: 6px 8px; background: rgba(212,175,55,.08); border-radius: 6px;
 }
+
+/* ── 一键试玩（原 index.html 内联样式收进 CSS，桌面观感不变，便于小屏覆盖） ── */
+.guest-btn { font-size: 20px; padding: 15px; }
+.guest-hint { text-align: center; font-size: 12px; color: #999; margin: 8px 0 14px; }
+
+/* ============================================================
+   移动端适配（微信内置浏览器 / 竖屏 360–430px 为主目标）
+   桌面规则一律不动；所有覆盖包在 max-width:820px 里。
+   ============================================================ */
+@media (max-width: 820px) {
+  /* 100vh 在 iOS/微信里会被地址栏伸缩撑高 → 改用 dvh，保留 vh 兜底 */
+  html, body { height: 100vh; height: 100dvh; }
+  #app, .view { height: 100vh; height: 100dvh; }
+
+  /* 底部操作区避让 iPhone 刘海/Home 条的 safe-area */
+  .self-area { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  /* toast 上移，避开手指与底部安全区 */
+  .toast { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+
+  /* 登录：360px 下收紧内边距，输入框/按钮 ≥44px 高 */
+  #view-login { padding: 18px 16px; }
+  .login-box h1 { font-size: 25px; }
+  .login-box input { padding: 13px 14px; font-size: 16px; } /* 16px 防 iOS 聚焦缩放 */
+  button.primary, button.big { min-height: 46px; }
+  .guest-btn { font-size: 19px; padding: 15px; }
+
+  /* 大厅 tab / 按钮触控目标 */
+  .tabs .tab { min-height: 44px; padding: 11px 6px; }
+  .lobby-actions .primary, .lobby-actions .ghost { min-height: 46px; }
+  /* 房间列表项：整行可点区域变大，按钮 ≥44px，标题不截断 */
+  .room-item { padding: 12px; gap: 8px; }
+  .room-item .title { font-size: 14px; overflow-wrap: anywhere; }
+  .room-item button { min-height: 44px; padding: 8px 14px; }
+  .match-item, .rank-list .rank-item { min-height: 44px; }
+  #em-code-row button { min-height: 44px; }
+
+  /* 账户弹窗：360px 不横向溢出，安全区留白，头像网格改 4 列 */
+  .sheet { max-height: 90vh; max-height: 90dvh; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .sheet-body { padding: 12px 14px calc(26px + env(safe-area-inset-bottom, 0px)); }
+  .sheet-head { padding: 14px 14px; }
+  .acct-avatars { grid-template-columns: repeat(4, 1fr); }
+  .acct-av { min-height: 48px; }
+  .acct-tab { min-height: 44px; font-size: 13px; }
+  .acct-tier, .tier-btn { min-height: 44px; }
+  .acct-row { flex-wrap: wrap; }
+  .acct-row > * { min-width: 0; }
+  .acct-input { min-height: 44px; }
+  button.danger { min-height: 44px; }
+
+  /* 结算弹窗（牌桌内）在 360px 下不溢出 */
+  .result-mask { padding: 16px; }
+  .result-card { padding: 18px 14px; }
+  .result-row { padding: 10px; font-size: 13px; }
+  .result-next, .result-close, .ghost-link { min-height: 46px; }
+
+  /* 触屏无 hover：补 :active 反馈（桌面规则保持原样） */
+  .tabs .tab:active, .acct-tab:active, .tier-btn:active, .acct-tier:active { opacity: .75; }
+  .room-item button:active, button.ghost:active { transform: scale(.98); }
+}
