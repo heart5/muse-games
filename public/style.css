@@ -601,8 +601,27 @@ button.danger {
   .rb-meta { font-size: 11px; }
 }
 
-/* ── 房间参观（只读实况）─────────────────────────────
-   只加隐藏/展示规则，不动 .table-anchor/.seats 的绝对定位布局。 */
+/* ── 房间参观（只读实况）───────────────────────────── */
+/* 参观视角四家一视同仁：牌桌加下方行，0 号位画成和上/左/右同款圆形座位卡 */
+#view-table.is-watching .table-wrap {
+  grid-template-areas:
+    ".      top    ."
+    "left   mid    right"
+    ".      bottom .";
+  grid-template-rows: auto 1fr auto;
+}
+/* 下方座位卡容器：落在底部格，居中；内部 .seat 直接复用 table.css 的圆头像样式 */
+#view-table.is-watching .watch-bottom-seat {
+  grid-area: bottom;
+  justify-self: center;
+  align-self: end;
+  margin-top: 2px;
+}
+/* 下方出牌槽与上方对称：上方 top:-52px，下方镜像到 top:+52px（以桌心为轴） */
+#view-table.is-watching .self-play-center { top: 46px; }
+/* 上方出牌槽保持原位，仅确保参观态不被压扁 */
+#view-table.is-watching .play-top { top: -52px; }
+/* 参观模式按钮/入口显隐 */
 /* 参观专属按钮：默认隐藏，仅参观时显示 */
 #view-table.is-watching #btn-watch-exit { display: inline-block !important; }
 /* 参观时收起房客操作入口（顶栏按钮 + 底部操作排） */

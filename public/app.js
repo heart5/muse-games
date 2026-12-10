@@ -1293,9 +1293,10 @@ function renderWatchTable() {
   roomState = { ...g, mySeat: -1, myHand: null };
   try {
     renderTableBody();
-    // renderTableBody 里的 renderSelfSeat 因 mySeat=-1 清空了下方座位；
-    // 参观者没有座位，但下方的 0 号位玩家必须显示，按绝对座位补画一次。
-    renderSelfSeat(g, 0);
+    // renderTableBody 按 mySeat=-1 只画了上/左/右三家，下方那家没画。
+    // 参观视角四家一视同仁：把 0 号位补成和另外三家同款的圆形座位卡，
+    // 放进 .seats 的下方格；房客专用的 .self-seat 横条则清空。
+    renderWatchBottomSeat(g);
     setButtons('watch');
   } finally {
     roomState = saved;
@@ -1312,6 +1313,25 @@ function renderWatchTable() {
   // 四向出牌槽：renderPlaySlots 对 mySeat=-1 会清空所有槽位，
   // 这里按座位绝对方向补画（0=下方我方位置、1=右、2=上、3=左），复用 orderedCards/miniCard。
   renderWatchPlays(g);
+}
+
+// 参观视角的下方玩家：和上/左/右同款圆形座位卡，塞进 .seats 的下方格。
+// 房客专用的 .self-seat 横条在参观时不适用（样式和另外三家不一致）。
+function renderWatchBottomSeat(g) {
+  const box = document.querySelector('.seats');
+  const self = $('#self-seat');
+  if (self) { self.dataset.sig = ''; self.innerHTML = ''; }
+  if (!box) return;
+  const s = (g.seats || []).find((x) => x.seat === 0);
+  if (!s) return;
+  const html = seatBlock(s, g, 0, 'pos-bottom');
+  let host = box.querySelector('.watch-bottom-seat');
+  if (!host) {
+    host = document.createElement('div');
+    host.className = 'watch-bottom-seat';
+    box.appendChild(host);
+  }
+  if (host.dataset.sig !== html) { host.dataset.sig = html; host.innerHTML = html; }
 }
 
 // 补画参观视角的四向出牌：用绝对座位号，不相对「我」（参观者没有座位）。
@@ -1570,11 +1590,10 @@ function avatarHtml(s) {
   return (s && s.name ? String(s.name).slice(0, 1) : '?');
 }
 
-function renderSelfSeat(g, forceSeat = null) {
+function renderSelfSeat(g) {
   const box = $('#self-seat');
   if (!box) return;
-  // forceSeat：参观者没有 mySeat，但要按绝对方向把 0 号位画在下方（否则少一个人）。
-  const mySeat = forceSeat != null ? forceSeat : (g.mySeat ?? -1);
+  const mySeat = g.mySeat ?? -1;
   if (mySeat < 0) {
     box.dataset.sig = '';   // 清空时也清签名，避免下次有座位时因签名相同而不重绘
     box.innerHTML = '';
