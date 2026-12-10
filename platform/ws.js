@@ -407,7 +407,7 @@ function handleMessage(ws, msg) {
         // 注意：error 消息仍照发（老客户端靠它提示），ack 是新增的第 4 条路径。
         if (!room || !room.game) {
           ackAction(ws, msg, 'play', false, '房间不存在或牌局未开始');
-          return;
+          return send(ws, { type: 'error', message: '房间不存在或牌局未开始' });
         }
         if (room.status === 'paused') {
           ackAction(ws, msg, 'play', false, '牌局已封盘，先恢复再出牌');
@@ -439,16 +439,16 @@ function handleMessage(ws, msg) {
         touchRoom(room);
         if (!room || !room.game) {
           ackAction(ws, msg, 'pass', false, '房间不存在或牌局未开始');
-          return;
+          return send(ws, { type: 'error', message: '房间不存在或牌局未开始' });
         }
         if (room.status === 'paused') {
           ackAction(ws, msg, 'pass', false, '牌局已封盘，先恢复再出牌');
-          return;
+          return send(ws, { type: 'error', message: '牌局已封盘，先恢复再出牌' });
         }
         const seat = room.seatOf(ws.userId);
         if (seat < 0) {
           ackAction(ws, msg, 'pass', false, '你不在桌上');
-          return;
+          return send(ws, { type: 'error', message: '你不在桌上' });
         }
         cancelTurnTimer(room, seat);   // 手动不要，取消本回合托管
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;

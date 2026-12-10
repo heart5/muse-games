@@ -72,6 +72,9 @@ let pendingResumeRoomId = null;
 let playPending = false;
 let playPendingTimer = null;  // 出牌兜底解锁定时器（防服务端静默丢弃导致按钮卡死）
 let actionSeq = 0;            // 出牌/不要的单调序号，服务端原样回执用于匹配本次请求
+// 当前 pending 出牌的序号：ack 只有 seq 精确匹配才解锁/结算，避免延迟的旧 ack 误清新一手。
+// 由 markPlayPending(seq) 设置，由 clearPlayPending()（五条解锁路径的统一入口）清零。
+let pendingActionSeq = null;
 // 出牌按钮「上锁/解锁」统一走这里：render 重绘、error 分支、action_ack、
 // 15s 兜底、断线清理五条路径保持同一行为，避免文本/disabled 状态不一致。
 function setPlayBtn(pending) {
@@ -83,11 +86,13 @@ function setPlayBtn(pending) {
 // 清掉本次出牌的 pending 锁与计时，不重置 RTT（由调用方决定是否结算）。
 function clearPlayPending() {
   playPending = false;
+  pendingActionSeq = null;
   clearTimeout(playPendingTimer);
   setPlayBtn(false);
 }
-function markPlayPending() {
+function markPlayPending(seq) {
   playPending = true;
+  pendingActionSeq = Number.isInteger(seq) ? seq : null;
   setPlayBtn(true);
 }
 // 连接与操作质量打点（只在内存里，不上报）。用于回答「卡顿是不是网络造成的」：
@@ -398,8 +403,10 @@ function sendWS(obj) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
 }
 // 出牌/不要请求带单调序号，服务端用 action_ack 原样回执，前端据此精确解锁与计 RTT。
-function sendAction(obj) {
-  obj.seq = ++actionSeq;
+// 传 seq 时用调用方已分配的序号（保证与 markPlayPending 记录的 pendingActionSeq 一致）；
+// 不传则在这里分配（pass 等无 pending 锁的路径）。
+function sendAction(obj, seq) {
+  obj.seq = Number.isInteger(seq) ? seq : ++actionSeq;
   sendWS(obj);
   return obj.seq;
 }
@@ -484,22 +491,22 @@ function handleWS(msg) {
       break;
     case 'action_ack': {
       // C：出牌/不要的服务端回执。仅单播给发起者，seq 原样带回。
-      // 当前只对出牌有 pending 锁；pass 无锁，仅做统计/提示清理。
+      // 必须 seq 精确匹配当前 pending：延迟到达的旧 ack 不得误清新的一手。
+      if (!Number.isInteger(msg.seq) || msg.seq !== pendingActionSeq) break;
       const ok = msg.ok !== false;
-      if (playPending && playRttStart) {
-        const rtt = Date.now() - playRttStart;
-        clearPlayPending();
-        if (ok) {
-          // 只有成功才计入往返统计（失败是客户端错误，不代表网络质量）。
-          connStat.playRtts.push(rtt);
-          if (connStat.playRtts.length > 30) connStat.playRtts.shift();
-        }
-        playRttStart = 0;
+      const rtt = playRttStart ? Date.now() - playRttStart : 0;
+      clearPlayPending();
+      if (ok && rtt) {
+        // 只有成功才计入往返统计（失败是客户端错误，不代表网络质量）。
+        // 与轮次推进处的结算互斥：那里靠 if (playRttStart) 守卫，这里已置 0 故不会重复。
+        connStat.playRtts.push(rtt);
+        if (connStat.playRtts.length > 30) connStat.playRtts.shift();
       }
+      playRttStart = 0;
       if (!ok) {
-        // 拒绝：放行按钮并提示；命中已知错误文案时保留已选牌并亮「重选」。
+        // 拒绝：提示统一由 case 'error' 的 toast(msg.message) 负责（服务端已为所有拒绝路径补发 error），
+        // 这里只保留选中态处理，避免同一句话被提示两次。
         if (PLAY_ERROR_RE.test(msg.error || '') && selected.size) markBadSelection();
-        toast(msg.error || '操作未被接受，请重试');
       }
       break;
     }
@@ -1520,9 +1527,10 @@ $('#btn-play').onclick = () => {
     return;
   }
   // 即时反馈：公网往返实测 500~1500 ms，等回执再变界面会有「按了没反应」的体感。
-  // 点击瞬间就锁按钮 + 标记状态，回执（room 广播 / error）后由 renderTable 解锁。
-  markPlayPending();
-  // 记录出牌往返：从这里开始计时，收到 room 广播推进 history 时结算。
+  // 先分配 seq，让 pendingActionSeq 与发出的 seq 完全一致（ack 只能在 send 之后到达，无竞态）。
+  const seq = ++actionSeq;
+  markPlayPending(seq);
+  // 记录出牌往返：从这里开始计时，收到 action_ack 或 room 广播推进 history 时结算。
   playRttStart = Date.now();
   // 兜底解锁：正常由 room 广播重绘或 error 分支解锁。但若服务端静默丢弃
   // （房间中途消失、消息在网络上丢了），两个路径都不会来，按钮会永远卡住。
@@ -1534,7 +1542,7 @@ $('#btn-play').onclick = () => {
     playRttStart = 0;
     toast('出牌没被确认，可以重试');
   }, 15000);
-  sendAction({ type: 'play_cards', roomId: roomState.id, cards });
+  sendAction({ type: 'play_cards', roomId: roomState.id, cards }, seq);
   // 不清选择：等服务端回执。成功时 room 广播推进 history，由 renderTableBody 的轮次签名清除；
   // 失败（非法牌型/管不上）时 error 分支保留选中并亮「重选」，不用从头再点。
   closeAnalysis();

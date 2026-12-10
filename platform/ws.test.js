@@ -161,15 +161,34 @@ test('WS play_cards / pass 成功 → action_ack(ok:true) 单播', async () => {
   ws.close();
 });
 
-test('WS 非法牌 → action_ack(ok:false) 且带 error', async () => {
+test('WS 非法牌 → error 与 action_ack(ok:false) 文案一致', async () => {
   const { ws, c, rid } = await startToMyTurn(makeUser('u_ack_bad'), 20261211);
   // 明显非法：不存在的牌 id
   c.send({ type: 'play_cards', roomId: rid, cards: [{ id: 'no-such-card' }], seq: 201 });
   await c.until(() => c.log.some((m) => m.type === 'action_ack' && m.seq === 201), 5000, 'reject ack');
+  await c.until(() => c.log.some((m) => m.type === 'error'), 5000, 'reject error');
   const ack = c.log.find((m) => m.type === 'action_ack' && m.seq === 201);
+  const err = c.log.find((m) => m.type === 'error');
   assert.equal(ack.action, 'play');
   assert.equal(ack.ok, false);
   assert.ok(ack.error, '拒绝回执应带 error 文案');
+  // 提示唯一来源 = case 'error'：两者文案必须一致，前端才能只 toast 一次。
+  assert.equal(ack.error, err.message, 'ack.error 应与 error.message 一致');
+  ws.close();
+});
+
+test('WS pass 拒绝路径（无房间）也发 error + action_ack(ok:false)', async () => {
+  const ws = await connect(makeUser('u_ack_passrej'));
+  const c = collect(ws);
+  c.send({ type: 'pass', roomId: 'no-such-room', seq: 301 });
+  await c.until(() => c.log.some((m) => m.type === 'action_ack' && m.seq === 301), 5000, 'pass reject ack');
+  await c.until(() => c.log.some((m) => m.type === 'error'), 5000, 'pass reject error');
+  const ack = c.log.find((m) => m.type === 'action_ack' && m.seq === 301);
+  const err = c.log.find((m) => m.type === 'error');
+  assert.equal(ack.action, 'pass');
+  assert.equal(ack.ok, false);
+  assert.equal(ack.error, '房间不存在或牌局未开始');
+  assert.equal(err.message, ack.error, 'pass 拒绝的 error 文案应与 ack 一致');
   ws.close();
 });
 
