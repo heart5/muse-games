@@ -1,4 +1,21 @@
 // Muse Games 前端
+// 真实可视高度（横屏修正）：微信 webview / Edge 横屏下 100dvh 可能大于实际可视区，
+// 导致底部按钮排被工具栏挤出视口。visualViewport.height 是浏览器报告的可见 CSS 像素高，
+// 写入 --vvh 供横屏 CSS 按真实高度做布局；不支持时回退 innerHeight，再回退 100dvh。
+(function syncViewportHeight() {
+  const apply = () => {
+    const vv = window.visualViewport;
+    const h = vv && vv.height ? vv.height : window.innerHeight;
+    if (h > 0) document.documentElement.style.setProperty('--vvh', h + 'px');
+  };
+  apply();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', apply);
+    window.visualViewport.addEventListener('scroll', apply);
+  }
+  window.addEventListener('resize', apply);
+})();
+
 const API = '';
 let TOKEN = localStorage.getItem('muse_token') || '';
 let USER = JSON.parse(localStorage.getItem('muse_user') || 'null');

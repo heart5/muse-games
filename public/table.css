@@ -1129,52 +1129,79 @@
 }
 
 /* ============================================================
-   横屏适配 v2（max-height:480px 触发）
-   实测（Edge 手机）：竖 357×678 / 横 788×262 DPR3.25；截图实测页面可用高仅 ~310 CSS px
-   （浏览器地址栏+工具条占 ~1/4 屏高）。像素分析结论：整行按钮排 + 全高手牌必然超预算。
-   策略转向（横屏棋牌惯例）：
-   · 手牌默认「折叠」：只露牌顶 ~14px 一线（.myhand 加 folded 类），点一下展开；
-     展开态 = 2 行×8 列网格（27 张两行足够），再点折叠。
-   · 按钮排不再占整行：改悬浮右下角两枚圆钮（出牌/不要），提示按钮挪到左侧，
-     通过 :has/静态布局放 actions-row，竖屏规则零改动。
-   竖屏块（820px 块）与横屏块独立生效，互不覆盖。
+   横屏适配 v3（max-height:480px 触发）
+   实测：横屏可视区约 788×262 CSS（DPR3.25）；微信 webview / Edge 的
+   100dvh 可能大于真实可视高（工具栏伸缩），导致底部按钮被切、元素重叠。
+   app.js 写入 --vvh = visualViewport.height（真实可视高），本块按 --vvh 做高度预算。
+
+   788×262 高度预算（CSS px，自上而下，互不重叠）：
+     顶栏          24   （topbar）
+     牌桌中心      92   （table-wrap: 对手头像 + 锚点四向出牌，flex:1 吃掉余量）
+     进贡横幅      20   （仅进贡阶段显示，正常隐藏时为 0）
+     倒计时条      14
+     手牌          72   （--cw 按可视高反推；同点数叠牌已计入）
+     按钮排        38
+     合计          260  ≤ 262（余 2px 给 safe-area）
+   竖屏块（820px）与桌面规则完全不动。
    ============================================================ */
 @media (max-height: 480px) {
-  #view-table { height: 100vh; height: 100dvh; }
+  /* 高度链统一用 --vvh（app.js 由 visualViewport 维护） */
+  html, body, #app, #view-table {
+    height: 100vh;
+    height: 100dvh;
+    height: var(--vvh, 100dvh);
+  }
 
-  /* 顶栏压扁 */
-  #view-table .topbar { padding-top: 1px; padding-bottom: 1px; gap: 4px; }
+  /* 顶栏 24px */
+  #view-table .topbar { padding-top: 1px; padding-bottom: 1px; gap: 4px; min-height: 24px; }
   #view-table .topbar .brand { font-size: 12px; }
   #view-table .topbar button.small { font-size: 10px; padding: 3px 6px; min-height: 24px; }
   .ts-mini { font-size: 9px; padding: 1px 5px; }
 
-  .analysis { max-height: 44px; }
+  /* 牌桌中心区：flex:1 自动吃余量，不设固定高；锚点按可视高的 38% 定位 */
+  .table-wrap { padding: 2px 8px 4px; }
+  .table-anchor { top: 38%; }
+  .analysis { max-height: 40px; }
 
-  /* 倒计时条横屏压扁但保留可读 */
+  /* 进贡横幅：独立一行、压扁、不覆盖桌面 */
+  .tribute-banner {
+    margin: 2px auto;
+    padding: 3px 10px;
+    font-size: 11px;
+    min-height: 20px;
+    line-height: 14px;
+    max-width: 96%;
+  }
+  .tb-tag { font-size: 10px; padding: 0 6px; }
+  .tb-cd { min-width: 26px; font-size: 10px; }
+
+  /* 倒计时条：14px */
   .turn-countdown { height: 14px; font-size: 10px; margin: 0 2px; }
-  .turn-countdown .tc-bar { flex-basis: 70px; }
+  .turn-countdown .tc-bar { flex-basis: 60px; }
 
-  /* ── 手牌：横屏两态 ──
-     折叠态（默认，myhand.folded）：流式横排一行贴底，负 margin 只露牌顶 40%，
-     视觉上是一条「牌脊」，点一下展开。
-     展开态：2 行网格。27 张 ÷ 2 行 = 每行 ~14 组，列宽 --cw 反推导。
-     级数牌列内纵向层叠只露 0.3 牌高（4 张同点数列高 ~ch*1.9）。 */
+  /* ── 手牌：按可视高反推牌宽 ──
+     列高 = --cw*1.45*(1 + (n-1)*0.7)；n 最大 4（同级 4 张）→ 系数 3.1。
+     目标列高 ≤ 72px ⇒ --cw ≤ 72/1.45/3.1 ≈ 16px，取 12-16px 区间。
+     27 组牌 ÷ 14 列 ≈ 2 行，每行高 ~50px，总 ~100px 会超预算——
+     改为 27 列单排（每点数一列，横向空间 788px 足够：27×16=432px），
+     列高按最坏 4 张同级算 16*1.45*3.1≈72px，正好命中预算。 */
   .myhand {
-    --cw: clamp(15px, calc((100vw - 24px) / 14), 26px);
-    display: grid;
-    grid-template-columns: repeat(14, var(--cw));
-    grid-auto-flow: column;
-    grid-auto-rows: auto;
+    --cw: clamp(12px, calc(var(--vvh, 262px) * 0.061), 17px);
+    --ch: calc(var(--cw) * 1.45);
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
     justify-content: center;
-    align-content: end;
     gap: 1px;
     padding-bottom: 2px;
+    max-height: calc(var(--vvh, 262px) * 0.28);
+    overflow: hidden;
   }
   .myhand .hgroup { display: block; }
   .myhand .hgroup .card + .card { margin-bottom: calc(var(--ch) * -0.7); }
-  .myhand .card.selected { transform: translateY(-4px); }
+  .myhand .card.selected { transform: translateY(-3px); }
 
-  /* ── 按钮排：改横排两侧薄条（38px），出牌右置 ── */
+  /* 按钮排：38px 薄条，hint/pass 左、play 右，互不遮挡 */
   .actions-row {
     grid-template-columns: auto auto 1fr 1.6fr;
     grid-template-areas: "hint pass . play";
@@ -1191,24 +1218,24 @@
   }
   .actions-row.show-reset #btn-reset { display: none; }
 
-  /* ── 桌心四向槽（横屏水平主轴）── */
-  .play-top { top: -36px; }
-  .self-play-center { top: 12px; }
-  .play-left-slot  { right: calc(50% + 88px); }
-  .play-right-slot { left:  calc(50% + 88px); }
-  .play-left-slot.reveal  { right: calc(50% + 88px); }
-  .play-right-slot.reveal { left:  calc(50% + 88px); }
-  .play-top, .self-play-center { max-width: 42vw; }
-
-  /* 对手区压扁 */
-  .seat .avatar { width: 28px; height: 28px; font-size: 10px; }
-  .seat .pname { font-size: 9px; max-width: 84px; }
-  .seat .pcount { font-size: 9px; }
-  .seat-play { max-width: 150px; }
-  .table-anchor .center { top: 36px; height: auto; min-height: 14px; }
+  /* 桌心四向槽：相对锚点中心，不侵入手牌/按钮区 */
+  .play-top { top: -30px; }
+  .self-play-center { top: 10px; }
+  .play-left-slot  { right: calc(50% + 84px); }
+  .play-right-slot { left:  calc(50% + 84px); }
+  .play-left-slot.reveal  { right: calc(50% + 84px); }
+  .play-right-slot.reveal { left:  calc(50% + 84px); }
+  .play-top, .self-play-center { max-width: 40vw; }
+  .table-anchor .center { top: 26px; height: auto; min-height: 14px; }
   .last-play { flex-wrap: wrap; }
 
-  /* 身份条（自己头像行）横屏隐藏：信息冗余，桌心倒计时已足够 */
+  /* 对手区压扁 */
+  .seat .avatar { width: 26px; height: 26px; font-size: 10px; }
+  .seat .pname { font-size: 9px; max-width: 80px; }
+  .seat .pcount { font-size: 9px; }
+  .seat-play { max-width: 140px; }
+
+  /* 身份条横屏隐藏：信息冗余，桌心倒计时已足够 */
   .self-seat { display: none; }
 
   .self-area { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
