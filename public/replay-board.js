@@ -42,7 +42,6 @@ export function initReplayBoard() {
       const s = board.seats[seat];
       if (!s) continue;
       const hand = s.hands?.[step] || [];
-      const play = s.plays?.find((pl) => pl.step === step);
       const active = state.actions?.[step - 1]?.seat === seat ? ' active' : '';
       const exp = expandedSeats.has(seat) ? ' expanded' : '';
 
@@ -58,17 +57,26 @@ export function initReplayBoard() {
         parts.push('</div>');
       }
 
-      // 本步出牌（量小，清清楚楚摆出来）
-      parts.push('<div class="rb-lastplay">');
-      if (step > 0 && play) {
-        if (play.kind === 'pass' || !play.cards?.length) {
+      // 本步出牌由下方「台面」统一显示，卡片内不再重复
+      parts.push('</div>');
+    }
+    parts.push('</div>');
+    // 台面：本轮各家的出牌全都保留（像真实牌桌），直到有人领出新一轮才清空
+    const tableNow = board.table?.[step] || [];
+    parts.push('<div class="rb-table-plays">');
+    if (tableNow.length) {
+      for (const e of tableNow) {
+        parts.push('<div class="rb-tp">');
+        parts.push(`<span class="rb-tp-name">${e.name}</span>`);
+        if (e.kind === 'pass' || !e.cards?.length) {
           parts.push('<span class="rb-pass">不要</span>');
         } else {
-          for (const c of play.cards) parts.push(mini(c, level));
+          for (const c of e.cards) parts.push(mini(c, level));
         }
+        parts.push('</div>');
       }
-      parts.push('</div>');
-      parts.push('</div>');
+    } else {
+      parts.push('<div class="rb-tp rb-tp-empty">本轮尚无出牌</div>');
     }
     parts.push('</div>');
     parts.push(`<div class="rb-meta">级牌：${level} · 首出：${board.seats[board.dealer]?.name || '玩家' + board.dealer} · 第 ${step}/${board.total} 步${playing ? ' · 播放中' : ''}</div>`);

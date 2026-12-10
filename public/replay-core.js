@@ -113,6 +113,12 @@ export function buildBoard({ match, players = [], actions = [] } = {}) {
 
     let lastSeat = null;
 
+    // 台面快照：table[i] 存「第 i 步时台面上应显示的出牌」。
+    // 一轮内（从领出直到有人领出新牌）各家出的牌都保留；新一轮领出时清空重来。
+    // 每项 { seat, name, kind, cards, isLead }
+    const table = [];          // table[step] = 数组
+    let roundEntries = [];     // 当前轮已出的牌（按出牌顺序）
+
     for (let i = 0; i < acts.length; i++) {
       const a = acts[i] || {};
       const p = parsePayload(a.payload);
@@ -128,11 +134,15 @@ export function buildBoard({ match, players = [], actions = [] } = {}) {
           }
           const isLead = lastSeat === null || lastSeat === seat;
           seats[seat].plays.push({ step: i + 1, cards, kind: 'play', isLead });
+          if (isLead) roundEntries = []; // 领出新牌 → 上一轮结束，清台
+          roundEntries.push({ seat, name: seats[seat].name, kind: 'play', cards, isLead, step: i + 1 });
           lastSeat = seat;
           break;
         }
         case 'pass': {
           seats[seat].plays.push({ step: i + 1, cards: [], kind: 'pass', isLead: false });
+          // 过牌的记录也进本轮（台面上显示「不要」），但不重复压已有出牌
+          roundEntries.push({ seat, name: seats[seat].name, kind: 'pass', cards: [], isLead: false, step: i + 1 });
           lastSeat = seat;
           break;
         }
@@ -154,15 +164,43 @@ export function buildBoard({ match, players = [], actions = [] } = {}) {
           break;
       }
 
-      // 每步结束后记录全部四家的手牌快照
+      // 每步结束后记录全部四家的手牌快照 + 当前台面
       for (let s = 0; s < 4; s++) seats[s].hands.push(hands[s].slice());
+      // 同一座位本轮只保留它最近一次动作（出了再出不可能，但过牌后再出以此为准）
+      const perSeat = new Map();
+      for (const e of roundEntries) perSeat.set(e.seat, e);
+      table.push([...perSeat.values()].sort((x, y) => x.step - y.step));
     }
 
     // 未用的 findCard 保持对牌对象来源的显式说明（cards 取自重建牌堆对象）
     void findCard;
 
-    return { seats, total: acts.length, level, dealer };
+    // 手牌按打牌习惯排序（与牌桌 app.js 的 groupHand/cardSortVal 同规则）：
+    // 牌力降序（大牌在左），同点数按花色 ♠♥♣♦，红桃百搭置顶。
+    const sortedHands = seats.map((s) => ({
+      ...s,
+      hands: s.hands.map((h) => sortCards(h, level)),
+    }));
+
+    return { seats: sortedHands, total: acts.length, level, dealer, table };
   } catch (e) {
     return { error: `复盘数据重建失败：${e?.message || e}` };
   }
+}
+
+/* 牌力排序（与 app.js cardSortVal / suitSortVal 同源规则，浏览器轻量版） */
+const SUIT_ORDER = { '♠': 0, '♥': 1, '♣': 2, '♦': 3 };
+function cardSortVal(c, level) {
+  if (c.isJoker) return c.isBig ? 1000 : 900;
+  if (String(c.rank) === String(level)) return 800;
+  return '23456789'.indexOf(c.rank) >= 0 ? +c.rank : ['10', 'J', 'Q', 'K', 'A'].indexOf(c.rank) + 10;
+}
+function suitSortVal(c, level) {
+  if (c.isJoker) return c.isBig ? 5 : 4;                                  // 王同档，大王在上
+  if (c.suit === '♥' && String(c.rank) === String(level)) return 9;        // 红桃百搭置顶
+  return SUIT_ORDER[c.suit] ?? 0;
+}
+function sortCards(hand, level) {
+  return [...hand].sort((a, b) =>
+    cardSortVal(b, level) - cardSortVal(a, level) || suitSortVal(a, level) - suitSortVal(b, level));
 }
