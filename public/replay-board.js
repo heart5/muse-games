@@ -49,11 +49,20 @@ export function initReplayBoard() {
       `<div class="rb-round">第 <b>${tb.roundNo || 0}</b> 轮 · 当前最大：<span class="rb-best">${bestTxt}</span></div>`,
       '<div class="rb-grid">',
     ];
+    // 金边指示「当前该谁出牌」：第 step 步之后第一条真正出牌/过牌的动作座位。
+    // 跳过 anti_tribute / tribute / return 这类开局环节（不是出牌）；
+    // 原来取 actions[step-1] 是「刚出完的人」，会落后一位（用户反馈）。
+    let activeSeat = null;
+    for (let k = step; k < (state.actions?.length || 0); k++) {
+      const act = state.actions[k];
+      if (act.action === 'play' || act.action === 'pass') { activeSeat = act.seat; break; }
+    }
+
     for (const { seat, pos } of LAYOUT) {
       const s = board.seats[seat];
       if (!s) continue;
       const hand = s.hands?.[step] || [];
-      const active = state.actions?.[step - 1]?.seat === seat ? ' active' : '';
+      const active = activeSeat === seat ? ' active' : '';
       const exp = expandedSeats.has(seat) ? ' expanded' : '';
       const slot = slots[seat]; // 该座位本轮最近一次动作（出牌/不要），无则 null
       const done = hand.length === 0 ? ' done' : ''; // 已出完
