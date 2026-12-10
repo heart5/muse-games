@@ -697,7 +697,9 @@
       "report": "../reports/v2-stage2-tempo-topguard-1210.md",
       "category": "active-research",
       "purpose": "领出时的炸弹空放闸门（对比 estimateHands 前后手数，含残局短路内闸门）",
-      "note": "与已退役 GD_BOMB_TIMING 机制不同，未复活该 flag；强度未做 A/B，仅 860 条真实样本离线验证 E1 36→22"
+      "note": "与已退役 GD_BOMB_TIMING 机制不同，未复活该 flag；强度结论为中性，不推荐默认开启。",
+      "conclusion": "中性：集群 800 局 tier5 镜像对打 400:400 = 50.0%（err=0，751.6s）。离线错误数 36→22 但胜负无提升，错误变少 ≠ 变强。",
+      "evidence": "git df62b3a 前置修复（集群 flag 透传 + 归属探针）；集群任务日志 /tmp/cluster_tempo.log；自检 N=40 探针 2065/2004 条通过"
     },
     "v2-topguard": {
       "id": "v2-topguard",
@@ -725,7 +727,9 @@
       "report": "../reports/v2-stage2-tempo-topguard-1210.md",
       "category": "active-research",
       "purpose": "对手临门时建立领出顶牌概念（更快走完 + 更难被接 + 省大牌，珍贵牌后置）",
-      "note": "阈值 oppThreat=3 / mySprint=8 为占位值待 A/B 校准，禁止当结论引用"
+      "note": "阈值 oppThreat=3 / mySprint=8 未经 A/B 校准出收益；强度中性，不推荐默认开启。",
+      "conclusion": "中性：集群 800 局 tier5 镜像对打 400:400 = 50.0%（err=0，823.9s，腾讯云Win过载跳过由6节点分摊）。离线「对手剩≤3张出单张送牌」为空集，本层属策略层设计缺失的补位，胜负未体现收益。",
+      "evidence": "git df62b3a 前置修复（集群 flag 透传 + 归属探针）；集群任务日志 /tmp/cluster_topguard.log；自检探针 2065/2004 条通过"
     }
   }
 }
