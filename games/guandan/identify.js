@@ -78,6 +78,9 @@ function cardPower(c, level) {
 }
 
 // 同点数（对子/三同张），万能牌补齐
+// 2026-12-10 规则补正：红心参谋（百搭）不可配大小王。
+// 若唯一的自然牌分组是王（两张小王/两张大王），不得用百搭凑三同张；
+// 王对本身合法（两张小王/两张大王牌点相同），仅禁止百搭参与。
 function detectSameRank(cards, level, size) {
   if (cards.length !== size) return null;
   const { groups, wilds } = groupByRank(cards, level);
@@ -85,6 +88,7 @@ function detectSameRank(cards, level, size) {
   if (groups.size > 1) return null;
   const [key, arr] = [...groups.entries()][0];
   if (arr.length + wilds.length !== size) return null;
+  if (arr[0].isJoker && wilds.length > 0) return null; // 百搭不可配王
   const sample = arr[0];
   return { power: cardPower(sample, level) };
 }
@@ -202,6 +206,8 @@ function detectStraight(cards, level) {
 //   1) 三张那组的 power 最大（对玩家最有利）
 //   2) power 相同则按自然序点数大者作 tie-break
 // 与 Map 插入顺序（牌在输入数组中的首次出现顺序）彻底解耦。
+// 2026-12-10 规则补正：对子可以是两张小王或两张大王（牌点相同，合法对子），
+// 但不能是大王+小王混搭（牌点不同）；百搭不可配王，故王对不接受百搭补位。
 function detectTriplePair(cards, level) {
   const { groups, wilds } = groupByRank(cards, level);
   if (groups.size > 2) return null;
@@ -210,12 +216,14 @@ function detectTriplePair(cards, level) {
   for (const [k, a] of entries) {
     const needA = 3 - a.length;
     if (needA < 0) continue;
+    if (a[0].isJoker && needA > 0) continue; // 百搭不可配王凑三张
     for (const [k2, b] of entries) {
       if (k2 === k) continue;
       const needB = 2 - b.length;
       if (needB < 0 || needA + needB !== wilds.length) continue;
-      // 现行规则：王不能进三带对（保留原 218 行语义）
-      if (a[0].isJoker || b[0].isJoker) return null;
+      // 王混搭（大王+小王）不是对子，牌点不同 → 拒绝
+      if (a[0].isJoker && b[0].isJoker && a[0].isBig !== b[0].isBig) continue;
+      if (b[0].isJoker && needB > 0) continue; // 百搭不可配王凑对子
       const power = cardPower(a[0], level);
       const natural = naturalValue(a[0]);
       if (!best || power > best.power || (power === best.power && natural > best.natural)) {

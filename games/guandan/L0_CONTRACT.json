@@ -37,9 +37,9 @@
     },
     "games/guandan/identify.js": {
       "level": "P-2",
-      "role": "牌型识别（64/64 门禁）",
-      "sha256": "8cdcf24a8c960ffbddf9e103c43f886cd6d2dc2819231419560526247dbe977d",
-      "note": "2026-12-10 bug 修复：detectTriplePair 去 Map 插入顺序依赖，枚举所有 (三张, 对子) 组合取三张 power 最大者（同 power 按自然序大者 tie-break），王仍禁入三带对。identify 单测 58→64；连对/钢板顺序无关性已审查并加回归锁。"
+      "role": "牌型识别（67/67 门禁）",
+      "sha256": "2878665509b967cd203f82d0ec157b9b25b1f98295af47e852f89ee3f67f9888",
+      "note": "2026-12-10：① detectTriplePair 去 Map 插入顺序依赖（枚举所有三张+对子组合，取三张 power 最大者，同 power 按自然序 tie-break）。② 规则补正（用户确认）：三带对可带对小王/对大王（牌点相同=合法对子），禁大王+小王混搭（牌点不同），百搭不可配王（detectSameRank/detectTriplePair 均拒）。identify 单测 58→64→67。"
     },
     "games/guandan/engines/v2/featB35.js": {
       "level": "P-2",

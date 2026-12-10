@@ -541,18 +541,52 @@ test('三带对两种顺序 canBeat 一致：都管得上 prev power=5', () => {
   assert.equal(canBeat(a, prev), canBeat(b, prev));
 });
 
-test('三带对：三张级牌 + 对小王仍为 null（王不能进三带对）', () => {
+// 2026-12-10 规则补正：三带对可带“对小王/对大王”（牌点相同=合法对子），
+// 不可带“大王+小王”混搭（牌点不同）；百搭不可配王。依据国家/江苏掼蛋规则。
+test('三带对：三张级牌 + 对小王 合法（power=级牌9）', () => {
   const r = identify([
     card('♠', '9'), card('♣', '9'), card('♦', '9'),
     card('小', '小', 0), card('小', '小', 1),
   ], '9');
+  assert.ok(r, '三带对带对小王应合法');
+  assert.equal(r.type, 'triple_pair');
+  assert.equal(r.power, 800, '级牌三张 power=800');
+});
+
+test('三带对：三张普通牌 + 对大王 合法且换顺序一致', () => {
+  const a = identify([
+    card('♠', '5'), card('♣', '5'), card('♦', '5'),
+    card('大', '大', 0), card('大', '大', 1),
+  ], '9');
+  const b = identify([
+    card('大', '大', 0), card('大', '大', 1),
+    card('♠', '5'), card('♣', '5'), card('♦', '5'),
+  ], '9');
+  assert.ok(a && b);
+  assert.equal(a.type, 'triple_pair');
+  assert.deepEqual({ type: a.type, power: a.power }, { type: b.type, power: b.power });
+});
+
+test('三带对：大王+小王混搭非法（牌点不同，不构成对子）', () => {
+  const r = identify([
+    card('♠', '5'), card('♣', '5'), card('♦', '5'),
+    card('大', '大', 0), card('小', '小', 0),
+  ], '9');
   assert.equal(r, null);
 });
 
-test('三带对：三张普通牌 + 对小王仍为 null（王不能进三带对，换顺序亦同）', () => {
+test('三带对：2小王 + 三张5 = 合法三带对（带对小王）', () => {
   const r = identify([
-    card('♠', '5'), card('♣', '5'), card('♦', '5'),
     card('小', '小', 0), card('小', '小', 1),
+    card('♠', '5'), card('♣', '5'), card('♦', '5'),
+  ], '9');
+  assert.ok(r);
+  assert.equal(r.type, 'triple_pair');
+});
+
+test('百搭不可配王：2小王 + ♥级牌 不构成三同张', () => {
+  const r = identify([
+    card('小', '小', 0), card('小', '小', 1), card('♥', '9'),
   ], '9');
   assert.equal(r, null);
 });
