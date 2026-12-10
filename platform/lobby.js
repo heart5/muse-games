@@ -653,6 +653,9 @@ export class Lobby {
           players: r.seats.filter(Boolean).length,
           humans: r.seats.filter((s) => s && !s.isAI).length,
           createdAt: r.createdAt,
+          aiTier: r.aiTier,
+          aiEngine: r.engine || 'v1',
+          aiStyle: r.aiStyle || null,
           paused: r.status === 'paused',
           pausedAt: r.pausedAt ?? null,
           // 当前用户是否在这桌（含封盘），用于大厅标注和「回到牌桌」

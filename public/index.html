@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
-<link rel="stylesheet" href="/style.css?v=1796884846128">
-<link rel="stylesheet" href="/table.css?v=1796884846128">
+<link rel="stylesheet" href="/style.css?v=1796887291279">
+<link rel="stylesheet" href="/table.css?v=1796887291279">
 </head>
 <body>
 <div id="app">
@@ -50,22 +50,24 @@
   <!-- 大厅 -->
   <section id="view-lobby" class="view">
     <header class="topbar">
-      <span class="brand">Muse Games</span>
+      <span class="brand">掼蛋</span>
       <span id="user-name" class="user"></span>
-      <button id="btn-claim-tip" class="claim-tip" style="display:none" title="转正保留战绩与房间" onclick="window._acctFocusClaim=true;var m=document.getElementById('account-mask');if(m)m.style.display='flex';if(window.openAccount)window.openAccount()">⚡ 试玩中 · 转正保留战绩与房间</button>
-      <button id="btn-account" class="ghost small" onclick="var m=document.getElementById('account-mask');if(m)m.style.display='flex';if(window.openAccount)window.openAccount()">账户</button>
-      <button id="btn-logout" class="ghost small">退出</button>
+      <button id="btn-account" class="ghost small">账户</button>
     </header>
     <div class="lobby-body">
       <div class="lobby-actions">
         <button id="btn-create" class="primary big">创建房间</button>
-        <button id="btn-refresh" class="ghost">刷新</button>
+        <div id="create-config-hint" class="create-config-hint"></div>
       </div>
-      <div id="lobby-updated" class="lobby-updated"></div>
       <div class="tabs">
-        <button class="tab active" data-panel="rooms">房间</button>
-        <button class="tab" data-panel="rankings">排行榜</button>
-        <button class="tab" data-panel="matches">我的战绩</button>
+        <div class="tabs-row">
+          <div class="tabs-list">
+            <button class="tab active" data-panel="rooms">房间</button>
+            <button class="tab" data-panel="rankings">排行榜</button>
+            <button class="tab" data-panel="matches">我的战绩</button>
+          </div>
+          <span id="lobby-updated" class="lobby-updated">等待同步</span>
+        </div>
       </div>
       <div id="panel-rooms" class="panel active">
         <div id="room-list" class="room-list"></div>
@@ -77,6 +79,8 @@
         <div id="match-list"></div>
       </div>
     </div>
+    <!-- 大厅刷新：悬浮小圈，固定右下角，避开底部手势区；id 保持 btn-refresh 以复用原有绑定 -->
+    <button id="btn-refresh" class="lobby-refresh" type="button" title="刷新房间/排行榜/战绩" aria-label="刷新">↻</button>
   </section>
 
   <!-- 牌桌 -->
@@ -163,9 +167,9 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1796884846128"></script>
-<script src="/account-ui.js?v=1796884846128"></script>
-<script src="/email-ui.js?v=1796884846128"></script>
+<script src="/app.js?v=1796887291279"></script>
+<script src="/account-ui.js?v=1796887291279"></script>
+<script src="/email-ui.js?v=1796887291279"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">

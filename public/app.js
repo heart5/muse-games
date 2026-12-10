@@ -309,7 +309,9 @@ $('#btn-auth').onclick = async () => {
   }
 };
 
-$('#btn-logout').onclick = () => {
+// 退出登录：供账户面板里的「退出登录」按钮复用（window.museLogout()）。
+// 顶栏 #btn-logout 已移除，此处不再绑定 DOM，逻辑保持原样。
+window.museLogout = function museLogout() {
   clearRoomMem();
   TOKEN = '';
   USER = null;
@@ -323,13 +325,26 @@ $('#btn-logout').onclick = () => {
 };
 
 /* ---------- 大厅 ---------- */
+// C：创建房间按钮下方的当前 AI 配置摘要（进入大厅 / 配置变更时刷新）
+// 文案示例：当前配置：高手 · 磐石 v1 · 稳健；id 找不到对应项时回退显示 id 本身。
+function renderCreateConfigHint() {
+  const el = document.querySelector('#create-config-hint');
+  if (!el) return;
+  const tier = AI_TIERS.find((t) => t.id === aiTier);
+  const engine = AI_ENGINES.find((e) => e.id === aiEngine);
+  const style = AI_STYLES.find((s) => s.id === aiStyle);
+  const tierName = tier ? tier.name : aiTier;
+  const engineName = engine ? engine.name : aiEngine;
+  const styleName = style ? style.name : aiStyle;
+  el.textContent = `当前配置：${tierName} · ${engineName} · ${styleName}`;
+}
+
 function enterLobby() {
   renderTierPicker();
+  renderCreateConfigHint();
   showView('lobby');
   $('#user-name').textContent = USER.nickname || USER.username;
-  // 游客转正引导：仅游客在大厅看到，转正后（account-ui 刷新 USER）自动消失。
-  const tip = $('#btn-claim-tip');
-  if (tip) tip.style.display = USER && Number(USER.is_guest) === 1 ? '' : 'none';
+  // 游客转正引导已移入账户面板，由 renderAccount() 按 USER.is_guest 决定是否渲染。
   connectWS();
   loadRankings();
   loadMyMatches();
@@ -617,6 +632,7 @@ window.MuseEngines = {
     aiEngine = AI_ENGINES.some((e) => e.id === id) ? id : 'v1';
     localStorage.setItem('aiEngine', aiEngine);
     if (typeof renderAcctEngines === 'function') renderAcctEngines();
+    renderCreateConfigHint();
     syncAISettings();
   },
 };
@@ -635,6 +651,7 @@ window.MuseStyles = {
     aiStyle = isStyleId(id) ? id : aiStyleServerDefault;
     localStorage.setItem('aiStyle', aiStyle);
     if (typeof renderAcctStyles === 'function') renderAcctStyles();
+    renderCreateConfigHint();
     syncAISettings();
   },
 };
@@ -665,6 +682,7 @@ function renderTierPicker() {
       aiTier = Number(b.dataset.tier);
       localStorage.setItem('aiTier', String(aiTier));
       renderTierPicker();
+      renderCreateConfigHint();
     };
   });
 }
@@ -695,26 +713,34 @@ $('#btn-resume').onclick = () => {
   sendWS({ type: 'resume_room', roomId: currentRoomId });
 };
 
+// 大厅同步时间戳：进入大厅即显示「等待同步」，WS 广播 (renderRooms) 或手动刷新都更新。
+function stampLobbyUpdated() {
+  const stamp = $('#lobby-updated');
+  if (!stamp) return;
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  stamp.textContent = `已同步 · ${hh}:${mm}:${ss}`;
+}
+
 $('#btn-refresh').onclick = () => {
   // 房间列表本就靠服务端广播自动同步；这里做「手动兜底 + 全量重拉」并给出明确反馈，
   // 让三个页签（房间/排行榜/我的战绩）一次性对齐到最新，避免点了像没反应。
   const btn = $('#btn-refresh');
   if (btn.disabled) return;
-  const oldText = btn.textContent;
   btn.disabled = true;
-  btn.textContent = '刷新中…';
+  btn.classList.add('refreshing'); // 悬浮圈：转圈替代「刷新中…」文案，保持 ↻ 可读
   sendWS({ type: 'list_rooms' });
   loadRankings();
   loadMyMatches();
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
-  const stamp = $('#lobby-updated');
-  if (stamp) stamp.textContent = `已同步 · ${hh}:${mm}:${ss}`;
+  stampLobbyUpdated();
   toast('已刷新房间、排行榜和战绩');
   setTimeout(() => {
-    if (btn.isConnected) { btn.disabled = false; btn.textContent = oldText; }
+    if (btn.isConnected) {
+      btn.disabled = false;
+      btn.classList.remove('refreshing');
+    }
   }, 700);
 };
 
@@ -735,20 +761,73 @@ $('#btn-next').onclick = () => {
   }, 5000);
 };
 
+// 房间卡片的「建桌」相对时间：兼容秒级 / 毫秒级 epoch
+function formatRoomAge(createdAt) {
+  let ms = Number(createdAt);
+  if (!Number.isFinite(ms)) return '未知';
+  if (ms < 1e12) ms *= 1000; // 秒级 epoch 补成毫秒
+  const diff = Math.max(0, Date.now() - ms);
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return '刚建桌';
+  if (min < 60) return `${min} 分钟前`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour} 小时前`;
+  return `${Math.floor(hour / 24)} 天前`;
+}
+
 function renderRooms(rooms) {
+  stampLobbyUpdated(); // WS 广播更新房间列表时也刷新时间戳
   const el = $('#room-list');
   if (!rooms.length) {
-    el.innerHTML = '<div class="empty">还没有房间，点上面「创建房间」开一桌</div>';
+    el.innerHTML =
+      '<div class="room-empty">' +
+        '<div class="room-empty-icon">🃏</div>' +
+        '<div class="room-empty-title">还没有房间，开一桌吧</div>' +
+        '<div class="room-empty-desc">AI 陪练随时开局，不需要等人</div>' +
+        '<button id="btn-empty-create" class="primary">创建第一桌</button>' +
+      '</div>';
+    const emptyCreate = $('#btn-empty-create');
+    if (emptyCreate) emptyCreate.onclick = () => $('#btn-create').click();
     return;
   }
-  // 我参与的房间排前面，并标注身份 / 提供回到牌桌入口
-  const sorted = [...rooms].sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0));
+  // 房间分组排序意图：先推「别人建的、还能进的桌」，再是「我参与的桌」，最后是「其他」。
+  // roomGroup: 0=可加入（别人建的 waiting 且未满），1=我参与，2=其他（对局中/封盘/已满/等下一局）。
+  const roomGroup = (r) => {
+    if (!r.mine && r.status === 'waiting' && !r.full) return 0;
+    if (r.mine) return 1;
+    return 2;
+  };
+  // createdAt 兼容秒/毫秒级 epoch，统一归一到毫秒再比较
+  const createdMs = (r) => {
+    const n = Number(r.createdAt);
+    return Number.isFinite(n) ? (n < 1e12 ? n * 1000 : n) : 0;
+  };
+  // 我参与的桌内部优先级：需恢复牌局 > 等下一局 > 其余
+  const mineRank = (r) => (r.canResume ? 2 : r.status === 'finished' ? 1 : 0);
+  const sorted = [...rooms].sort((a, b) => {
+    const ga = roomGroup(a), gb = roomGroup(b);
+    if (ga !== gb) return ga - gb; // 先按分组排
+    if (ga === 0) {
+      // 可加入：快满的优先（players 降序），人数相同则早建的在前（createdAt 升序）
+      if (a.players !== b.players) return b.players - a.players;
+      return createdMs(a) - createdMs(b);
+    }
+    if (ga === 1) {
+      // 我参与：恢复牌局/等下一局优先，同级按建桌时间降序（最近建的在前）
+      if (mineRank(a) !== mineRank(b)) return mineRank(b) - mineRank(a);
+      return createdMs(b) - createdMs(a);
+    }
+    // 其他：按人数降序
+    return b.players - a.players;
+  });
   const seatName = ['东', '南', '西', '北'];
-  el.innerHTML = sorted
-    .map(
-      (r) => {
+  // F: 主区 = 可加入 + 我参与（组 0/1）；折叠区 = 对局中/封盘/已满/别人等下一局（组 2）
+  const active = sorted.filter((r) => roomGroup(r) !== 2);
+  const inactive = sorted.filter((r) => roomGroup(r) === 2);
+  // 单张房间卡片 HTML：主区与折叠区共用，避免重复生成逻辑
+  const roomCardHtml = (r) => {
         const statusText = r.paused ? '已封盘' : r.status === 'playing' ? '进行中'
-          : r.status === 'finished' ? '一局结束 · 等下一局' : '等待中';
+          : r.status === 'finished' ? '一局结束 · 等下一局' : '等待中 · 可加入';
         const mineTag = r.mine
           ? `<span class="room-mine">我参与 · ${seatName[r.mySeat] || ''}${r.mySeat === 0 ? '(房主)' : ''}</span>`
           : '';
@@ -763,17 +842,37 @@ function renderRooms(rooms) {
         else btnText = '加入';
         // 满员时在标题旁给个提示，和按钮状态对应
         const fullTag = r.full && !r.mine ? '<span class="room-full">满</span>' : '';
+        const tierName = AI_TIERS.find((t) => t.id === r.aiTier)?.name || '未知';
+        const aiCount = r.players - r.humans;
         return `
     <div class="room-item${r.mine ? ' mine' : ''}">
       <div class="info">
-        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} ${mineTag}${fullTag}</div>
-        <div class="meta">${statusText} · 在座 ${r.players}/4 人（真人 ${r.humans}）</div>
+        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} · <span class="room-tier">${tierName}</span>${mineTag}${fullTag}</div>
+        <div class="meta">${statusText} · ${r.players}/4 人（真人 ${r.humans} · AI ${aiCount}）· 建桌 ${formatRoomAge(r.createdAt)}</div>
       </div>
       <button data-join="${r.id}"${r.canResume ? ' data-resume="1"' : ''}${btnAttr}>${btnText}</button>
     </div>`;
-      }
-    )
-    .join('');
+  };
+  // F: 主区始终显示；主区为空但有折叠桌时给一句轻提示
+  const onlyInactive = active.length === 0 && inactive.length > 0
+    ? '<div class="room-only-inactive">当前没有可加入的桌，下面这些还在进行中</div>' : '';
+  const toggleBtn = inactive.length
+    ? `<button id="btn-toggle-inactive" class="room-toggle">还有 ${inactive.length} 桌不可加入 ▾</button>` : '';
+  const inactiveBox = inactive.length
+    ? `<div id="inactive-rooms" class="room-list inactive-rooms" hidden>${inactive.map(roomCardHtml).join('')}</div>` : '';
+  el.innerHTML = onlyInactive + active.map(roomCardHtml).join('') + toggleBtn + inactiveBox;
+  // F: 折叠控件切换显隐与文案；renderRooms 重渲染后默认恢复隐藏
+  const toggle = $('#btn-toggle-inactive');
+  if (toggle) {
+    toggle.onclick = () => {
+      const box = $('#inactive-rooms');
+      if (!box) return;
+      const hidden = box.hasAttribute('hidden');
+      if (hidden) box.removeAttribute('hidden'); else box.setAttribute('hidden', '');
+      toggle.textContent = hidden
+        ? `收起不可加入的桌 ▴` : `还有 ${inactive.length} 桌不可加入 ▾`;
+    };
+  }
   el.querySelectorAll('[data-join]:not([disabled])').forEach((b) => {
     b.onclick = () => {
       // 每次点击进房都重置待解封标记：上一个是「恢复牌局」但没等到回执、
@@ -819,6 +918,9 @@ $$('.tab').forEach((t) => {
     $$('.tabs .tab').forEach((x) => x.classList.toggle('active', x === t));
     $$('.panel').forEach((p) => p.classList.remove('active'));
     $(`#panel-${t.dataset.panel}`).classList.add('active');
+    // 切入排行榜/战绩时每次重新拉取，保证看到最新数据；房间 tab 无额外加载。
+    if (t.dataset.panel === 'rankings') loadRankings();
+    if (t.dataset.panel === 'matches') loadMyMatches();
   };
 });
 

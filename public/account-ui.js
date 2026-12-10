@@ -77,6 +77,9 @@ async function renderAccount() {
     ) === 1;
 
     body.innerHTML = `
+      ${isGuest ? `
+      <button id="btn-claim-tip" class="claim-tip" title="转正保留战绩与房间">⚡ 试玩中 · 转正保留战绩与房间</button>
+      ` : ''}
       <nav class="acct-tabs">
         <button class="acct-tab on" data-acct-tab="profile">资料</button>
         <button class="acct-tab" data-acct-tab="settings">设置</button>
@@ -195,6 +198,12 @@ async function renderAccount() {
               ${s.current ? '' : `<button class="ghost small acct-kick" data-sid="${esc(s.id)}">下线</button>`}
             </div>`).join('')}
         </div>
+      </section>
+
+      <section class="acct-sec">
+        <h4>退出登录</h4>
+        <div class="acct-hint">退出后需重新登录；游客战绩与房间不会保留，建议先转正。</div>
+        <button id="acct-logout" class="ghost small">退出登录</button>
       </section>
 
       <section class="acct-sec acct-danger">
@@ -417,9 +426,7 @@ function bindAccount(user) {
         localStorage.setItem('muse_user', JSON.stringify(USER));
         const nameEl = $('#user-name');
         if (nameEl) nameEl.textContent = USER.nickname || USER.username;
-        // 转正成功后大厅的游客提示条应立即消失
-        const claimTip = $('#btn-claim-tip');
-        if (claimTip) claimTip.style.display = 'none';
+        // 转正成功后重渲染面板：isGuest 变 false，顶部游客提示条自动消失。
         toast('已转正，账号已保存');
         renderAccount();
         if (typeof connectWS === 'function') {
@@ -542,6 +549,19 @@ function bindAccountEvents() {
     if (t.closest('#btn-account')) { openAccount(); return; }
     if (t.closest('#btn-account-close')) { closeAccount(); return; }
     if (t.id === 'account-mask') { closeAccount(); return; }
+    // 账户面板内的「退出登录」：复用 app.js 的 museLogout()，面板重渲染后仍有效。
+    if (t.closest('#acct-logout')) {
+      closeAccount();
+      if (typeof window.museLogout === 'function') window.museLogout();
+      return;
+    }
+    // 账户面板顶部的游客转正提示条：沿用 _acctFocusClaim 约定，
+    // openAccount() 重渲染后会自动滚动/聚焦到转正卡片（资料页）。
+    if (t.closest('#btn-claim-tip')) {
+      window._acctFocusClaim = true;
+      if (typeof window.openAccount === 'function') window.openAccount();
+      return;
+    }
   });
 }
 if (document.readyState === 'loading') {
