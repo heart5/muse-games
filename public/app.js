@@ -573,8 +573,26 @@ $('#btn-resume').onclick = () => {
 };
 
 $('#btn-refresh').onclick = () => {
+  // 房间列表本就靠服务端广播自动同步；这里做「手动兜底 + 全量重拉」并给出明确反馈，
+  // 让三个页签（房间/排行榜/我的战绩）一次性对齐到最新，避免点了像没反应。
+  const btn = $('#btn-refresh');
+  if (btn.disabled) return;
+  const oldText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '刷新中…';
   sendWS({ type: 'list_rooms' });
   loadRankings();
+  loadMyMatches();
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  const stamp = $('#lobby-updated');
+  if (stamp) stamp.textContent = `已同步 · ${hh}:${mm}:${ss}`;
+  toast('已刷新房间、排行榜和战绩');
+  setTimeout(() => {
+    if (btn.isConnected) { btn.disabled = false; btn.textContent = oldText; }
+  }, 700);
 };
 
 // 结束态：牌桌上的「下一局」按钮（关掉战果面板后仍可继续）
