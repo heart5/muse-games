@@ -460,83 +460,71 @@ button.danger {
   .room-item button:active, button.ghost:active { transform: scale(.98); }
 }
 
-/* ===== 阶段1 复盘棋盘（四家全程亮牌） ===== */
+/* ===== 复盘棋盘：2×2 四家卡片，默认只看牌数，点卡片展开手牌 ===== */
+/* 竖屏 360px 下四家 108 张牌同时平铺必然互相覆盖，改为按需展开，彻底消除重叠。 */
 #replay-board { margin-bottom: 10px; }
-.rb-table {
-  position: relative;
-  width: 100%;
-  min-height: 340px;
-  border-radius: 18px;
-  background: radial-gradient(ellipse at 50% 45%, #1f6b4a 0%, #14543a 55%, #0d3b2a 100%);
+.rb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 30%, #1f6b4a 0%, #14543a 60%, #0d3b2a 100%);
   border: 2px solid #b8893a;
-  box-shadow: inset 0 0 40px rgba(0,0,0,.35), 0 4px 14px rgba(0,0,0,.3);
-  overflow: hidden;
+  box-shadow: inset 0 0 30px rgba(0,0,0,.35), 0 4px 14px rgba(0,0,0,.3);
 }
-.rb-table::after {
-  content: '掼';
-  position: absolute; left: 50%; top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 64px; color: rgba(255,255,255,.06);
-  pointer-events: none;
-}
-.rb-seat {
-  position: absolute;
-  padding: 6px 8px;
+.rb-card {
+  position: relative;
+  min-width: 0;                 /* 允许 grid 子项收缩，名字过长不撑破布局 */
+  padding: 8px 10px 10px;
   border-radius: 12px;
   border: 1px solid rgba(212,175,90,.35);
-  background: rgba(0,0,0,.22);
+  background: rgba(0,0,0,.28);
   color: #f2e8d0;
+  cursor: pointer;
   transition: border-color .2s, box-shadow .2s;
-  max-width: 50%;
-  cursor: pointer; /* 点座位展开/收起手牌 */
 }
-.rb-seat.bottom { left: 50%; bottom: 6px; transform: translateX(-50%); width: 94%; max-width: 94%; }
-.rb-seat.top    { left: 50%; top: 6px;    transform: translateX(-50%); width: 94%; max-width: 94%; }
-.rb-seat.left   { left: 6px; top: 50%;    transform: translateY(-50%); width: 44%; }
-.rb-seat.right  { right: 6px; top: 50%;   transform: translateY(-50%); width: 44%; }
-.rb-seat.active {
+.rb-card.active {
   border-color: #ffd36e;
   box-shadow: 0 0 14px rgba(255,211,110,.55), inset 0 0 10px rgba(255,211,110,.12);
 }
 .rb-name {
   font-size: 12px; font-weight: 700; color: #f4cd7a;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  margin-bottom: 4px;
 }
 .rb-rank { font-size: 10px; color: #d8b26a; font-weight: 400; }
-/* 手牌：平铺 + 自然换行（不再用负 margin 重叠，也不靠 hover 展开——手机没 hover）。
-   max-height 把一家限制在约两行，超出部分点座位展开查看。 */
-.rb-hand {
-  display: flex; flex-wrap: wrap; align-content: flex-start;
-  gap: 1px;
-  min-height: 40px; max-height: 72px;
-  padding: 2px 0;
-  overflow: hidden;
-  border: 1px solid transparent; /* 展开态改色做视觉提示 */
-  border-radius: 6px;
-  scrollbar-width: thin;
+.rb-count {
+  margin-top: 6px; font-size: 13px; color: #d8e8dd;
+  display: flex; align-items: baseline; gap: 6px;
 }
-.rb-seat.left .rb-hand, .rb-seat.right .rb-hand { max-height: 96px; } /* 左右座位窄，多行才能放下 */
-.rb-seat.expanded .rb-hand {
-  max-height: none;
-  overflow-x: auto; overflow-y: visible;
-  border-color: rgba(255,211,110,.5);
+.rb-count b { font-size: 26px; line-height: 1; color: #fff2cf; font-weight: 800; }
+.rb-hint {
+  margin-left: auto; font-size: 11px; color: #9fd8b6;
+  border: 1px solid rgba(159,216,182,.45); border-radius: 10px;
+  padding: 2px 7px; white-space: nowrap;
+}
+/* 展开态：手牌横向滚动平铺，绝不换行堆叠，卡片高度可控 */
+.rb-hand {
+  display: flex; flex-wrap: nowrap; align-items: center;
+  gap: 2px; margin-top: 8px; padding: 4px 2px;
+  overflow-x: auto; overflow-y: hidden;
+  border-top: 1px solid rgba(255,211,110,.35);
+  scrollbar-width: thin;
 }
 .rb-hand .mini { margin: 0; flex: 0 0 auto; }
 .rb-empty { font-size: 11px; opacity: .55; }
 .rb-lastplay {
-  display: flex; align-items: center; justify-content: center;
+  display: flex; align-items: center; justify-content: flex-start;
   flex-wrap: wrap; gap: 2px;
-  min-height: 38px; margin-top: 4px;
+  min-height: 34px; margin-top: 6px;
   border-top: 1px dashed rgba(255,255,255,.18);
-  padding-top: 4px;
+  padding-top: 6px;
 }
+.rb-lastplay:empty { display: none; }
 .rb-lastplay .mini { margin: 0 2px 0 0; }
 .rb-pass { font-size: 12px; color: #ffd36e; opacity: .85; }
 
-/* 复盘 mini 牌自带完整牌面：不再复用 table.css 的 .play-top 父选择器样式。
-   原 .play-top .mini 既带绝对定位又带负 margin 乱叠，去掉后必须在这里补齐，
-   否则出牌会变成没有白牌背景/尺寸的裸字。 */
+/* 复盘 mini 牌自带完整牌面：不复用 table.css 的 .play-top 等父选择器样式。 */
 .rb-hand .mini, .rb-lastplay .mini {
   width: 21px; height: 30px;
   position: relative; /* m-lvmark 角标的定位基准 */
@@ -593,12 +581,10 @@ button.danger {
 .replay-textlog[open] > summary { margin-bottom: 6px; }
 
 @media (max-width: 480px) {
-  .rb-table { min-height: 300px; }
-  .rb-seat.left, .rb-seat.right { width: 40%; }
+  .rb-grid { gap: 6px; padding: 8px; }
+  .rb-card { padding: 7px 8px 8px; }
   .rb-name { font-size: 11px; }
-  /* 小屏仍保持平铺不重叠；左右座位更窄，放不下时点座位展开 */
-  .rb-hand { max-height: 64px; }
-  .rb-seat.left .rb-hand, .rb-seat.right .rb-hand { max-height: 84px; }
-  .rb-hand .mini, .rb-lastplay .mini { width: 19px; height: 27px; font-size: 9px; }
+  .rb-count b { font-size: 22px; }
+  .rb-hint { font-size: 10px; padding: 2px 5px; }
   .rb-meta { font-size: 11px; }
 }

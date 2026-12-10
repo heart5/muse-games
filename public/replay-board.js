@@ -1,12 +1,15 @@
-// 复盘棋盘渲染：读 app.js 挂好的 window.__replayBoard / __replayBridge，
-// 把每一步四家手牌与出牌画成一张全程亮牌的牌桌。
+// 复盘棋盘渲染：读 app.js 挂好的 window.__replayBoard / __replayBridge。
+// 手机竖屏布局：2×2 四家卡片，默认只显示「剩 N 张」，点卡片展开该家手牌。
+// （四家 108 张牌在 360px 竖屏同时平铺必然互相覆盖，故改为按需展开。）
 
+// 2×2 网格顺序：上左=对家(2)、上右=下家(1)、下左=上家(3)、下右=自己(0)
 const LAYOUT = [
-  { seat: 0, pos: 'bottom' }, // 下
-  { seat: 2, pos: 'top' },    // 上
-  { seat: 3, pos: 'left' },   // 左
-  { seat: 1, pos: 'right' },  // 右
+  { seat: 2, pos: 'tl' },
+  { seat: 1, pos: 'tr' },
+  { seat: 3, pos: 'bl' },
+  { seat: 0, pos: 'br' },
 ];
+const expandedSeats = new Set(); // 记住哪些座位处于展开态（render 重建 DOM 后恢复）
 
 function mini(card, level) {
   if (card.isJoker) {
@@ -34,22 +37,28 @@ export function initReplayBoard() {
     const level = board.level;
     const playing = !!state.playing;
 
-    const parts = ['<div class="rb-table">'];
+    const parts = ['<div class="rb-grid">'];
     for (const { seat, pos } of LAYOUT) {
       const s = board.seats[seat];
       if (!s) continue;
       const hand = s.hands?.[step] || [];
       const play = s.plays?.find((pl) => pl.step === step);
       const active = state.actions?.[step - 1]?.seat === seat ? ' active' : '';
+      const exp = expandedSeats.has(seat) ? ' expanded' : '';
 
-      parts.push(`<div class="rb-seat ${pos}${active}">`);
+      parts.push(`<div class="rb-card ${pos}${active}${exp}" data-seat="${seat}">`);
       parts.push(`<div class="rb-name">${s.name}${s.finishRank ? ` <span class="rb-rank">第${s.finishRank}名</span>` : ''}</div>`);
+      parts.push(`<div class="rb-count"><b>${hand.length}</b> 张 <span class="rb-hint">${expandedSeats.has(seat) ? '收起 ▲' : '看牌 ▼'}</span></div>`);
 
-      parts.push('<div class="rb-hand">');
-      for (const c of hand) parts.push(mini(c, level));
-      if (!hand.length) parts.push('<span class="rb-empty">（无牌）</span>');
-      parts.push('</div>');
+      // 展开态才平铺全部手牌（横向滚动），默认不摆牌，避免四家同时铺开互相覆盖
+      if (expandedSeats.has(seat)) {
+        parts.push('<div class="rb-hand">');
+        for (const c of hand) parts.push(mini(c, level));
+        if (!hand.length) parts.push('<span class="rb-empty">（无牌）</span>');
+        parts.push('</div>');
+      }
 
+      // 本步出牌（量小，清清楚楚摆出来）
       parts.push('<div class="rb-lastplay">');
       if (step > 0 && play) {
         if (play.kind === 'pass' || !play.cards?.length) {
@@ -67,10 +76,15 @@ export function initReplayBoard() {
     root.innerHTML = parts.join('');
   };
 
-  // 点座位切换「展开/收起」手牌：事件委托绑在 root 上，render 只改 innerHTML 不影响委托
+  // 点卡片切换该座位的展开态（用 Set 记住，render 重绘不丢失）
   root.onclick = (e) => {
-    const seat = e.target.closest('.rb-seat');
-    if (seat) seat.classList.toggle('expanded');
+    const card = e.target.closest('.rb-seat, .rb-card');
+    if (!card) return;
+    const seat = Number(card.dataset.seat);
+    if (!Number.isInteger(seat)) return;
+    if (expandedSeats.has(seat)) expandedSeats.delete(seat);
+    else expandedSeats.add(seat);
+    render();
   };
 
   window.replayBoardRender = render;
