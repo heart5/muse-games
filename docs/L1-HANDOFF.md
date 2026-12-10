@@ -1,7 +1,7 @@
 # L1 交接卡（新会话开工必读）
 
 > 本文件只放**事实与命令**，不放叙事。新会话先读这里，再从任务指令开始做。
-> L0 已收官：dev/prod 双端 HEAD 相同，契约 14/14、模块自检 16/16、identify 58/58、基线 40 局 47.5%。
+> L0 已收官：dev/prod 双端 HEAD 相同，契约 14/14、模块自检 16/16、identify 67/67、基线 40 局 47.5%。
 
 ## 0. 位置与身份
 
@@ -15,7 +15,7 @@ cd /root/workspace/MUSE/guandan/muse-games    # 开发库
 
 ```bash
 node tools/check_contract.mjs        # 契约（现 14 项，改动契约内文件后必须更新 sha256）
-node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 58/58）
+node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 67/67）
 node tools/check_determinism.mjs     # 确定性自检 12/12（同 seed 连跑两次逐字节一致）
 node tools/baseline.mjs --games 40   # 基线；门禁=权威 45.7% ±5
 ```
@@ -40,7 +40,7 @@ R0 后两端 hash/tree 逐字节一致，L1-1 又剔除了「机器忙闲」这�
 - **dev 全跑（唯一计算场）**：上面三条门禁 + 专项自检 + 集群跑分。
 - **prod 只做落地核对（秒级，必须做）**：
   1. `git rev-parse HEAD` 与 dev 一致；
-  2. 契约 14/14 + 模块 16/16 + identify 58/58（秒级静态，不跑对局）；
+  2. 契约 14/14 + 模块 16/16 + identify 67/67（秒级静态，不跑对局）；
   3. **核对决定行为的 env**（`GD_V2_COMPO`/`GD_V2_ROLE`/`GD_V2_MLBEL`/`GD_MCTS_TIME_BUDGET`/`GD_EG_NODE_BUDGET`）——
      代码相同但 env 不同照样行为分叉，这才是真差异点，查 env 不查对局；
   4. 重启后 `ps -eo pid,lstart,args` 确认进程启动时间晚于提交时间；
@@ -156,7 +156,7 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 - 默认风格两个常量**刻意不同**：内核 `DEFAULT_STYLE='balanced'`（脏值清洗目标）、
   平台 `DEFAULT_ROOM_STYLE='aggressive'`（房间业务默认）。J3 断言守护，别"统一"。
 - 前端默认值同源：`publicState` 四分支下发 `defaultStyle`，前端不硬编码。
-- 自检：`check_style_axes.mjs` 26/26、`check_platform_style.mjs` 79/79（静态+E2E）。
+- 自检：`check_style_axes.mjs` 29/29、`check_platform_style.mjs` 79/79（静态+E2E）。
 - v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
   实际跑 tier2 启发式 + 残局求解 + 贡还策略。env `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层做消融。
 - v2 阶段二新增两层（2026-12-10，均**默认关**，待 A/B 校准）：

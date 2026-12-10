@@ -13,7 +13,7 @@
 | 级别 | 文件 | 含义 | 改动流程 |
 |---|---|---|---|
 | P-1 受保护核心 | `games/guandan/foundation/{rng,enumeration,endgame,belief}.js`（L0 客观底座） | 不再"绝不可改"；两引擎共用、对 v1 零 import，是回归价值最高的客观能力底座 | 事前声明"已读，将改" → 评估 v1/v2 双向影响 → 同口径验证 → 更新 L0_CONTRACT |
-| P-2 共享服务 | `evaluation.js`、`rules.js`、`identify.js`、`actions.js`、`replay.js`、`capabilities.js`、`game.js`、`tribute.js`、`tools/bc_runtime.mjs`、`engines/index.js`（引擎注册表） | L0 唯一出口，全局转调 | 数值口径逐字等价验证 + identify 58/58；任何量纲变更须全局审计 |
+| P-2 共享服务 | `evaluation.js`、`rules.js`、`identify.js`、`actions.js`、`replay.js`、`capabilities.js`、`game.js`、`tribute.js`、`tools/bc_runtime.mjs`、`engines/index.js`（引擎注册表） | L0 唯一出口，全局转调 | 数值口径逐字等价验证 + identify 67/67；任何量纲变更须全局审计 |
 | P-3 普通（引擎文件，不在契约） | `engines/v1/{index,decision,ai_mcts,compat}.js`、`engines/v2.js`、`engines/v2/{situ,compo,role,mlbel,featB35,trib}.js` | 引擎自有 A/B 门禁负责，不进 L0 契约；v1/v2 独立发展 | 走引擎自有 A/B 门禁；`compat.js`（v2 借 decide 的临时桥）待 v2 长出自有决策核心后删除 |
 | P-3 普通 | 其余游戏/工具文件 | 常规开发 | 常规 code review + 门禁 |
 | 已删除 | `engines/v3net.js`、`tools/arena.mjs`、`tools/tier_arena.mjs`、`tools/legacy/ai_legacy.js` | R2/R3 重构移除 | 仅存于 tag `legacy/pre-genesis`；禁止复活 |

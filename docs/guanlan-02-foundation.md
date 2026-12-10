@@ -12,7 +12,7 @@
 | 能力 | 文件 | 作用 |
 |---|---|---|
 | 牌力唯一出口 | `evaluation.js` | `power` / `powerOf(rank,level)` / `cardValue` / `naturalValue`；禁止其他文件内联数值字面量 |
-| 牌型识别 | `identify.js` | 牌型判定，58/58 自检（含顺子两个陷阱） |
+| 牌型识别 | `identify.js` | 牌型判定，67/67 自检（含顺子两个陷阱） |
 | 规则引擎 | `rules.js` / `actions.js` | 出牌合法性、牌型比较 |
 | 回放 | `replay.js` | 对局重放、错牌分析，统一用 evaluation 牌力尺 |
 | 竞技场基线 | `arena_core.mjs` / `baseline.mjs` | 确定性配对镜像跑分 |
@@ -32,7 +32,7 @@ v1/v2 引擎文件已移出契约，由引擎自有 A/B 门禁负责）。
 
 ```bash
 node tools/check_contract.mjs        # 14/14，文件字节被改即 FAIL
-node tools/check_l0_modules.mjs      # 16/16，含 identify 58/58
+node tools/check_l0_modules.mjs      # 16/16，含 identify 67/67
 ```
 
 受保护文件一旦改动，必须同步更新契约里的 hash（铁律 13），否则门禁 FAIL。

@@ -1,8 +1,9 @@
 // L0 共享贡还基础设施（P1 阶段 2：贡还彻底上移，2026-12-07）。
 //
-// 本模块是贡还环节的**唯一逻辑来源**：规则校验、进贡强制选牌、还贡兜底选牌、
-// 还贡知识策略、任务状态推进全部在此。game.js 只保留状态容器与流程调度，
-// v1/v2 引擎、线上 ws.js、离线工具一律经 engines/index.js 的 decideTribute 转调。
+// 本模块是贡还**规则**的唯一来源：规则校验、进贡强制选牌、还贡兜底选牌、
+// 任务状态推进。还贡「策略」（三原则/双模式）已于 2026-12-11 抽到独立能力积木
+// capabilities/tribute_strategy.js（v1/v2 共享、按需插拔），本模块 re-export 兼容。
+// game.js 只保留状态容器与流程调度，v1/v2 引擎、线上 ws.js、离线工具经引擎工厂转调。
 //
 // 设计约束（治理 §二 P-2 / 铁律 12/14）：
 //   - 纯函数，不读时钟、不写全局状态、不碰 RNG（除 advanceTributeTask 显式改传入的 task 对象）；
@@ -10,26 +11,15 @@
 //   - 返回 { card, reason } 便于复盘与轨迹记录。
 //
 // 历史资产：还贡三原则/双模式策略原属 engines/v2/trib.js（2026-12-03），
-// 2026-12-07 上移为 L0；v2/trib.js 保留为转调 shim（证据链，不删）。
-import { naturalValue, cardValue, RANKS } from './rules.js';
+// 2026-12-07 上移为 L0；2026-12-11 再抽为能力积木 capabilities/tribute_strategy.js。
+// v2/trib.js 保留为转调 shim（证据链，不删）。
+import { naturalValue, cardValue } from './rules.js';
 
 const NV = (c) => naturalValue(c); // 2→2 ... A→14，小王 20 大王 21
 
 // ── 通用工具（纯函数） ──────────────────────────────────────────────
 const isJoker = (c) => !!c.isJoker;
 const isLevel = (c, level) => !c.isJoker && String(c.rank) === String(level);
-// 顺子命门：3/4/5（排除王与级牌）
-const isLadder = (c, level) => !c.isJoker && String(c.rank) !== String(level)
-  && NV(c) >= 3 && NV(c) <= 5;
-
-function suitRich(hand, c) {
-  return hand.filter((x) => x.suit === c.suit && !x.isJoker).length >= 3;
-}
-
-function rankCount(hand, c, level) {
-  return hand.filter((x) => x.rank === c.rank && !x.isJoker && !isLevel(x, level)).length;
-}
-
 // ── 规则层：进贡强制选牌 / 还贡兜底选牌 / 规则校验 ─────────────────
 
 /** 找最大的进贡牌（红桃级牌除外）。口径：大王>小王>级牌>A..2。 */
@@ -130,62 +120,11 @@ export function aiTributeCard(game, seat) {
     : pickReturnCard(hand, game.level);
 }
 
-// ── 知识策略：还贡三原则/双模式 ────────────────────────────────────
-
-/** 还贡选牌。toSeat 是受牌方座位，同队→投桃报李，对手→拆桥断后。 */
-export function chooseReturn(game, seat, toSeat) {
-  const hand = game.hands[seat] || [];
-  const level = game.level;
-  const isPartner = (seat + toSeat) % 2 === 0; // 0/2 或 1/3 同队
-  const pool = hand.filter((c) => !isJoker(c) && !isLevel(c, level) && NV(c) <= 10);
-  const fallback = hand
-    .filter((c) => !isJoker(c) && !isLevel(c, level))
-    .sort((a, b) => NV(a) - NV(b))[0]
-    || hand.slice().sort((a, b) => NV(a) - NV(b))[0];
-  const final = pool.length ? pool : (fallback ? [fallback] : []);
-  if (!final.length) return null;
-
-  const scored = final.map((c) => {
-    const n = rankCount(hand, c, level);
-    const v = RANKS.indexOf(String(c.rank));
-    let score;
-    if (isPartner) {
-      // 投桃报李：还小 → 命门 5/7/10 → 富余散单
-      score = -NV(c);
-      if (isLadder(c, level)) score += 6;
-      if (v === 3 || v === 5 || v === 8) score += 4; // 5 / 7 / 10
-      if (n >= 2) score -= 5;                        // 不拆自己结构
-      if (n === 1 && suitRich(hand, c)) score += 2;
-    } else {
-      // 拆桥断后：中位偏大 8/9，绝不送命门、不拆结构
-      score = NV(c);
-      if (isLadder(c, level)) score -= 8;
-      if (v === 6 || v === 7) score += 4;            // 8 / 9
-      if (v === 8 || v === 9) score += 2;            // 10 / J
-      if (n >= 2) score -= 6;                        // 拆三不拆对
-      if (n === 1 && suitRich(hand, c)) score += 1;
-    }
-    return { card: c, score };
-  });
-
-  scored.sort((a, b) => b.score - a.score);
-  const pick = scored[0];
-  const isFallback = !pool.length;
-  const reason = isFallback
-    ? '兜底：整手无 ≤10 牌，还最小非级牌'
-    : (isPartner
-      ? (isLadder(pick.card, level) ? '投桃报李：还顺子命门帮队友成顺' : '投桃报李：还小牌/富余散单')
-      : '拆桥断后：还中位偏大、不送命门不拆结构');
-  return { card: pick.card, reason };
-}
-
-/** 策略入口：进贡无选择权（返回 null），只有还贡走知识层。 */
-export function chooseTributeAction(game, seat) {
-  const t = game.tributeTask;
-  if (!t || t.from !== seat) return null;
-  if (t.kind === 'tribute') return null; // 进贡由 game.js 强制取最大牌
-  return chooseReturn(game, seat, t.to);
-}
+// ── 能力积木：还贡策略（已抽到 capabilities/tribute_strategy.js）────────
+// 2026-12-11：策略从本规则模块抽出为独立能力积木（v1/v2 共享、按需插拔）。
+// 这里 re-export 保持所有既有调用方（v1/index.js、v2.js、tools/tribute_ab.mjs）import 不变，
+// 零行为变化；牌力口径与实现见该模块。
+export { chooseReturn, chooseTributeAction } from './capabilities/tribute_strategy.js';
 
 /**
  * 引擎统一贡还决策口（P1-2 彻底上移后的唯一入口）。
