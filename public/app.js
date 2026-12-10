@@ -1293,6 +1293,9 @@ function renderWatchTable() {
   roomState = { ...g, mySeat: -1, myHand: null };
   try {
     renderTableBody();
+    // renderTableBody 里的 renderSelfSeat 因 mySeat=-1 清空了下方座位；
+    // 参观者没有座位，但下方的 0 号位玩家必须显示，按绝对座位补画一次。
+    renderSelfSeat(g, 0);
     setButtons('watch');
   } finally {
     roomState = saved;
@@ -1567,11 +1570,13 @@ function avatarHtml(s) {
   return (s && s.name ? String(s.name).slice(0, 1) : '?');
 }
 
-function renderSelfSeat(g) {
+function renderSelfSeat(g, forceSeat = null) {
   const box = $('#self-seat');
   if (!box) return;
-  const mySeat = g.mySeat ?? -1;
+  // forceSeat：参观者没有 mySeat，但要按绝对方向把 0 号位画在下方（否则少一个人）。
+  const mySeat = forceSeat != null ? forceSeat : (g.mySeat ?? -1);
   if (mySeat < 0) {
+    box.dataset.sig = '';   // 清空时也清签名，避免下次有座位时因签名相同而不重绘
     box.innerHTML = '';
     const pb = $('#self-play-center');
     if (pb) { pb.dataset.sig = ''; pb.innerHTML = ''; }
