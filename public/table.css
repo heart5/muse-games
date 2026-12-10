@@ -1199,13 +1199,17 @@
     overflow: hidden;
   }
   .myhand .hgroup { display: flex; flex-direction: column-reverse; align-items: center; }
-  .myhand .hgroup .card + .card { margin-bottom: calc(var(--ch) * -0.55); }
+  /* 叠压 -0.45：露出 55%，同点数叠列最下面那张的牌角（点数+花色）完整可见。
+     列高 = --cw*1.45*(1+3*0.55) ≈ 65px < 上限 73px，不挤下方按钮。 */
+  .myhand .hgroup .card + .card { margin-bottom: calc(var(--ch) * -0.45); }
+  /* 角标（级/百搭）横屏收小：base 是 cw*0.26，横屏压到 cw*0.22 */
+  .myhand .card .lvmark { font-size: calc(var(--cw) * 0.22); }
   .myhand .card.selected { transform: translateY(-3px); }
 
-  /* 按钮排：38px 薄条，hint/pass 左、play 右，互不遮挡 */
+  /* 按钮排：38px 薄条，hint/pass 居中靠右、play 右置，三者互不贴边 */
   .actions-row {
-    grid-template-columns: auto auto 1fr 1.6fr;
-    grid-template-areas: "hint pass . play";
+    grid-template-columns: 1fr auto auto 1fr 1.4fr;
+    grid-template-areas: ". hint pass . play";
     gap: 8px;
     padding: 2px 8px calc(2px + env(safe-area-inset-bottom, 0px));
     min-height: 38px;
@@ -1213,9 +1217,9 @@
   .actions-row button { min-height: 34px; padding: 5px 16px; }
   .actions-row .primary { padding: 5px 20px; font-size: 14px; }
   .actions-row.show-reset {
-    grid-template-columns: auto auto 1fr 1.6fr;
+    grid-template-columns: 1fr auto auto 1fr 1.4fr;
     grid-template-rows: auto;
-    grid-template-areas: "hint pass . play";
+    grid-template-areas: ". hint pass . play";
   }
   .actions-row.show-reset #btn-reset { display: none; }
 
