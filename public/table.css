@@ -936,8 +936,8 @@
 .paused-mask {
   position: absolute; inset: 0; z-index: 40;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(10, 22, 17, .82);
-  backdrop-filter: blur(2px);
+  background: rgba(10, 22, 17, .96);
+  backdrop-filter: blur(4px);
 }
 .paused-box {
   text-align: center; padding: 22px 26px;
