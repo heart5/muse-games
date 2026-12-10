@@ -928,6 +928,31 @@ $$('.tab').forEach((t) => {
   };
 });
 
+// 对局时间是 UTC（ISO 带 Z，或数据库 datetime 的空格分隔无时区标记）。
+// app.js 先于 account-ui.js 加载，且 fmtDeviceTime 补 Z 会令带 Z 的 ISO 解析失败，
+// 这里在 app.js 内用与它等价的逻辑（含相对时间）自行转换。
+function fmtMatchTime(s) {
+  if (!s) return '';
+  const x = String(s).trim();
+  // 带 Z / 偏移量的 ISO 按自身标记解析；无标记（DB 空格格式等）补 Z 按 UTC 解析。
+  const t = /[zZ+-]\d\d:?\d\d$|[zZ]$/.test(x)
+    ? Date.parse(x)
+    : Date.parse(x.replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(t)) return String(s);
+  const d = new Date(t);
+  const p = (n) => String(n).padStart(2, '0');
+  const abs = `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const diff = Date.now() - t;
+  let rel = '';
+  if (diff >= 0) {
+    if (diff < 60e3) rel = '刚刚';
+    else if (diff < 3600e3) rel = `${Math.floor(diff / 60e3)} 分钟前`;
+    else if (diff < 86400e3) rel = `${Math.floor(diff / 3600e3)} 小时前`;
+    else if (diff < 7 * 86400e3) rel = `${Math.floor(diff / 86400e3)} 天前`;
+  }
+  return rel ? `${abs}（${rel}）` : abs;
+}
+
 function loadMyMatches() {
   api('/api/matches')
     .then((d) => {
@@ -942,7 +967,7 @@ function loadMyMatches() {
           return `<div class="match-item" data-mid="${m.id}">
             <div class="grow">
               <div>第 ${m.id} 局 · ${res}</div>
-              <div class="sub">${(m.started_at || '').slice(0, 16)}</div>
+              <div class="sub">${fmtMatchTime(m.started_at)}</div>
             </div>
             <span style="color:var(--gold);font-size:13px">复盘 ›</span>
           </div>`;
