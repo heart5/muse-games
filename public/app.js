@@ -455,13 +455,6 @@ function handleWS(msg) {
     noteServerDefaultStyle(msg.room.defaultStyle);
     refreshSettingsUI();
     renderTable();
-    // 抗贡没有 tribute_step/done 消息（开局直接跳过），靠 room 状态补一次动画
-    const log = msg.room.tribute || [];
-    const anti = log.find((x) => x.type === 'anti_tribute');
-    if (anti && _shownAntiKey !== msg.room.id + ':' + msg.room.roundNo) {
-      _shownAntiKey = msg.room.id + ':' + msg.room.roundNo;
-      showTributeFx(log);
-    }
   }
   switch (msg.type) {
     case 'hello':
@@ -479,11 +472,22 @@ function handleWS(msg) {
     case 'tribute_done':
       showTributeFx(msg.room && msg.room.tribute);
       break;
-    case 'game_started':
+    case 'game_started': {
       document.querySelectorAll('.result-mask').forEach((n) => n.remove());
       _nextPending = null;
+      // 抗贡开局没有 tribute_step/done 消息可触发动画，只在真正的新开局补播一次；
+      // 恢复牌局/刷新重进不会收到 game_started，也就不会误弹浮层。
+      const room = msg.room || roomState;
+      const log = (room && room.tribute) || [];
+      const key = room ? room.id + ':' + room.roundNo : null;
+      const anti = log.find((x) => x.type === 'anti_tribute');
+      if (anti && key && _shownAntiKey !== key) {
+        _shownAntiKey = key;
+        showTributeFx(log);
+      }
       toast('牌局开始');
       break;
+    }
     case 'game_finished':
       showResult(msg.room);
       break;
