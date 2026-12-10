@@ -1,48 +1,33 @@
 #!/usr/bin/env bash
-# Muse Games 部署脚本
+# Muse Games 生产发布（pull 式，2026-12-10 B-005 重接 GitHub 后启用）
+# 用法：在 HCX 生产机 ~/Codebase/muse-games 下执行 bash deploy.sh
+# 前置：工作区必须干净（本脚本会先核对）；不跑 npm install；不碰 7002 测试实例。
 set -euo pipefail
 
 APP_DIR="$HOME/Codebase/muse-games"
 PORT=7001
 SERVICE_NAME="muse-games"
 
-echo "==> 检查目录"
+echo "==> 检查目录与工作区"
 cd "$APP_DIR"
-
-echo "==> 安装依赖"
-if [ ! -d node_modules ]; then
-  npm install --no-audit --no-fund
+if [ -n "$(git status --porcelain)" ]; then
+  echo "工作区有未提交改动，先处理再发布，已中止" >&2
+  exit 1
+fi
+git fetch origin main
+LOCAL=$(git rev-parse HEAD)
+REMOTE=$(git rev-parse FETCH_HEAD)
+if [ "$LOCAL" = "$REMOTE" ]; then
+  echo "已是最新：$LOCAL（跳过 pull / 重启）"
+else
+  echo "==> 更新代码 $LOCAL -> $REMOTE"
+  git merge --ff-only FETCH_HEAD
+  echo "==> 重启服务（会打断进行中的对局，低峰期执行）"
+  sudo systemctl restart "$SERVICE_NAME"
+  sleep 2
 fi
 
-echo "==> 创建 systemd 服务"
-sudo tee /etc/systemd/system/${SERVICE_NAME}.service > /dev/null <<EOF
-[Unit]
-Description=Muse Games Server
-After=network.target
-
-[Service]
-Type=simple
-User=$USER
-WorkingDirectory=$APP_DIR
-ExecStart=/usr/local/bin/node $APP_DIR/platform/server.js
-Restart=always
-RestartSec=3
-Environment=NODE_ENV=production
-Environment=PORT=$PORT
-Environment=JWT_SECRET=$(openssl rand -hex 32)
-StandardOutput=append:/var/log/${SERVICE_NAME}.log
-StandardError=append:/var/log/${SERVICE_NAME}.log
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-echo "==> 启动服务"
-sudo systemctl daemon-reload
-sudo systemctl enable ${SERVICE_NAME}
-sudo systemctl restart ${SERVICE_NAME}
-sleep 2
-sudo systemctl status ${SERVICE_NAME} --no-pager | head -12
-
 echo "==> 健康检查"
-curl -s http://127.0.0.1:${PORT}/api/health || echo "健康检查失败"
+curl -fsS "http://127.0.0.1:${PORT}/api/health" || { echo "健康检查失败" >&2; exit 1; }
+echo
+echo "==> 当前 HEAD: $(git rev-parse --short HEAD)"
