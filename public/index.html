@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
-<link rel="stylesheet" href="/style.css?v=1796879732001">
-<link rel="stylesheet" href="/table.css?v=1796879732001">
+<link rel="stylesheet" href="/style.css?v=1796880972463">
+<link rel="stylesheet" href="/table.css?v=1796880972463">
 </head>
 <body>
 <div id="app">
@@ -15,7 +15,7 @@
       <h1>Muse Games</h1>
       <p class="sub">掼蛋 · 三风格 AI 陪练</p>
       <button id="btn-guest" class="primary guest-btn">⚡ 一键试玩</button>
-      <p class="guest-hint">已有账号？登录 / 注册</p>
+      <p class="guest-hint">或登录 / 注册</p>
       <div class="tabs">
         <button class="tab active" data-tab="login">登录</button>
         <button class="tab" data-tab="register">注册</button>
@@ -23,7 +23,6 @@
       </div>
       <input id="username" placeholder="用户名" autocomplete="username">
       <input id="password" type="password" placeholder="密码" autocomplete="current-password">
-      <input id="nickname" placeholder="昵称（可选）" style="display:none">
       <button id="btn-auth" class="primary">登录</button>
 
       <div id="email-pane" style="display:none">
@@ -53,6 +52,7 @@
     <header class="topbar">
       <span class="brand">Muse Games</span>
       <span id="user-name" class="user"></span>
+      <button id="btn-claim-tip" class="claim-tip" style="display:none" title="转正保留战绩与房间" onclick="window._acctFocusClaim=true;var m=document.getElementById('account-mask');if(m)m.style.display='flex';if(window.openAccount)window.openAccount()">⚡ 试玩中 · 转正保留战绩与房间</button>
       <button id="btn-account" class="ghost small" onclick="var m=document.getElementById('account-mask');if(m)m.style.display='flex';if(window.openAccount)window.openAccount()">账户</button>
       <button id="btn-logout" class="ghost small">退出</button>
     </header>
@@ -163,9 +163,9 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1796879732001"></script>
-<script src="/account-ui.js?v=1796879732001"></script>
-<script src="/email-ui.js?v=1796879732001"></script>
+<script src="/app.js?v=1796880972463"></script>
+<script src="/account-ui.js?v=1796880972463"></script>
+<script src="/email-ui.js?v=1796880972463"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">

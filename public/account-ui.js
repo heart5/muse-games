@@ -211,6 +211,12 @@ async function renderAccount() {
     renderAcctEngines();
     renderAcctStyles();
     bindAccount(user);
+    // 大厅「试玩中」提示条点击进来：渲染完自动滚动/聚焦到转正卡片
+    if (window._acctFocusClaim) {
+      window._acctFocusClaim = false;
+      const claim = body.querySelector('.acct-claim');
+      if (claim) claim.scrollIntoView({ block: 'center' });
+    }
   } catch (e) {
     body.innerHTML = `<div class="acct-loading">加载失败：${esc(e.message)}</div>`;
   }
@@ -411,6 +417,9 @@ function bindAccount(user) {
         localStorage.setItem('muse_user', JSON.stringify(USER));
         const nameEl = $('#user-name');
         if (nameEl) nameEl.textContent = USER.nickname || USER.username;
+        // 转正成功后大厅的游客提示条应立即消失
+        const claimTip = $('#btn-claim-tip');
+        if (claimTip) claimTip.style.display = 'none';
         toast('已转正，账号已保存');
         renderAccount();
         if (typeof connectWS === 'function') {

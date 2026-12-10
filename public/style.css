@@ -42,6 +42,13 @@ button.small { font-size: 13px; padding: 6px 11px; }
 button.big { padding: 15px; font-size: 16px; }
 .error { color: var(--danger); font-size: 13px; margin-top: 9px; text-align: center; min-height: 18px; }
 
+/* 登录页 tab：默认降低视觉权重，让「一键试玩」成为首屏主操作 */
+#view-login .tabs { margin-bottom: 12px; }
+#view-login .tabs .tab {
+  padding: 7px; background: transparent; color: #6f8c7d;
+  border: 1px solid #24382e; font-size: 13px;
+}
+#view-login .tabs .tab.active { background: #18261f; color: var(--text); border-color: #2f4a3c; }
 .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
 .tabs .tab {
   flex: 1; padding: 9px; background: #18261f; color: var(--muted);
@@ -57,6 +64,14 @@ button.big { padding: 15px; font-size: 16px; }
 .brand { font-weight: 700; color: var(--gold); font-size: 15px; }
 .user { margin-left: auto; color: var(--muted); font-size: 13px; }
 .status { margin-left: auto; color: var(--muted); font-size: 12px; }
+/* 游客转正引导条：仅大厅顶栏出现，低调小字标签，不额外占一行高度 */
+.claim-tip {
+  padding: 5px 9px; background: rgba(232,184,75,.10);
+  border: 1px solid rgba(232,184,75,.35); border-radius: 8px;
+  color: var(--gold); font-size: 11px; line-height: 1.3; white-space: nowrap;
+  max-width: 46vw; overflow: hidden; text-overflow: ellipsis;
+}
+.claim-tip:active { background: rgba(232,184,75,.2); }
 .lobby-body { flex: 1; overflow-y: auto; padding: 14px 16px 30px; }
 .lobby-actions { display: flex; gap: 9px; margin-bottom: 6px; }
 .lobby-actions .primary { flex: 2; }
@@ -309,7 +324,7 @@ button.danger {
 
 /* ── 一键试玩（原 index.html 内联样式收进 CSS，桌面观感不变，便于小屏覆盖） ── */
 .guest-btn { font-size: 20px; padding: 15px; }
-.guest-hint { text-align: center; font-size: 12px; color: #999; margin: 8px 0 14px; }
+.guest-hint { text-align: center; font-size: 12px; color: #7d9487; margin: 7px 0 12px; }
 
 /* ============================================================
    移动端适配（微信内置浏览器 / 竖屏 360–430px 为主目标）
@@ -334,7 +349,10 @@ button.danger {
 
   /* 大厅 tab / 按钮触控目标 */
   .tabs .tab { min-height: 44px; padding: 11px 6px; }
+  #view-login .tabs .tab { min-height: 0; padding: 7px; } /* 登录首屏保持轻量 */
   .lobby-actions .primary, .lobby-actions .ghost { min-height: 46px; }
+  /* 游客提示条在窄屏缩短文案显示，避免挤压顶栏按钮 */
+  .claim-tip { max-width: 34vw; font-size: 10px; padding: 5px 6px; }
   /* 房间列表项：整行可点区域变大，按钮 ≥44px，标题不截断 */
   .room-item { padding: 12px; gap: 8px; }
   .room-item .title { font-size: 14px; overflow-wrap: anywhere; }

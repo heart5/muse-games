@@ -245,7 +245,9 @@ $$('.tab').forEach((t) => {
   t.onclick = () => {
     authMode = t.dataset.tab;
     $$('.tabs .tab').forEach((x) => x.classList.toggle('active', x === t));
-    $('#nickname').style.display = authMode === 'register' ? 'block' : 'none';
+    // 昵称输入已后置到账户面板；保留 null 判断兼容旧 DOM/邮箱 tab 回切。
+    const nick = $('#nickname');
+    if (nick) nick.style.display = authMode === 'register' ? 'block' : 'none';
     $('#btn-auth').textContent = authMode === 'login' ? '登录' : '注册';
     $('#auth-error').textContent = '';
   };
@@ -277,13 +279,12 @@ $('#btn-guest').onclick = async () => {
 $('#btn-auth').onclick = async () => {
   const username = $('#username').value.trim();
   const password = $('#password').value;
-  const nickname = $('#nickname').value.trim();
   if (!username || !password) return ($('#auth-error').textContent = '请填写用户名和密码');
   $('#btn-auth').disabled = true;
   try {
     const data = await api(`/api/auth/${authMode}`, {
       method: 'POST',
-      body: JSON.stringify({ username, password, nickname }),
+      body: JSON.stringify({ username, password }),  // nickname 后置，后端缺省用 username
     });
     clearRoomMem();          // 先清掉上一账号（含旧格式）的房间记忆
     TOKEN = data.token;
@@ -320,6 +321,9 @@ function enterLobby() {
   renderTierPicker();
   showView('lobby');
   $('#user-name').textContent = USER.nickname || USER.username;
+  // 游客转正引导：仅游客在大厅看到，转正后（account-ui 刷新 USER）自动消失。
+  const tip = $('#btn-claim-tip');
+  if (tip) tip.style.display = USER && Number(USER.is_guest) === 1 ? '' : 'none';
   connectWS();
   loadRankings();
   loadMyMatches();
@@ -1751,7 +1755,13 @@ $('#btn-back').onclick = () => showView('lobby');
       enterLobby();
       return;
     } catch {
+      // token 失效：连同本地缓存与房间记忆一起清干净，避免每次刷新重复失败、
+      // USER 带脏数据串进下一账号。有效 token 的正常路径不受影响。
       TOKEN = '';
+      clearRoomMem();          // 先清房间记忆（依赖 USER.id），再置空 USER
+      USER = null;
+      try { localStorage.removeItem('muse_token'); } catch {}
+      try { localStorage.removeItem('muse_user'); } catch {}
     }
   }
   showView('login');
