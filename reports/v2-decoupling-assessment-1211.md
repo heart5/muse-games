@@ -99,20 +99,47 @@ v2.js 决策流：
 
 ---
 
-## 五、解耦边界清单（两种定位下都要做的部分）
+## 五、解耦边界清单 —— 动手前逐项复核后的修订版（2026-12-11）
 
-无论 A/B，以下边界都应落实（这些是**无争议**的解耦）：
+用户选 B（v2 自有决策核心）+ 先做"无争议四项"。动手前逐项核实事实前提，
+**四项里有三项的前提需要修正**，原"无争议"判断过于乐观：
 
-1. **贡还策略归位**：`chooseReturn` 三原则从 `tribute.js` 搬到 `engines/v2/`；
-   `decideTributeFor` 只留规则兜底。（P1）
-2. **旧内核清理**：删僵尸 `engines/v1.js`，把 3 个依赖旧内核的 bench 工具迁到
-   `engines/v1/*` 或 foundation，然后删 `ai.js`/`ai_mcts.js`/`old endgame.js`/`old belief.js`。
-   消 2435 行重复、铁律12 违规清零。（P1）
-3. **浏览器牌力统一**：`public/replay-core.js`/`app.js` 改用 evaluation 的纯函数。（P2）
-4. **门面死耦合**：删 `games/guandan/index.js:15` 的 v1 decide re-export 和
-   `platform/lobby.js:2` 的死导入，平台只依赖引擎注册表。（P2）
+### ① 贡还策略归位 —— 前提变了：策略是 v1/v2 共享能力
 
-这四项与"v2 是否脱离 v1"无关，可以先做，不会锁死任何后续选择。
+- 原方案：`chooseReturn` 从 `tribute.js` 搬进 `engines/v2/`。
+- 核实发现：策略**不是 v2 独有**——`v1/index.js:52` 的 `GD_V1_TRIBUTE=1` 会激活同一策略，
+  有正式实验登记（`v1-tribute`，active）；`tools/tribute_ab.mjs:17` 直接 import
+  `chooseTributeAction` 做配对 A/B。
+- 修正方案：策略应抽为**明确的"可选能力模块"**（可留 L0 但标注 capability 而非 rule），
+  或 v1/v2 各持一份并保留 `GD_V1_TRIBUTE` 语义。**不能直接搬进 v2**，否则破坏 v1 能力。
+
+### ② 旧内核清理 —— 前提变了：牵一整片工具网
+
+- 原方案：删僵尸 `engines/v1.js`，迁 3 个 bench 工具后删 5 个旧内核文件。
+- 核实发现：4 个工具互相依赖（eg_worker→endgame_bench、bline_train→belief_bench、
+  bline_fairbench→bline_train_b17/bline_feat 等），形成一片工具网；迁移要重跑基线哈希。
+- 修正方案：单独作为"工具链迁移专项"，先画依赖图再分批迁，不与其它项混做。
+
+### ③ 浏览器牌力统一 —— 前提变了：public 脚本无模块机制
+
+- 原方案：`public/replay-core.js`/`app.js` 改用 evaluation 纯函数。
+- 核实发现：这两个是**纯浏览器脚本、顶部无 import**（replay-core.js:1-5），
+  evaluation.js 是 ESM。要复用需改脚本加载方式（ES module 或构建内联），
+  代价高于预期，且属于展示层、与 AI 优化主线关系弱。
+- 修正方案：降级为独立前端专项，不在本轮 AI 解耦里做。
+
+### ④ 门面死耦合 —— 前提成立，唯一"无争议"的一项
+
+- 核实：`games/guandan/index.js:15` 的 v1 decide re-export **无消费者**
+  （ws.js:6 只 import decideWith/decideWithAxes 等）；`platform/lobby.js:2` 的
+  `decide` 是全文件唯一一次出现（死导入）。
+- 这是干净的小改动：删两行、跑门禁即可。
+
+### 修订结论
+
+原"四项无争议"应改为：**只有 ④ 是真无争议**；①②③ 各有事实前提问题，
+分别变成"贡还能力模块专项""工具链迁移专项""前端牌力专项"。
+建议先做 ④（几分钟、零风险），其余三项各自单独评估后再排期。
 
 ---
 
