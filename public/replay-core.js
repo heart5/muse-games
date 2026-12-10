@@ -118,6 +118,8 @@ export function buildBoard({ match, players = [], actions = [] } = {}) {
     // 每项 { seat, name, kind, cards, isLead }
     const table = [];          // table[step] = 数组
     let roundEntries = [];     // 当前轮已出的牌（按出牌顺序）
+    let roundNo = 0;           // 轮次号：每次有人领出 +1
+    let roundBest = null;      // 本轮当前最大牌（{ seat, name, cards, info }）
 
     for (let i = 0; i < acts.length; i++) {
       const a = acts[i] || {};
@@ -134,8 +136,14 @@ export function buildBoard({ match, players = [], actions = [] } = {}) {
           }
           const isLead = lastSeat === null || lastSeat === seat;
           seats[seat].plays.push({ step: i + 1, cards, kind: 'play', isLead });
-          if (isLead) roundEntries = []; // 领出新牌 → 上一轮结束，清台
+          if (isLead) {
+            // 领出新牌 → 上一轮结束，清台、轮次 +1
+            roundEntries = [];
+            roundNo++;
+            roundBest = null;
+          }
           roundEntries.push({ seat, name: seats[seat].name, kind: 'play', cards, isLead, step: i + 1 });
+          roundBest = { seat, name: seats[seat].name, cards, info: p.info || null, step: i + 1 };
           lastSeat = seat;
           break;
         }
@@ -166,10 +174,12 @@ export function buildBoard({ match, players = [], actions = [] } = {}) {
 
       // 每步结束后记录全部四家的手牌快照 + 当前台面
       for (let s = 0; s < 4; s++) seats[s].hands.push(hands[s].slice());
-      // 同一座位本轮只保留它最近一次动作（出了再出不可能，但过牌后再出以此为准）
+      // 台面按座位固定成 4 个槽（顺序恒定，不因谁出牌而变位）；
+      // 本轮同一座位以它最近一次动作为准（出牌或「不要」）。
       const perSeat = new Map();
       for (const e of roundEntries) perSeat.set(e.seat, e);
-      table.push([...perSeat.values()].sort((x, y) => x.step - y.step));
+      const slots = [0, 1, 2, 3].map((s) => perSeat.get(s) || null);
+      table.push({ slots, roundNo, best: roundBest });
     }
 
     // 未用的 findCard 保持对牌对象来源的显式说明（cards 取自重建牌堆对象）

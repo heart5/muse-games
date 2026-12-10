@@ -503,52 +503,41 @@ button.danger {
   border: 1px solid rgba(159,216,182,.45); border-radius: 10px;
   padding: 2px 7px; white-space: nowrap;
 }
-/* 展开态：手牌横向滚动平铺，绝不换行堆叠，卡片高度可控 */
+/* 展开态：手牌换行平铺（不横向滚动，窄屏也能看全，靠换行容纳 27 张） */
 .rb-hand {
-  display: flex; flex-wrap: nowrap; align-items: center;
-  gap: 2px; margin-top: 8px; padding: 4px 2px;
-  overflow-x: auto; overflow-y: hidden;
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 2px; margin-top: 8px; padding: 4px 2px 2px;
   border-top: 1px solid rgba(255,211,110,.35);
-  scrollbar-width: thin;
 }
 .rb-hand .mini { margin: 0; flex: 0 0 auto; }
 .rb-empty { font-size: 11px; opacity: .55; }
-.rb-lastplay {
-  display: flex; align-items: center; justify-content: flex-start;
-  flex-wrap: wrap; gap: 2px;
-  min-height: 34px; margin-top: 6px;
-  border-top: 1px dashed rgba(255,255,255,.18);
-  padding-top: 6px;
-}
-.rb-lastplay:empty { display: none; }
-.rb-lastplay .mini { margin: 0 2px 0 0; }
 .rb-pass { font-size: 12px; color: #ffd36e; opacity: .85; }
 
-/* 台面：本轮各家出的牌全部保留（像真实牌桌），有人领出新一轮才清空 */
-.rb-table-plays {
-  display: flex; flex-wrap: wrap; gap: 6px 10px;
-  align-items: center;
-  margin-top: 8px; padding: 8px 10px;
-  border-radius: 12px;
-  border: 1px dashed rgba(212,175,90,.4);
-  background: rgba(0,0,0,.22);
-  min-height: 46px;
+/* 每家面前的出牌槽：位置固定（本轮没动作就空着），出牌或「不要」都在这里 */
+.rb-slot {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px;
+  min-height: 34px; margin-top: 6px; padding-top: 6px;
+  border-top: 1px dashed rgba(255,255,255,.16);
 }
-.rb-tp {
-  display: flex; align-items: center; gap: 3px;
-  padding: 3px 6px;
-  border-radius: 8px;
-  background: rgba(255,255,255,.06);
+.rb-slot:empty { border-top-color: rgba(255,255,255,.16); }
+.rb-slot .mini { margin: 0 2px 0 0; }
+.rb-pass { font-size: 12px; color: #ffd36e; opacity: .85; }
+
+/* 轮次条：第 N 轮 + 当前最大牌型，置于牌桌顶部 */
+.rb-round {
+  display: flex; align-items: center; gap: 4px;
+  margin-bottom: 8px; padding: 7px 12px;
+  border-radius: 12px; border: 1px solid rgba(212,175,90,.45);
+  background: rgba(0,0,0,.28);
+  font-size: 13px; color: #d8e8dd;
 }
-.rb-tp-name {
-  font-size: 11px; color: #f4cd7a; font-weight: 600;
-  margin-right: 2px; white-space: nowrap;
-}
-.rb-tp-empty { font-size: 12px; opacity: .5; background: none; }
-.rb-tp .mini { margin: 0 -4px 0 0; }   /* 同一手牌内轻微叠放，紧凑 */
+.rb-round b { font-size: 17px; color: #ffd36e; }
+.rb-best { color: #f4cd7a; font-weight: 600; }
+/* 已出完的座位淡出，一眼看出谁先走 */
+.rb-card.done { opacity: .72; }
 
 /* 复盘 mini 牌自带完整牌面：不复用 table.css 的 .play-top 等父选择器样式。 */
-.rb-hand .mini, .rb-lastplay .mini, .rb-tp .mini {
+.rb-hand .mini, .rb-slot .mini {
   width: 21px; height: 30px;
   position: relative; /* m-lvmark 角标的定位基准 */
   background: linear-gradient(155deg, #fffefb, #f7f4ea);
@@ -560,35 +549,35 @@ button.danger {
   align-items: center; justify-content: center;
   box-shadow: 0 1px 2px rgba(0,0,0,.4);
 }
-.rb-hand .mini .m-rk, .rb-lastplay .mini .m-rk { font-size: 11px; letter-spacing: -.5px; }
-.rb-hand .mini .m-rk.w2, .rb-lastplay .mini .m-rk.w2 { font-size: 8px; letter-spacing: -1px; }
-.rb-hand .mini .m-suit, .rb-lastplay .mini .m-suit { font-size: 10px; margin-top: 1px; }
-.rb-hand .mini.red, .rb-lastplay .mini.red, .rb-tp .mini.red { color: #c0392b; }
-.rb-hand .mini.level, .rb-lastplay .mini.level, .rb-tp .mini.level {
+.rb-hand .mini .m-rk .m-rk { font-size: 11px; letter-spacing: -.5px; }
+.rb-hand .mini .m-rk.w2 .m-rk.w2 { font-size: 8px; letter-spacing: -1px; }
+.rb-hand .mini .m-suit .m-suit { font-size: 10px; margin-top: 1px; }
+.rb-hand .mini.red.red, .rb-slot .mini.red { color: #c0392b; }
+.rb-hand .mini.level.level, .rb-slot .mini.level {
   background: linear-gradient(155deg, #fff6dc, #f6e5b0);
   border-color: rgba(180,120,20,.45);
 }
-.rb-hand .mini.wild, .rb-lastplay .mini.wild, .rb-tp .mini.wild {
+.rb-hand .mini.wild.wild, .rb-slot .mini.wild {
   background: linear-gradient(155deg, #ffeccf, #ffd9a0);
   border-color: rgba(200,90,20,.55);
 }
-.rb-hand .mini.wild .m-lvmark, .rb-lastplay .mini.wild .m-lvmark, .rb-tp .mini.wild .m-lvmark { color: #b4390e; }
-.rb-hand .mini.joker, .rb-lastplay .mini.joker, .rb-tp .mini.joker {
+.rb-hand .mini.wild .m-lvmark.wild .m-lvmark, .rb-slot .mini.wild .m-lvmark { color: #b4390e; }
+.rb-hand .mini.joker.joker, .rb-slot .mini.joker {
   background: linear-gradient(155deg, #fffbe8, #fbf0c4);
   border-color: rgba(180,140,40,.5);
 }
-.rb-hand .mini.joker .m-logo, .rb-lastplay .mini.joker .m-logo, .rb-tp .mini.joker .m-logo {
+.rb-hand .mini.joker .m-logo.joker .m-logo, .rb-slot .mini.joker .m-logo {
   width: 12px; height: 12px; margin-bottom: 1px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff3a8, #c99a1e);
 }
-.rb-hand .mini.joker .m-jlabel, .rb-lastplay .mini.joker .m-jlabel, .rb-tp .mini.joker .m-jlabel { font-size: 7px; color: #8a6d1f; font-weight: 600; }
-.rb-hand .mini.joker.small, .rb-lastplay .mini.joker.small, .rb-tp .mini.joker.small {
+.rb-hand .mini.joker .m-jlabel.joker .m-jlabel, .rb-slot .mini.joker .m-jlabel { font-size: 7px; color: #8a6d1f; font-weight: 600; }
+.rb-hand .mini.joker.small.joker.small, .rb-slot .mini.joker.small {
   border-color: #9aa3ab;
   background: linear-gradient(155deg, #fdfdfd, #eceff1);
 }
-.rb-hand .mini.joker.small .m-logo, .rb-lastplay .mini.joker.small .m-logo, .rb-tp .mini.joker.small .m-logo { filter: grayscale(1); }
-.rb-hand .mini.joker.small .m-jlabel, .rb-lastplay .mini.joker.small .m-jlabel, .rb-tp .mini.joker.small .m-jlabel { color: #5d6873; }
+.rb-hand .mini.joker.small .m-logo.joker.small .m-logo, .rb-slot .mini.joker.small .m-logo { filter: grayscale(1); }
+.rb-hand .mini.joker.small .m-jlabel.joker.small .m-jlabel, .rb-slot .mini.joker.small .m-jlabel { color: #5d6873; }
 .rb-meta {
   margin-top: 6px; font-size: 12px; color: #caa85e; text-align: center;
   text-shadow: 0 1px 2px rgba(0,0,0,.5);
