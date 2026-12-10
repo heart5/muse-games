@@ -1179,14 +1179,15 @@
   .turn-countdown { height: 14px; font-size: 10px; margin: 0 2px; }
   .turn-countdown .tc-bar { flex-basis: 60px; }
 
-  /* ── 手牌：按可视高反推牌宽 ──
-     列高 = --cw*1.45*(1 + (n-1)*0.7)；n 最大 4（同级 4 张）→ 系数 3.1。
-     目标列高 ≤ 72px ⇒ --cw ≤ 72/1.45/3.1 ≈ 16px，取 12-16px 区间。
-     27 组牌 ÷ 14 列 ≈ 2 行，每行高 ~50px，总 ~100px 会超预算——
-     改为 27 列单排（每点数一列，横向空间 788px 足够：27×16=432px），
-     列高按最坏 4 张同级算 16*1.45*3.1≈72px，正好命中预算。 */
+  /* ── 手牌：按可视高反推牌宽（牌角必须露出，花色可见）──
+     叠牌方向必须是 column-reverse：牌从下往上叠，露出带「点数+花色」的牌角。
+     历史坑：v3 曾覆盖成 display:block（从上往下叠）+ 叠压 -0.7（只露 30%），
+     结果露出的全是没内容的牌顶，花色/点数被上层牌压住看不见。
+     现在叠压 -0.55（露 45%，牌角两行字完整），列高 = --cw*1.45*(1+(n-1)*0.45)；
+     n 最大 4（同级 4 张）→ 2.35*ch；--cw≈17px 时列高 ≈ 58px < 上限 73px。
+     27 列单排（每点数一列，横向 788px 足够：27×17=459px），不换行。 */
   .myhand {
-    --cw: clamp(12px, calc(var(--vvh, 262px) * 0.061), 17px);
+    --cw: clamp(12px, calc(var(--vvh, 262px) * 0.065), 18px);
     --ch: calc(var(--cw) * 1.45);
     display: flex;
     flex-wrap: nowrap;
@@ -1197,8 +1198,8 @@
     max-height: calc(var(--vvh, 262px) * 0.28);
     overflow: hidden;
   }
-  .myhand .hgroup { display: block; }
-  .myhand .hgroup .card + .card { margin-bottom: calc(var(--ch) * -0.7); }
+  .myhand .hgroup { display: flex; flex-direction: column-reverse; align-items: center; }
+  .myhand .hgroup .card + .card { margin-bottom: calc(var(--ch) * -0.55); }
   .myhand .card.selected { transform: translateY(-3px); }
 
   /* 按钮排：38px 薄条，hint/pass 左、play 右，互不遮挡 */
