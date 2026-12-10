@@ -155,6 +155,7 @@ let _shownAntiKey = null;
 let authMode = 'login';
 let replayData = null;
 let replayStep = 0;
+let replayPlaying = false, replaySpeed = 900, replayTimer = null;
 let _lastAnalyzedHand = null;
 let _analysisShown = false;
 // 真人回合倒计时托管：15 秒模拟选中建议牌、20 秒服务端自动出牌
@@ -218,6 +219,11 @@ function loadRoomMem() {
 }
 
 function showView(id) {
+  // 离开复盘视图时停止自动播放，避免计时器在别的界面继续跳动
+  if (id !== 'replay' && typeof replayPlaying !== 'undefined' && replayPlaying) {
+    clearTimeout(replayTimer);
+    replayPlaying = false;
+  }
   $$('.view').forEach((v) => v.classList.remove('active'));
   $(`#view-${id}`).classList.add('active');
 }
@@ -1849,12 +1855,78 @@ function renderAnalysis(d) {
 }
 
 /* ---------- 复盘 ---------- */
+// 播放器状态桥：给 replay-board.js（ESM）与按钮共用；ESM 与旧 script 之间只经 window 互通。
+window.__replayBridge = {
+  getState: () => ({
+    data: replayData,
+    step: replayStep,
+    playing: replayPlaying,
+    speed: replaySpeed,
+    actions: replayData?.actions || [],
+  }),
+  setStep(n) {
+    replayStep = Math.max(0, Math.min(n, replayData?.actions.length || 0));
+    syncReplay();
+  },
+  togglePlay() {
+    replayPlaying = !replayPlaying;
+    if (replayPlaying && replayStep >= (replayData?.actions.length || 0)) replayStep = 0;
+    armReplayTimer();
+    syncReplay();
+  },
+  setSpeed(v) {
+    replaySpeed = Number(v) || 900;
+    if (replayPlaying) armReplayTimer();
+  },
+};
+function armReplayTimer() {
+  clearTimeout(replayTimer);
+  if (!replayPlaying) return;
+  if (replayStep >= (replayData?.actions.length || 0)) {
+    replayPlaying = false;
+    syncReplay();
+    return;
+  }
+  replayTimer = setTimeout(() => {
+    replayStep++;
+    armReplayTimer();
+    syncReplay();
+  }, replaySpeed);
+}
+function syncReplay() {
+  renderReplay();
+  window.replayBoardRender?.();
+  const b = $('#btn-replay-play');
+  if (b) b.textContent = replayPlaying ? '⏸ 暂停' : '▶ 播放';
+}
+
 async function openReplay(matchId) {
   try {
     replayData = await api(`/api/matches/${matchId}`);
-    replayStep = replayData.actions.length;
+    replayStep = 0;
+    replayPlaying = false;
+    clearTimeout(replayTimer);
     showView('replay');
-    renderReplay();
+    try {
+      // 动态 import 必须带 ?v=，否则 replay-core.js 走 24h 长缓存、改了也不生效。
+      // 版本号取 index.html 里 replay-board.js 的 ?v=，保证与静态资源同版本。
+      const v = document.querySelector('script[src*="replay-board.js"]')?.src.match(/[?&]v=(\d+)/)?.[1] || '';
+      const core = await import(`/replay-core.js${v ? '?v=' + v : ''}`);
+      window.__replayBoard = core.buildBoard({
+        match: replayData.match,
+        players: replayData.players,
+        actions: replayData.actions,
+      });
+      if (window.__replayBoard.error) {
+        toast(window.__replayBoard.error);
+        replayStep = replayData.actions.length || 0;
+      }
+      window.replayBoardInit?.(); // 模块脚本已加载时重新挂接棋盘
+    } catch (e) {
+      toast(`复盘棋盘初始化失败：${e.message}`);
+      replayStep = replayData.actions.length || 0;
+    }
+    syncReplay();
   } catch (e) {
     toast(e.message);
   }
@@ -1899,15 +1971,15 @@ function renderReplay() {
   el.scrollTop = el.scrollHeight;
 }
 
-$('#btn-replay-prev').onclick = () => {
-  if (replayStep > 0) replayStep--;
-  renderReplay();
+$('#btn-replay-prev').onclick = () => window.__replayBridge.setStep(replayStep - 1);
+$('#btn-replay-next').onclick = () => window.__replayBridge.setStep(replayStep + 1);
+$('#btn-replay-play').onclick = () => window.__replayBridge.togglePlay();
+$('#sel-replay-speed').onchange = (e) => window.__replayBridge.setSpeed(e.target.value);
+$('#btn-back').onclick = () => {
+  clearTimeout(replayTimer);
+  replayPlaying = false;
+  showView('lobby');
 };
-$('#btn-replay-next').onclick = () => {
-  if (replayData && replayStep < replayData.actions.length) replayStep++;
-  renderReplay();
-};
-$('#btn-back').onclick = () => showView('lobby');
 
 /* ---------- 启动 ---------- */
 (async function init() {

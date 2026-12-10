@@ -451,3 +451,91 @@ button.danger {
   .tabs .tab:active, .acct-tab:active, .tier-btn:active, .acct-tier:active { opacity: .75; }
   .room-item button:active, button.ghost:active { transform: scale(.98); }
 }
+
+/* ===== 阶段1 复盘棋盘（四家全程亮牌） ===== */
+#replay-board { margin-bottom: 10px; }
+.rb-table {
+  position: relative;
+  width: 100%;
+  min-height: 340px;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 50% 45%, #1f6b4a 0%, #14543a 55%, #0d3b2a 100%);
+  border: 2px solid #b8893a;
+  box-shadow: inset 0 0 40px rgba(0,0,0,.35), 0 4px 14px rgba(0,0,0,.3);
+  overflow: hidden;
+}
+.rb-table::after {
+  content: '掼';
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 64px; color: rgba(255,255,255,.06);
+  pointer-events: none;
+}
+.rb-seat {
+  position: absolute;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(212,175,90,.35);
+  background: rgba(0,0,0,.22);
+  color: #f2e8d0;
+  transition: border-color .2s, box-shadow .2s;
+  max-width: 50%;
+}
+.rb-seat.bottom { left: 50%; bottom: 6px; transform: translateX(-50%); width: 94%; max-width: 94%; }
+.rb-seat.top    { left: 50%; top: 6px;    transform: translateX(-50%); width: 94%; max-width: 94%; }
+.rb-seat.left   { left: 6px; top: 50%;    transform: translateY(-50%); width: 44%; }
+.rb-seat.right  { right: 6px; top: 50%;   transform: translateY(-50%); width: 44%; }
+.rb-seat.active {
+  border-color: #ffd36e;
+  box-shadow: 0 0 14px rgba(255,211,110,.55), inset 0 0 10px rgba(255,211,110,.12);
+}
+.rb-name {
+  font-size: 12px; font-weight: 700; color: #f4cd7a;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+.rb-rank { font-size: 10px; color: #d8b26a; font-weight: 400; }
+.rb-hand {
+  display: flex; align-items: center;
+  min-height: 40px;
+  padding: 2px 0 2px 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.rb-hand .mini { flex: 0 0 auto; margin-left: -14px; transition: margin .15s; }
+.rb-hand .mini:first-child { margin-left: 0; }
+.rb-hand:hover .mini { margin-left: 2px; }
+.rb-empty { font-size: 11px; opacity: .55; }
+.rb-lastplay {
+  display: flex; align-items: center; justify-content: center;
+  flex-wrap: wrap; gap: 2px;
+  min-height: 38px; margin-top: 4px;
+  border-top: 1px dashed rgba(255,255,255,.18);
+  padding-top: 4px;
+}
+.rb-lastplay .mini { margin: 0 -6px 0 0; }
+.rb-pass { font-size: 12px; color: #ffd36e; opacity: .85; }
+.rb-meta {
+  margin-top: 6px; font-size: 12px; color: #caa85e; text-align: center;
+  text-shadow: 0 1px 2px rgba(0,0,0,.5);
+}
+.replay-controls { flex-wrap: wrap; gap: 8px; }
+.replay-controls select {
+  background: rgba(0,0,0,.3); color: #f4e2b8;
+  border: 1px solid rgba(212,175,90,.5); border-radius: 8px;
+  padding: 6px 8px; font-size: 13px;
+}
+.replay-textlog { margin-top: 10px; }
+.replay-textlog > summary { cursor: pointer; color: #caa85e; font-size: 13px; padding: 6px 2px; }
+.replay-textlog[open] > summary { margin-bottom: 6px; }
+
+@media (max-width: 480px) {
+  .rb-table { min-height: 300px; }
+  .rb-seat.left, .rb-seat.right { width: 40%; }
+  .rb-name { font-size: 11px; }
+  .rb-hand .mini { margin-left: -16px; }
+  .rb-hand .mini:first-child { margin-left: 0; }
+  .rb-lastplay .mini { margin-right: -8px; }
+  .rb-meta { font-size: 11px; }
+}

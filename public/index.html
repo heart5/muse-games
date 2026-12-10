@@ -156,12 +156,22 @@
       <button id="btn-back" class="ghost small">返回</button>
     </header>
     <div class="replay-body">
+      <div id="replay-board"></div>
       <div id="replay-controls" class="replay-controls">
         <button id="btn-replay-prev" class="ghost">上一步</button>
         <span id="replay-progress"></span>
         <button id="btn-replay-next" class="ghost">下一步</button>
+        <button id="btn-replay-play" class="ghost">▶ 播放</button>
+        <select id="sel-replay-speed">
+          <option value="1600">0.5x</option>
+          <option value="900" selected>1x</option>
+          <option value="450">2x</option>
+        </select>
       </div>
-      <div id="replay-feed" class="replay-feed"></div>
+      <details class="replay-textlog">
+        <summary>文字记录</summary>
+        <div id="replay-feed" class="replay-feed"></div>
+      </details>
     </div>
   </section>
 
@@ -170,6 +180,7 @@
 <script src="/app.js?v=1796889753560"></script>
 <script src="/account-ui.js?v=1796889753560"></script>
 <script src="/email-ui.js?v=1796889753560"></script>
+<script type="module" src="/replay-board.js?v=1796889753560"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">
