@@ -203,8 +203,10 @@
   z-index: 0;
 }
 /* 牌桌内容盖在水印之上。只给网格项加定位，不要覆盖四向出牌槽的 absolute。 */
-.table-wrap > .seats,
-.table-wrap > .paused-mask { position: relative; z-index: 1; }
+.table-wrap > .seats { position: relative; z-index: 1; }
+/* 封盘遮罩必须铺满牌桌（absolute + inset:0，见 934 行）并盖在水印之上。
+   不能设 position:relative——那会让它成为 grid item 掉进左列窄格，面板挤成竖条。 */
+.table-wrap > .paused-mask { z-index: 40; }
 
 /* 等待/选座模式：隐藏座位，选座面板占满 */
 .table-wrap.waiting-mode {
