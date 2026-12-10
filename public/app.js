@@ -71,13 +71,24 @@ let pendingResumeRoomId = null;
 // 目的：公网往返 500~1500 ms 期间给出立刻可见的反馈，并挡住连点重复提交。
 let playPending = false;
 let playPendingTimer = null;  // 出牌兜底解锁定时器（防服务端静默丢弃导致按钮卡死）
+let actionSeq = 0;            // 出牌/不要的单调序号，服务端原样回执用于匹配本次请求
+// 出牌按钮「上锁/解锁」统一走这里：render 重绘、error 分支、action_ack、
+// 15s 兜底、断线清理五条路径保持同一行为，避免文本/disabled 状态不一致。
+function setPlayBtn(pending) {
+  const b = document.getElementById('btn-play');
+  if (!b) return;
+  b.disabled = !!pending;
+  b.textContent = pending ? '出牌中…' : '出牌';
+}
+// 清掉本次出牌的 pending 锁与计时，不重置 RTT（由调用方决定是否结算）。
+function clearPlayPending() {
+  playPending = false;
+  clearTimeout(playPendingTimer);
+  setPlayBtn(false);
+}
 function markPlayPending() {
   playPending = true;
-  const b = document.getElementById('btn-play');
-  if (b) {
-    b.disabled = true;
-    b.textContent = '出牌中…';
-  }
+  setPlayBtn(true);
 }
 // 连接与操作质量打点（只在内存里，不上报）。用于回答「卡顿是不是网络造成的」：
 //   connects/reconnects —— 连接次数与断线次数，重连多说明链路不稳；
@@ -87,6 +98,38 @@ function markPlayPending() {
 const connStat = { connects: 0, reconnects: 0, connectAt: 0, lastConnectMs: 0, lastCloseAt: 0, samples: [], playRtts: [] };
 // 出牌往返计时起点：点击出牌时记时间，轮次推进时结算差值（0 表示没有进行中的测量）。
 let playRttStart = 0;
+// ── 连接状态可见化（A）──────────────────────────────────
+// 复用牌桌顶栏 #table-status：只在它内部追加一个 <span> 显示连接态，
+// 绝不改它的 textContent（局次/轮次/封盘等原有语义由 renderTableBody 负责）。
+// 仅在签名变化时写 DOM，避免每秒重绘造成抖动。
+let _connSig = null;
+let _connResetTimer = null;
+function updateConnStatus() {
+  const host = document.getElementById('table-status');
+  if (!host) return;
+  let el = host.querySelector('#conn-status');
+  if (!el) {
+    el = document.createElement('span');
+    el.id = 'conn-status';
+    el.className = 'conn-status';
+    host.appendChild(el);
+  }
+  let text = '';
+  if (connStat.reconnects > 0 && Date.now() < _connOkUntil) {
+    text = '已恢复连接';
+  } else if (connStat.reconnects > 0 && _connDown) {
+    text = `连接中断，正在重连（第 ${connStat.reconnects} 次）`;
+  } else {
+    // 默认在线态：带一个轻量圆点，不撑高度（复用 #table-status 的 span）。
+    text = '● 在线';
+  }
+  if (text === _connSig) return;
+  _connSig = text;
+  el.textContent = text;
+  el.style.display = text ? '' : 'none';
+}
+let _connDown = false;      // 当前是否处于断线状态
+let _connOkUntil = 0;       // 「已恢复连接」展示截止时间，过时回默认「在线」（无文字）
 window.__museConnStat = () => {
   const s = [...connStat.samples];
   const r = [...connStat.playRtts];
@@ -293,6 +336,16 @@ function connectWS() {
       connStat.samples.push(connStat.lastConnectMs);
       if (connStat.samples.length > 20) connStat.samples.shift();
     }
+    // 重连成功：显示「已恢复连接」2s，然后回默认「在线」（隐藏连接标）。
+    if (connStat.reconnects > 0) {
+      _connDown = false;
+      _connOkUntil = Date.now() + 2000;
+      updateConnStatus();
+      clearTimeout(_connResetTimer);
+      _connResetTimer = setTimeout(() => { _connOkUntil = 0; updateConnStatus(); }, 2000);
+    } else {
+      updateConnStatus();
+    }
     // 刷新/断线重连后，先尝试回到原来的房间；服务端允许对局中原座位直接恢复
     const saved = currentRoomId || loadRoomMem();
     if (saved) {
@@ -318,6 +371,18 @@ function connectWS() {
     // 公网实测 TCP+TLS 建连 500~1500 ms，每重连一次都要重付这个成本。
     connStat.reconnects++;
     connStat.lastCloseAt = Date.now();
+    // A：立即显示「连接中断」，不等下一次重连尝试。
+    _connDown = true;
+    _connOkUntil = 0;
+    clearTimeout(_connResetTimer);
+    updateConnStatus();
+    // B：断线时若有未确认的出牌，立即解锁按钮并提示，避免 15s 内卡死或重连后重复出牌。
+    // 与 error / render / action_ack 共用 clearPlayPending，不引入新锁。
+    if (playPending) {
+      clearPlayPending();
+      playRttStart = 0;
+      toast('连接中断，上一手未确认，恢复后请重试');
+    }
     // 重连退避：原来固定等 2500 ms，网络抖动时太慢。前几次快速重试，
     // 连续失败再拉长间隔，避免服务端不可用时疯狂重连。
     const delay = connStat.reconnects <= 3 ? 300 * connStat.reconnects : Math.min(5000, 1000 * connStat.reconnects);
@@ -331,6 +396,12 @@ function connectWS() {
 
 function sendWS(obj) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+// 出牌/不要请求带单调序号，服务端用 action_ack 原样回执，前端据此精确解锁与计 RTT。
+function sendAction(obj) {
+  obj.seq = ++actionSeq;
+  sendWS(obj);
+  return obj.seq;
 }
 
 setInterval(() => {
@@ -411,6 +482,27 @@ function handleWS(msg) {
     case 'info':
       toast(msg.message, 3000);
       break;
+    case 'action_ack': {
+      // C：出牌/不要的服务端回执。仅单播给发起者，seq 原样带回。
+      // 当前只对出牌有 pending 锁；pass 无锁，仅做统计/提示清理。
+      const ok = msg.ok !== false;
+      if (playPending && playRttStart) {
+        const rtt = Date.now() - playRttStart;
+        clearPlayPending();
+        if (ok) {
+          // 只有成功才计入往返统计（失败是客户端错误，不代表网络质量）。
+          connStat.playRtts.push(rtt);
+          if (connStat.playRtts.length > 30) connStat.playRtts.shift();
+        }
+        playRttStart = 0;
+      }
+      if (!ok) {
+        // 拒绝：放行按钮并提示；命中已知错误文案时保留已选牌并亮「重选」。
+        if (PLAY_ERROR_RE.test(msg.error || '') && selected.size) markBadSelection();
+        toast(msg.error || '操作未被接受，请重试');
+      }
+      break;
+    }
     case 'error':
       toast(msg.message, 2800);
       // 「恢复牌局」失败（房间不存在/已在别处恢复等）：清掉待解封标记，
@@ -421,10 +513,7 @@ function handleWS(msg) {
       // 必须在这里显式解锁。这是 2026-12-07 用户实测的 bug：
       // 「牌点错了出不去，一直显示出牌中，只能点不要」。
       if (playPending) {
-        playPending = false;
-        clearTimeout(playPendingTimer);
-        const pb = document.getElementById('btn-play');
-        if (pb) { pb.disabled = false; pb.textContent = '出牌'; }
+        clearPlayPending();
         playRttStart = 0;  // 这次出牌没成功，不计入往返统计
       }
       // 非法牌型/管不上：保留已选牌，亮「重选」，不用从头再点一遍
@@ -806,8 +895,7 @@ function setButtons(mode, opts = {}) {
   // 任何一次界面重绘都视为「上一手已落地」，解开出牌按钮的 pending 锁。
   // 这是出牌成功的主释放点（room 广播触发重绘）。失败走 error 分支解锁，
   // 服务端静默丢弃走 15 秒超时兜底 —— 三条路径保证按钮永不卡死。
-  playPending = false;
-  clearTimeout(playPendingTimer);
+  clearPlayPending();
   if (next) next.textContent = '下一局';
 
   if (mode === 'tribute') {
@@ -1442,13 +1530,11 @@ $('#btn-play').onclick = () => {
   clearTimeout(playPendingTimer);
   playPendingTimer = setTimeout(() => {
     if (!playPending) return;
-    playPending = false;
+    clearPlayPending();
     playRttStart = 0;
-    const pb = document.getElementById('btn-play');
-    if (pb) { pb.disabled = false; pb.textContent = '出牌'; }
     toast('出牌没被确认，可以重试');
   }, 15000);
-  sendWS({ type: 'play_cards', roomId: roomState.id, cards });
+  sendAction({ type: 'play_cards', roomId: roomState.id, cards });
   // 不清选择：等服务端回执。成功时 room 广播推进 history，由 renderTableBody 的轮次签名清除；
   // 失败（非法牌型/管不上）时 error 分支保留选中并亮「重选」，不用从头再点。
   closeAnalysis();
@@ -1456,9 +1542,20 @@ $('#btn-play').onclick = () => {
 
 $('#btn-pass').onclick = () => {
   if (!roomState) return;
-  sendWS({ type: 'pass', roomId: roomState.id });
+  sendAction({ type: 'pass', roomId: roomState.id });
   clearSelection();
   closeAnalysis();
+};
+
+// D：网络诊断入口。复用 __museConnStat() 的中文友好字段，toast 展示，不占牌桌高度。
+$('#btn-netdiag').onclick = () => {
+  const s = window.__museConnStat();
+  const conn = s.建连耗时_ms.平均;
+  const rtt = s.出牌往返_ms.平均;
+  toast(
+    `网络：重连 ${s.reconnects} 次 · 建连 ${conn == null ? '—' : conn + 'ms'} · 出牌往返 ${rtt == null ? '—' : rtt + 'ms'}`,
+    4200
+  );
 };
 
 // 非法出牌后的「重选」：清空所有已选牌，玩家重新点牌即可，不再反复踩同一个坑

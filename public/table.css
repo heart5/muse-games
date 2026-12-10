@@ -39,6 +39,8 @@
 /* 顶栏状态与按钮收紧，给摘要让位 */
 #view-table .topbar { gap: 7px; padding: 9px 10px; }
 #view-table .topbar .status { margin-left: auto; font-size: 11px; }
+/* 网络诊断入口：复用 ghost small 按钮样式，收紧字号+不收缩，不新增顶栏高度 */
+#view-table .topbar .netdiag { flex-shrink: 0; padding: 3px 6px; font-size: 10px; opacity: .75; }
 /* 窄屏：逐级隐藏引擎、风格，只留档位，摘要不挤占关键按钮 */
 @media (max-width: 540px) {
   .ts-mini .tsm-engine { display: none; }

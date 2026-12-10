@@ -112,6 +112,15 @@ function send(ws, obj) {
   if (ws.readyState === 1) ws.send(JSON.stringify(obj));
 }
 
+// 出牌/不要的单播回执：把客户端带的 seq 原样带回，让前端不用等 15s 兜底。
+// 只对合法整数 seq 回执；缺失/非法则忽略（老客户端不发 seq，保持兼容）。
+function ackAction(ws, msg, action, ok, error) {
+  if (!Number.isInteger(msg.seq)) return;
+  const ack = { type: 'action_ack', seq: msg.seq, action, ok: !!ok };
+  if (!ok && error) ack.error = error;
+  send(ws, ack);
+}
+
 function broadcast(room, obj, filter = null) {
   for (const seat of room.seats) {
     if (!seat?.userId) continue;
@@ -394,19 +403,32 @@ function handleMessage(ws, msg) {
         const __t0 = performance.now();
         const room = lobby.get(msg.roomId);
         touchRoom(room);
-        if (!room || !room.game) return;
-        if (room.status === 'paused') return send(ws, { type: 'error', message: '牌局已封盘，先恢复再出牌' });
+        // 拒绝路径也回执（ok:false），让前端立即解锁而不是等 15s。
+        // 注意：error 消息仍照发（老客户端靠它提示），ack 是新增的第 4 条路径。
+        if (!room || !room.game) {
+          ackAction(ws, msg, 'play', false, '房间不存在或牌局未开始');
+          return;
+        }
+        if (room.status === 'paused') {
+          ackAction(ws, msg, 'play', false, '牌局已封盘，先恢复再出牌');
+          return send(ws, { type: 'error', message: '牌局已封盘，先恢复再出牌' });
+        }
         const seat = room.seatOf(ws.userId);
-        if (seat < 0) return send(ws, { type: 'error', message: '你不在桌上' });
+        if (seat < 0) {
+          ackAction(ws, msg, 'play', false, '你不在桌上');
+          return send(ws, { type: 'error', message: '你不在桌上' });
+        }
         cancelTurnTimer(room, seat);   // 手动出牌，取消本回合托管
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
         const res = play(room.game, seat, msg.cards, 'play');
         if (!res.ok) {
           logSlowOp('play_cards.reject', __t0, { roomId: msg.roomId, seat, err: res.error });
+          ackAction(ws, msg, 'play', false, res.error);
           return send(ws, { type: 'error', message: res.error });
         }
         captureHumanAction({ roomId: msg.roomId, seat, action: 'play', cards: msg.cards, suggestion: servedSug });
         afterAction(room, res);
+        ackAction(ws, msg, 'play', true);
         logSlowOp('play_cards', __t0, { roomId: msg.roomId, seat, cards: (msg.cards || []).length });
         break;
       }
@@ -415,19 +437,30 @@ function handleMessage(ws, msg) {
         const __t0 = performance.now();
         const room = lobby.get(msg.roomId);
         touchRoom(room);
-        if (!room || !room.game) return;
-        if (room.status === 'paused') return;
+        if (!room || !room.game) {
+          ackAction(ws, msg, 'pass', false, '房间不存在或牌局未开始');
+          return;
+        }
+        if (room.status === 'paused') {
+          ackAction(ws, msg, 'pass', false, '牌局已封盘，先恢复再出牌');
+          return;
+        }
         const seat = room.seatOf(ws.userId);
-        if (seat < 0) return;
+        if (seat < 0) {
+          ackAction(ws, msg, 'pass', false, '你不在桌上');
+          return;
+        }
         cancelTurnTimer(room, seat);   // 手动不要，取消本回合托管
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
         const res = play(room.game, seat, null, 'pass');
         if (!res.ok) {
           logSlowOp('pass.reject', __t0, { roomId: msg.roomId, seat, err: res.error });
+          ackAction(ws, msg, 'pass', false, res.error);
           return send(ws, { type: 'error', message: res.error });
         }
         captureHumanAction({ roomId: msg.roomId, seat, action: 'pass', cards: null, suggestion: servedSug });
         afterAction(room, res);
+        ackAction(ws, msg, 'pass', true);
         logSlowOp('pass', __t0, { roomId: msg.roomId, seat });
         break;
       }
