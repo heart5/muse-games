@@ -4,7 +4,7 @@
 import { createGame, play, PHASE } from '../games/guandan/game.js';
 import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
 import { setRng } from '../games/guandan/foundation/rng.js';
-import { solveEndgame, ENDGAME_STATS } from '../games/guandan/endgame.js';
+import { solveEndgame, ENDGAME_STATS } from '../games/guandan/foundation/endgame.js';
 import { buildDeck } from '../games/guandan/rules.js';
 
 for (const t of [1, 2, 3, 4, 5]) if (CFG[t]) CFG[t].mctsBudget = 1e9;

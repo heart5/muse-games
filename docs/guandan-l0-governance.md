@@ -68,7 +68,7 @@
 **日常三条命令**：
 ```bash
 node tools/check_contract.mjs        # 契约 14/14
-node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 58/58）
+node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 67/67）
 node tools/baseline.mjs --games 120  # 确定性基线 + 权威值断言
 ```
 

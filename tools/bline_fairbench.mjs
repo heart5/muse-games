@@ -9,7 +9,7 @@ import { createGame, play, PHASE } from '../games/guandan/game.js';
 import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
 import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 import { setRng } from '../games/guandan/foundation/rng.js';
-import { createBelief, updateBelief, probOpponentCanBeat } from '../games/guandan/belief.js';
+import { createBelief, updateBelief, probOpponentCanBeat } from '../games/guandan/foundation/belief.js';
 import { identify, canBeat } from '../games/guandan/identify.js';
 import { parseCardId } from './vnet/replay_features.mjs';
 import { featB35, BDIMS } from './bline_feat.mjs';

@@ -8,7 +8,7 @@
 import { createGame, play, PHASE } from '../games/guandan/game.js';
 import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
 import { setRng } from '../games/guandan/foundation/rng.js';
-import { createBelief, updateBelief, probOpponentCanBeat, likelyHasBomb } from '../games/guandan/belief.js';
+import { createBelief, updateBelief, probOpponentCanBeat, likelyHasBomb } from '../games/guandan/foundation/belief.js';
 import { identify, canBeat } from '../games/guandan/identify.js';
 import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 
