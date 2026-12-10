@@ -6,9 +6,10 @@
 // 观测位：四家 AI 都记录（每家每次决策一行），不参与任何决策
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng } from '../games/guandan/ai.js';
+import { decide } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { identify } from '../games/guandan/identify.js';
-import { CFG } from '../games/guandan/ai.js';
+import { CFG } from '../games/guandan/engines/v1/decision.js';
 
 // 关闭 MCTS 时间预算：否则同 seed 会因机器负载跑到不同世界数，
 // 数据集既不可复现，也无法校验「记录 action == 重放 decide」。

@@ -3,7 +3,7 @@
 // P1 只做确定性读数（不猜牌、不用 belief）：阶段、手数差、报牌、贡还窗口。
 // 后续 P2 在此扩展对手画像（接 belief.js），P3 扩展炸弹时机。
 // 全部纯函数：输入 game/seat，输出新对象，不改 game。
-import { estimateHands } from '../../ai.js';
+import { estimateHands } from '../../foundation/enumeration.js';
 import { naturalValue } from '../../rules.js';
 
 // 队伍约定：0/2 一队，1/3 一队（与 computeResult 一致）

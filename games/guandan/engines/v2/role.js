@@ -16,7 +16,7 @@
 //   R2 主攻领出后队友读势：主攻小单张试探 → 助攻用大牌封顶防对手 cheap 跟
 //      （2026-12-03 检索：下家出牌对家过 → 大牌封堵防谁打谁收）。
 //      P2 先不做 R2（依赖对手意图推断，易过拟合），只做 R1 + 角色日志。
-import { estimateHands } from '../../ai.js';
+import { estimateHands } from '../../foundation/enumeration.js';
 import { partnerOf } from './situ.js';
 
 /**

@@ -25,7 +25,8 @@ import { createInterface } from 'node:readline';
 import { dirname } from 'node:path';
 import { createGame, PHASE } from '../../games/guandan/game.js';
 import { applyMove, clonePlaying } from './fastgame.mjs';
-import { decide, setRng } from '../../games/guandan/ai.js';
+import { decide } from '../../games/guandan/engines/v1/decision.js';
+import { setRng } from '../../games/guandan/foundation/rng.js';
 
 const arg = (k, d) => {
   const i = process.argv.indexOf(`--${k}`);

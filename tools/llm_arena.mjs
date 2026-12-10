@@ -6,7 +6,8 @@
 // tier 'llm' 的座位用 await decideLLM（异步）；其余用 decide(game,seat,tier)。
 // 混合触发（成本关键）：只有「领出」或「我方手牌≤10」才调 LLM，其余跟牌直接用 tier3。
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng } from '../games/guandan/ai.js';
+import { decide } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { decideLLM } from '../games/guandan/ai_llm.js';
 
 const N = Number(process.argv[2] || 2);

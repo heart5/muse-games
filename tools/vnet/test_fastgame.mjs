@@ -1,6 +1,7 @@
 // 等价性校验：fastgame.applyMove 与 game.play 必须产出完全相同的局面与名次
 import { createGame, play as gamePlay, PHASE } from '../../games/guandan/game.js';
-import { decide, setRng } from '../../games/guandan/ai.js';
+import { decide } from '../../games/guandan/engines/v1/decision.js';
+import { setRng } from '../../games/guandan/foundation/rng.js';
 import { applyMove } from './fastgame.mjs';
 
 function seedRng(seed) {

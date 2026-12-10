@@ -12,7 +12,7 @@
 export { PHASE, createGame, play, submitTribute, aiTributeCard } from './game.js';
 
 // ── 决策（v1 引擎底座）────────────────────────────
-export { decide } from './ai.js';
+export { decide } from './engines/v1/decision.js';
 
 // ── 引擎工厂与三轴决策入口 ────────────────────────
 export { getEngine, listEngines, decideWith, decideWithAxes } from './engines/index.js';

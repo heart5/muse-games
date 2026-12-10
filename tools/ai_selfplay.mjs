@@ -11,7 +11,7 @@
 //       这样 tier_report 能按 ai_tier 统计，且不会和真人房间混在一起。
 
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide } from '../games/guandan/ai.js';
+import { decide } from '../games/guandan/engines/v1/decision.js';
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {

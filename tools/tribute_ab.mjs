@@ -11,7 +11,8 @@
 // 用法：node tools/tribute_ab.mjs --games 400 --tier 4
 //       node tools/tribute_ab.mjs --games 40 --tier 4 --selfcheck
 import { createGame, play, submitTribute, aiTributeCard, PHASE } from '../games/guandan/game.js';
-import { decide, setRng } from '../games/guandan/ai.js';
+import { decide } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { decideWith } from '../games/guandan/engines/index.js';
 import { chooseTributeAction } from '../games/guandan/tribute.js';
 import { makeSeedRng, collideSeed } from './eval_core.mjs';

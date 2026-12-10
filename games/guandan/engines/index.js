@@ -1,6 +1,6 @@
 // 引擎注册表：把「引擎」变成可按 id 点名的对象。
 // v1 磐石（搜索驱动，冻结基线）与 v2 谋定（知识驱动，P1）并列可选。
-import * as v1 from './v1.js';
+import * as v1 from './v1/index.js';
 import * as v2 from './v2.js';
 // R2 重构：v3net 已判死（治理简报 §28），注销 registry；代码仅在 legacy/pre-genesis tag 中留档。
 import { strengthToTier, resolveStyleKnobs } from '../capabilities.js';

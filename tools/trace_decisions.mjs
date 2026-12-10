@@ -9,7 +9,8 @@
 // 输出: 控制台汇总 + data/vnet/trace_decisions.jsonl（每局一行）
 
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 
 // 关闭时间预算，保证可复现
 for (const t of [1, 2, 3, 4, 5]) if (CFG[t]) CFG[t].mctsBudget = 1e9;

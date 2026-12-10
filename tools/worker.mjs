@@ -24,7 +24,7 @@ const noTimeBudget = !process.argv.includes('--time-budget');  // 默认关时�
 if (process.argv.includes('--sub')) {
   // 对齐 tier_arena.mjs：把 mctsBudget 强制设大，避免同 seed 因机器负载跑出不同世界数
   if (noTimeBudget) {
-    const { CFG } = await import('../games/guandan/ai.js');
+    const { CFG } = await import('../games/guandan/engines/v1/decision.js');
     for (const t of [1, 2, 3, 4, 5]) {
       if (CFG[t]) CFG[t].mctsBudget = 1e9;
     }

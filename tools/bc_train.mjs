@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync, createWriteStream } from 'node:fs';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { enumeratePlays, estimateHands } from '../games/guandan/ai.js';
+import { enumeratePlays, estimateHands } from '../games/guandan/foundation/enumeration.js';
 import { identify } from '../games/guandan/identify.js';
 import { buildDeck } from '../games/guandan/rules.js';
 import { powerOf } from '../games/guandan/evaluation.js';

@@ -1,30 +1,8 @@
 {
-  "version": "1.0",
-  "date": "2026-12-09",
-  "note": "受保护模块与共享服务的 SHA-256 契约；P1-2 贡还上移后 20 项（新增 tribute.js）。改动须先声明、附证据、更新本文件。见 docs/guandan-l0-governance.md；A2 跟改（12-09）更新 endgame.js / compo.js 两项哈希，见 reports/game-experiment-governance.md",
+  "version": "1.1",
+  "date": "2026-12-10",
+  "note": "受保护模块与共享服务的 SHA-256 契约；引擎解耦重构后 14 项——只锁基础设施（原底座 10 + foundation 客观能力 4）。v1/v2 引擎文件全部移出契约，由引擎自有 A/B 门禁负责。见 docs/guandan-l0-governance.md。",
   "files": {
-    "games/guandan/ai_mcts.js": {
-      "level": "P-1",
-      "role": "v1 搜索核心（受保护参考实现）",
-      "sha256": "25c7334aef156d80fd1a9e0d44c7f96eca2ccf359d639594cd5a9c05fc6305a9",
-      "note": "2026-12-08 P1-switch-prune：删除 GD_ROLLOUT_MULTI（中性 50.0%/400对）和 GD_BOMB_TIMING（负收益 45.4%/240局）两段已定论死代码；默认关从未生效，生产行为零变化，20 局同 seed 逐字节一致。见 reports/game-p1-engine.md"
-    },
-    "games/guandan/ai.js": {
-      "level": "P-1",
-      "role": "v1/v2 共用决策底座",
-      "sha256": "3a642b08bbbb27b37c973120f00a8a52553bf404b04bf05a74208ca4c1e9d0f0"
-    },
-    "games/guandan/belief.js": {
-      "level": "P-1",
-      "role": "v1/v2 共用信念底座",
-      "sha256": "50a900f13dfabec1e65b0ac802bbab036ab9f8252a4cfa89836321cb18e8371d"
-    },
-    "games/guandan/endgame.js": {
-      "level": "P-1",
-      "role": "v1/v2 共用残局求解",
-      "sha256": "4a9abb5844573a5cf4579d9f9d0de0f2a519fa22f925bf65937a9edcd100ef7e",
-      "note": "A2 跟改（2026-12-09）：删顶层 NODE_BUDGET const，solveEndgame/solveEndgame2 内每次调用读 GD_EG_NODE_BUDGET；固定节点预算算法不变，确定性 12/12 复验通过。见 reports/game-experiment-governance.md"
-    },
     "games/guandan/evaluation.js": {
       "level": "P-2",
       "role": "L0 唯一牌力出口",
@@ -39,38 +17,7 @@
       "level": "P-2",
       "role": "牌型识别（67/67 门禁）",
       "sha256": "2878665509b967cd203f82d0ec157b9b25b1f98295af47e852f89ee3f67f9888",
-      "note": "2026-12-10：① detectTriplePair 去 Map 插入顺序依赖（枚举所有三张+对子组合，取三张 power 最大者，同 power 按自然序 tie-break）。② 规则补正（用户确认）：三带对可带对小王/对大王（牌点相同=合法对子），禁大王+小王混搭（牌点不同），百搭不可配王（detectSameRank/detectTriplePair 均拒）。identify 单测 58→64→67。"
-    },
-    "games/guandan/engines/v2/featB35.js": {
-      "level": "P-2",
-      "role": "B 线特征牌力兼容别名",
-      "sha256": "1c12cf894efcca42a7c04ab5e156182cddfaf4366ece15000efd0573ff6f2596"
-    },
-    "games/guandan/engines/v2.js": {
-      "level": "P-2",
-      "role": "v2 引擎入口（双端已对齐）",
-      "sha256": "fd2f021f70ddf8d6bf623018aeaab2b57351897988b12f863bb48d7a0d699da4"
-    },
-    "games/guandan/engines/v2/compo.js": {
-      "level": "P-2",
-      "role": "v2 组牌层（双端已对齐）",
-      "sha256": "d237a82a8efa22462bde8a707beaeee6814efa6ea98cc8edffed2201d3ee0137",
-      "note": "A2 跟改（2026-12-09）：删顶层 C_RULES const，scoreLeads 内逐决策读 GD_V2_C1~C4；同进程切值探针生效。见 reports/game-experiment-governance.md"
-    },
-    "games/guandan/engines/v2/role.js": {
-      "level": "P-2",
-      "role": "v2 角色层（双端已对齐）",
-      "sha256": "5ebbf4599cf80caae03a14ad62989cf0332c62b014639f7b8f577ac05a25d929"
-    },
-    "games/guandan/engines/v2/mlbel.js": {
-      "level": "P-2",
-      "role": "v2 ML 信念层（双端已对齐）",
-      "sha256": "1d3738ee7f7b0f13f827a9fe4418b0897250f8ff10b924376107d9d40164267f"
-    },
-    "tools/bc_runtime.mjs": {
-      "level": "P-2",
-      "role": "BC 推理运行时（牌力已转调 evaluation）",
-      "sha256": "0232729bd1e3187e73e1ad0700f0aa40dc2c9ca28f8ee4592df9839b54481efe"
+      "note": "2026-12-10：detectTriplePair 去 Map 顺序依赖 + 三带对规则补正；identify 单测 58→64→67。"
     },
     "games/guandan/actions.js": {
       "level": "P-2",
@@ -87,25 +34,49 @@
       "role": "L0 能力/风格契约 schema",
       "sha256": "3c4a9a9d89d99cef7b59234b5e83ef3ac14c4c2ff0a962a5287a2f6fea329f46"
     },
-    "games/guandan/engines/index.js": {
-      "level": "P-2",
-      "role": "引擎注册表（仅 v1/v2 + decideWithAxes 预留）",
-      "sha256": "cb8af782b2de904f5959b220e09d8bfc78d506299eb7e809fe32d0bec41e903d"
-    },
     "games/guandan/game.js": {
       "level": "P-2",
       "role": "对局状态机（规则层核心）",
       "sha256": "55dd50e5a420d739d83dad6543b2e377259886c0a07b735881b80e63c54a83e3"
     },
-    "games/guandan/engines/v1.js": {
-      "level": "P-2",
-      "role": "v1 磐石 facade（默认生产引擎；P1-2 新增默认关的贡还策略口）",
-      "sha256": "39d1f17c7c1e4c3e3006d900aeccab62681f8d42681ab6eb3d46aa5b53c261a0"
-    },
     "games/guandan/tribute.js": {
       "level": "P-2",
       "role": "L0 共享贡还策略（P1 阶段 2 从 v2/trib.js 上移，v1/v2 共用）",
       "sha256": "70c1ecf140d7089b7ccb894f06ae1fbb85012797413461c7b789964118b911eb"
+    },
+    "tools/bc_runtime.mjs": {
+      "level": "P-2",
+      "role": "BC 推理运行时（牌力已转调 evaluation）",
+      "sha256": "8fd74f2b21174415435762ad1aed8d629b09ac3a9a58543f2b79cc3812638493"
+    },
+    "games/guandan/engines/index.js": {
+      "level": "P-2",
+      "role": "引擎注册表（仅 v1/v2 + decideWithAxes 预留）",
+      "sha256": "4e7d1b9f383136d98070a00d811be545a639886bfe924433d20905195337287e"
+    },
+    "games/guandan/foundation/rng.js": {
+      "level": "P-1",
+      "role": "L0 可复现 RNG 单例（setRng/rnd/TIERS；decide 与工具共用）",
+      "sha256": "11ffae81070a13155b815a4ab42fa0392d629d352a0cdc5f5f72df3c55ba9f96",
+      "note": "2026-12-10 引擎解耦重构：从 ai.js 原样迁出，函数体逐字节不变。"
+    },
+    "games/guandan/foundation/enumeration.js": {
+      "level": "P-1",
+      "role": "L0 客观牌能力（enumeratePlays/estimateHands/牌计数）",
+      "sha256": "91d8db7f7281c85edde33e3702fd64f895d0de6c83980f63fc8942f69862fa68",
+      "note": "2026-12-10 引擎解耦重构：从 ai.js 原样迁出；客观函数快照哈希 99ee94df… 与基线一致。"
+    },
+    "games/guandan/foundation/endgame.js": {
+      "level": "P-1",
+      "role": "L0 共享残局求解（目标函数纯事实）",
+      "sha256": "c6d64e4608c96781fed6bdf619c542da8770ce61d4afd143486233623c4abb1f",
+      "note": "2026-12-10 引擎解耦重构：从 games/guandan/endgame.js 迁入，仅 import 改指 ./enumeration.js。"
+    },
+    "games/guandan/foundation/belief.js": {
+      "level": "P-1",
+      "role": "L0 概率事实推断（无 v1 偏好）",
+      "sha256": "b8a7baeb83259d0666d8923f0a37723f855c7d0c29bc3835cacdca415946d673",
+      "note": "2026-12-10 引擎解耦重构：从 games/guandan/belief.js 迁入，仅 import 路径调整。"
     }
   }
 }

@@ -1,7 +1,7 @@
 // 平衡区组循环赛：每个 seed 跑 5 局，各局轮空一个档位，
 // 让 1~5 档在「对手组合」上尽量公平，最后按平均名次排序。
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide } from '../games/guandan/ai.js';
+import { decide } from '../games/guandan/engines/v1/decision.js';
 
 const N = Number(process.argv[2] || 30);
 const BASE = Number(process.argv[3] || 1300000);

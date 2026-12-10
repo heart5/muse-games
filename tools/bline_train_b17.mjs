@@ -3,7 +3,7 @@
 // 用法: node tools/bline_train_b17.mjs <数据.jsonl> [epochs默认20]
 import { buildDeck } from '../games/guandan/rules.js';
 import { powerOf } from '../games/guandan/evaluation.js';
-import { enumeratePlays } from '../games/guandan/ai.js';
+import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 import { canBeat } from '../games/guandan/identify.js';
 import { parseCardId } from './vnet/replay_features.mjs';
 import { createReadStream } from 'node:fs';

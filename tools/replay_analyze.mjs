@@ -2,7 +2,7 @@
 // 用法(node 24): node tools/replay_analyze.mjs [dbPath] [outJson]
 import { DatabaseSync } from 'node:sqlite';
 import { PHASE } from '../games/guandan/game.js';
-import { enumeratePlays } from '../games/guandan/ai.js';
+import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 import { canBeat } from '../games/guandan/identify.js';
 import { inferLevel, inferDealer, levelRank } from '../games/guandan/actions.js';
 import { createReplay, ReplayCursor } from '../games/guandan/replay.js';

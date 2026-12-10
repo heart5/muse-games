@@ -2,7 +2,7 @@
 // AI 失误模式分析（只读回放）：不顶牌（领出最小被下家顺）/ 队友抢牌权
 // 用法: node tools/_ai_mistake_patterns.mjs <dbPath> <outJson>
 import { DatabaseSync } from 'node:sqlite';
-import { enumeratePlays } from '../games/guandan/ai.js';
+import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 import { inferLevel, inferDealer, levelRank, isPartnerSteal, isNextSeat } from '../games/guandan/actions.js';
 import { createReplay, ReplayCursor } from '../games/guandan/replay.js';
 

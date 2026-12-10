@@ -6,9 +6,10 @@
 //   GEN_COMPACT=0 全量记录；老师固定 tier5，mctsBudget=1e9 保证可复现。
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng } from '../games/guandan/ai.js';
+import { decide } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { identify } from '../games/guandan/identify.js';
-import { CFG } from '../games/guandan/ai.js';
+import { CFG } from '../games/guandan/engines/v1/decision.js';
 import { bcDecide } from './bc_runtime.mjs';
 
 if (process.env.GEN_TIMEBUDGET !== '1') {

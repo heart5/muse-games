@@ -9,7 +9,7 @@ try { fs.unlinkSync(DB); } catch { }
 process.env.DB_PATH = DB;
 
 const { lobby, recordMatch } = await import('../platform/ws.js');
-const { decide } = await import('../games/guandan/ai.js');
+const { decide } = await import('../games/guandan/engines/v1/decision.js');
 const { play, PHASE } = await import('../games/guandan/game.js');
 
 for (let i = 0; i < M; i++) {

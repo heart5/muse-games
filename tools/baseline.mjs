@@ -50,7 +50,7 @@ function codeHash() {
     return execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
   } catch {
     const h = createHash('sha1');
-    for (const d of ['games/guandan/evaluation.js', 'games/guandan/ai.js', 'tools/arena_core.mjs', 'tools/cluster.mjs']) {
+    for (const d of ['games/guandan/evaluation.js', 'games/guandan/engines/v1/decision.js', 'games/guandan/foundation/enumeration.js', 'tools/arena_core.mjs', 'tools/cluster.mjs']) {
       try { h.update(readFileSync(join(ROOT, d))); } catch { /* 文件缺失跳过 */ }
     }
     return 'src-' + h.digest('hex').slice(0, 12);

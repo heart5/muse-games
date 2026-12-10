@@ -6,7 +6,9 @@
 // 采样口径复刻 belief_bench：每个决策前，取张数最多的一手领出候选，问两家对手能否压住。
 // 用法: node tools/bline_fairbench.mjs [局数=100] [模型权重.json 可省→现训]
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG, enumeratePlays } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { createBelief, updateBelief, probOpponentCanBeat } from '../games/guandan/belief.js';
 import { identify, canBeat } from '../games/guandan/identify.js';
 import { parseCardId } from './vnet/replay_features.mjs';

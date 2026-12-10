@@ -562,7 +562,7 @@ if (E2E) {
   // 关键：v1 决策的默认随机源是 Math.random()（prod 对局本就如此，不是 bug）。
   // 要比对「建议 == 决策函数直接算的那一手」，必须固定随机源并在**同一局对象**上对照，
   // 否则两次调用（甚至两局同 seed）都会不同 —— 这是 rng 序列，不是逻辑差异。
-  const v1mod = await import('../games/guandan/engines/v1.js');
+  const v1mod = await import('../games/guandan/engines/v1/index.js');
   const seededRng = (seed) => {
     let a = seed >>> 0;
     return () => {                       // mulberry32：确定性、与引擎内部用法无关

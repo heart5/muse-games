@@ -10,7 +10,7 @@
 // 用法: node tools/v2_ab_test.mjs [局数，默认120] [--layers compo,role]
 import { createGame, play, submitTribute, aiTributeCard, PHASE } from '../games/guandan/game.js';
 import { decideWith, getEngine } from '../games/guandan/engines/index.js';
-import { setRng } from '../games/guandan/ai.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 
 // 必须清掉 env：否则 layerOn 会以 env 为准，忽略 __setLayers
 delete process.env.GD_V2_COMPO;

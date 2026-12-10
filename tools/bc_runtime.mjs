@@ -1,7 +1,7 @@
 // BC 策略网推理器：供 arena 对战使用（<1ms/决策）
 // 与 bc_train.mjs 的特征构造严格同构（这是硬要求——§25 续 8 的教训）。
 import { readFileSync, existsSync } from 'node:fs';
-import { enumeratePlays, estimateHands } from '../games/guandan/ai.js';
+import { enumeratePlays, estimateHands } from '../games/guandan/foundation/enumeration.js';
 import { buildDeck } from '../games/guandan/rules.js';
 import { powerOf } from '../games/guandan/evaluation.js';
 

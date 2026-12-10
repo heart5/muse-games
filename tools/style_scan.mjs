@@ -38,7 +38,8 @@ const GRID = {
 
 // ── 子进程：对一条样本跑空覆盖 + 全部候选 ─────────────────────────
 if (process.argv.includes('--sub')) {
-  const { decide, setRng } = await import('../games/guandan/ai.js');
+  const { decide } = await import('../games/guandan/engines/v1/decision.js');
+  const { setRng } = await import('../games/guandan/foundation/rng.js');
   const sample = JSON.parse(process.argv[process.argv.indexOf('--sub') + 1]);
   const tier = Number(process.argv[process.argv.indexOf('--sub') + 2]);
   const parseCardId = (id) => {

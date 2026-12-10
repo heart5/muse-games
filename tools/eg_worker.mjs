@@ -37,7 +37,8 @@ if (process.argv.includes('--arm')) {
   const OFFV = on === '0' ? '1' : '0';
   if (flag && arm !== 'heur') process.env[flag] = arm === 'on' ? on : OFFV;
   const { createGame, play, PHASE } = await import('../games/guandan/game.js');
-  const { decide, setRng, CFG } = await import('../games/guandan/ai.js');
+  const { decide, CFG } = await import('../games/guandan/engines/v1/decision.js');
+  const { setRng } = await import('../games/guandan/foundation/rng.js');
   const { solveEndgame, ENDGAME_STATS } = await import('../games/guandan/endgame.js');
   const { buildDeck } = await import('../games/guandan/rules.js');
   for (const t of [1, 2, 3, 4, 5]) if (CFG[t]) CFG[t].mctsBudget = 1e9;   // 确定性口径（铁律 11）

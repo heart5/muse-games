@@ -24,7 +24,8 @@
 // 大样本（90 组）用于修复期排查，不必每次跑。
 
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { makeSeedRng, arenaSeed } from './eval_core.mjs';
 
 // 与确定性基线同口径：关闭 MCTS 时间预算（消掉机器负载抖动的最后入口）

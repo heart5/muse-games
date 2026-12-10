@@ -1,6 +1,7 @@
 // 重新跑一次，但这次只关注：势能变化最大（掉得最狠）的那些步，是什么 source、在哪个阶段
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 for (const t of [1,2,3,4,5]) if (CFG[t]) CFG[t].mctsBudget = 1e9;
 function seedRng(seed){let a=(seed>>>0)||1;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
 const potential=(g)=>((g.hands[1]||[]).length+(g.hands[3]||[]).length)-((g.hands[0]||[]).length+(g.hands[2]||[]).length);

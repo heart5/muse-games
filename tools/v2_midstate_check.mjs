@@ -4,8 +4,9 @@
 //
 // 用法: node tools/v2_midstate_check.mjs [局数，默认200]
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG } from '../games/guandan/ai.js';
-import { estimateHands } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
+import { estimateHands } from '../games/guandan/foundation/enumeration.js';
 
 for (const t of [1, 2, 3, 4, 5]) if (CFG[t]) CFG[t].mctsBudget = 1e9;
 

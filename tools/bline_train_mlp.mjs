@@ -2,7 +2,7 @@
 // 输入用 35 维 v2 特征（复用 b17v2 的特征函数，内联复制避免耦合）。
 import { buildDeck } from '../games/guandan/rules.js';
 import { powerOf } from '../games/guandan/evaluation.js';
-import { enumeratePlays } from '../games/guandan/ai.js';
+import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 import { canBeat } from '../games/guandan/identify.js';
 import { parseCardId } from './vnet/replay_features.mjs';
 import { createReadStream, writeFileSync } from 'node:fs';

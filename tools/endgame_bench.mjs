@@ -2,7 +2,8 @@
 // 同时统计残局触发率（正常对局里有多少决策点满足残局前提）。
 // 用法: node tools/endgame_bench.mjs
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { solveEndgame, ENDGAME_STATS } from '../games/guandan/endgame.js';
 import { buildDeck } from '../games/guandan/rules.js';
 

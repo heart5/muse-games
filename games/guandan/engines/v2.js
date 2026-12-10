@@ -10,8 +10,10 @@
 //
 // P2 计划：组牌规划 compo.js + 角色分工 role.js；
 // P3 计划：playbook.js 技巧库 + tempo.js 炸弹时机。
-import { decide as tier2Decide, setRng, enumeratePlays } from '../ai.js';
-import { solveEndgame, solveEndgame2 } from '../endgame.js';
+import { fallbackDecide } from './v1/compat.js';
+import { setRng } from '../foundation/rng.js';
+import { enumeratePlays } from '../foundation/enumeration.js';
+import { solveEndgame, solveEndgame2 } from '../foundation/endgame.js';
 import { PHASE, aiTributeCard } from '../game.js';
 // P1-2：贡还上移 L0，统一经 decideTributeFor；v2/trib.js 仅保留 shim 供旧 import 兼容。
 import { decideTributeFor } from '../tribute.js';
@@ -105,7 +107,7 @@ export function decide(game, seat, tier = 2, styleKnobs) {
     // 改为便宜跟牌。只动 pass→play 一个决策维度，收益归因干净（§25）。
     // 插入点在 tier2 回落之前？不——需要 tier2 的 pass 结论，所以包在回落外层：
     if (layerOn('mlbel')) {
-      const t2 = tier2Decide(game, seat, tier, styleKnobs);
+      const t2 = fallbackDecide(game, seat, tier, styleKnobs);
       const ml = t2 ? mlFollow(game, seat, tier, t2.action === 'pass' ? 'pass' : { cards: t2.cards }) : null;
       if (ml) return ml;
       if (t2) return { ...t2, reason: '回落 tier2 启发式' };
@@ -121,12 +123,12 @@ export function decide(game, seat, tier = 2, styleKnobs) {
     // 3) 回落 core 启发式（跟牌/非改选场景，非法动作风险为零）
     // 2026-12-04 修 bug：原来硬编码 tier=2，导致传入的档位被忽略，
     // 「v2 档位3」实际跑的是 2 档逻辑，档位设置对 v2 完全无效。
-    const mv = tier2Decide(game, seat, tier, styleKnobs);
+    const mv = fallbackDecide(game, seat, tier, styleKnobs);
     if (mv) return { ...mv, reason: '回落 tier2 启发式' };
   }
 
   // 兜底（不应到达）
-  return tier2Decide(game, seat, tier, styleKnobs) || { action: 'pass' };
+  return fallbackDecide(game, seat, tier, styleKnobs) || { action: 'pass' };
 }
 
 // 贡还阶段专用口：生产 ws.js 的 AI 代选直接调它（不经 decide）。

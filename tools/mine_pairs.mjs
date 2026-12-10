@@ -16,7 +16,9 @@
 import { createReadStream, writeFileSync, appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, enumeratePlays, CFG } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { identify } from '../games/guandan/identify.js';
 
 // 关闭时间预算：保证同 seed 重放可复现（与 gen_dataset.mjs 同口径）

@@ -11,7 +11,8 @@
 // baseURL 可配置，默认走 8793。
 
 import { readFileSync } from 'node:fs';
-import { decide, enumeratePlays } from './ai.js';
+import { decide } from './engines/v1/decision.js';
+import { enumeratePlays } from './foundation/enumeration.js';
 
 function readToken() {
   try { return readFileSync('/root/workspace/.edge-gw-token', 'utf8').trim(); }

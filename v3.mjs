@@ -1,5 +1,6 @@
 import { createGame, play, PHASE } from './games/guandan/game.js';
-import { decide, setRng, CFG } from './games/guandan/ai.js';
+import { decide, CFG } from './games/guandan/engines/v1/decision.js';
+import { setRng } from './games/guandan/foundation/rng.js';
 import { setRolloutPolicy } from './games/guandan/ai_mcts.js';
 setRolloutPolicy('tier3');
 for (const t of [1,2,3,4,5]) CFG[t].mctsBudget=1e9;

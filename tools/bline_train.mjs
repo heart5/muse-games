@@ -4,7 +4,7 @@
 // 铁律8：真值只用对手真实手牌（opponentsHands），基线=多数类，不看 AUC。
 // 用法: node tools/bline_train.mjs [数据.jsonl] [测试局占比，默认0.2]
 import { buildDeck } from '../games/guandan/rules.js';
-import { enumeratePlays, } from '../games/guandan/ai.js';
+import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 import { identify, canBeat } from '../games/guandan/identify.js';
 import { parseCardId } from './vnet/replay_features.mjs';
 import { createReadStream } from 'node:fs';

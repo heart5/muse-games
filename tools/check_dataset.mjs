@@ -3,7 +3,8 @@
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 
 // 重放一致性检查必须关闭 MCTS 时间预算：
 // timeBudgetMs 让同 seed 因机器负载跑到不同世界数，tier5 同局面 5 次会得 5 个不同答案。

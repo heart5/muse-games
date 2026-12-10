@@ -2,7 +2,8 @@
 // 所有对局用固定种子区间，保证可复现、可切片。
 
 import { createGame, play, submitTribute, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { decideWith, getEngine } from '../games/guandan/engines/index.js';
 // P1-2：贡还统一走 L0 入口（与线上 ws.js / engine_run.mjs 同一路径）
 import { aiTributeCard } from '../games/guandan/game.js';

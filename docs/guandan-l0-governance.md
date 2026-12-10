@@ -12,13 +12,14 @@
 
 | 级别 | 文件 | 含义 | 改动流程 |
 |---|---|---|---|
-| P-1 受保护核心 | `games/guandan/ai_mcts.js`（v1 搜索核心） | 不再"绝不可改"；是回归价值最高的参考实现 | 事前声明 → 备份 → 同口径 A/B（≥400 局/配对镜像/空对照/归属自检）→ 双端门禁 → 更新 L0_CONTRACT |
-| P-1 受保护核心 | `games/guandan/ai.js`、`belief.js`、`endgame.js`（v1/v2 共用底座） | 改动对双引擎同时可见 | 事前声明"已读，将改" → 评估 v1/v2 双向影响 → 同口径验证 → 更新契约 |
-| P-2 共享服务 | `evaluation.js`、`rules.js`、`identify.js`、`actions.js`、`replay.js`、`capabilities.js`、`game.js`、`engines/index.js`、`engines/v1.js`、`engines/v2*`、`featB35.js`、`tools/bc_runtime.mjs` | L0 唯一出口，全局转调 | 数值口径逐字等价验证 + identify 58/58；任何量纲变更须全局审计 |
+| P-1 受保护核心 | `games/guandan/foundation/{rng,enumeration,endgame,belief}.js`（L0 客观底座） | 不再"绝不可改"；两引擎共用、对 v1 零 import，是回归价值最高的客观能力底座 | 事前声明"已读，将改" → 评估 v1/v2 双向影响 → 同口径验证 → 更新 L0_CONTRACT |
+| P-2 共享服务 | `evaluation.js`、`rules.js`、`identify.js`、`actions.js`、`replay.js`、`capabilities.js`、`game.js`、`tribute.js`、`tools/bc_runtime.mjs`、`engines/index.js`（引擎注册表） | L0 唯一出口，全局转调 | 数值口径逐字等价验证 + identify 58/58；任何量纲变更须全局审计 |
+| P-3 普通（引擎文件，不在契约） | `engines/v1/{index,decision,ai_mcts,compat}.js`、`engines/v2.js`、`engines/v2/{situ,compo,role,mlbel,featB35,trib}.js` | 引擎自有 A/B 门禁负责，不进 L0 契约；v1/v2 独立发展 | 走引擎自有 A/B 门禁；`compat.js`（v2 借 decide 的临时桥）待 v2 长出自有决策核心后删除 |
 | P-3 普通 | 其余游戏/工具文件 | 常规开发 | 常规 code review + 门禁 |
 | 已删除 | `engines/v3net.js`、`tools/arena.mjs`、`tools/tier_arena.mjs`、`tools/legacy/ai_legacy.js` | R2/R3 重构移除 | 仅存于 tag `legacy/pre-genesis`；禁止复活 |
 
-> 契约现覆盖 **20 个文件**（`node tools/check_contract.mjs` 双端须 20/20）。新增 L0 模块请同步纳入契约。
+> 引擎解耦重构后，L0 契约缩为 **14 个文件 = 原底座 10 项 + foundation 客观能力 4 项**，只锁基础设施
+> （`node tools/check_contract.mjs` 双端须 14/14）。v1/v2 引擎文件已全部移出契约，由引擎自有 A/B 门禁负责。新增 L0 模块请同步纳入契约。
 
 **旧表述作废**：`ai_mcts.js 冻结，绝不可改`、`ai.js/belief.js/endgame.js 本轮不改`——这些是特定阶段的施工约束，不是永久架构定律。L0-finish 报告中的表述仅描述当期施工范围，不代表后续禁令。
 
@@ -66,7 +67,7 @@
 
 **日常三条命令**：
 ```bash
-node tools/check_contract.mjs        # 契约 20/20
+node tools/check_contract.mjs        # 契约 14/14
 node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 58/58）
 node tools/baseline.mjs --games 120  # 确定性基线 + 权威值断言
 ```
@@ -122,11 +123,11 @@ node tools/check_determinism.mjs --groups 30   # 大改动时加样本
 不进默认 `npm test`，改由 `npm run test:full` 承载。具体：
 
 ```bash
-npm test         # 单测 + 契约(20/20) + L0 模块(16/16)，≈1.2s，日常必跑
+npm test         # 单测 + 契约(14/14) + L0 模块(16/16)，≈1.2s，日常必跑
 npm run test:full  # 在 npm test 基础上追加确定性 12/12，改 P-1 文件后必跑
 ```
 
-> 改 P-1 受保护文件（`ai_mcts.js`/`ai.js`/`belief.js`/`endgame.js`）走完事前声明+A/B 后，
+> 改 P-1 受保护文件（`foundation/{rng,enumeration,endgame,belief}.js`）走完事前声明+A/B 后，
 > 提交前**必须**跑 `npm run test:full`，不能只跑 `npm test`。
 
 判定口径：对每组 `(seed, tiers)` 跑两遍完整对局，逐字节比较
@@ -271,7 +272,7 @@ new 行为 120 局 40.8%（偏差 4.9 PASS）。即该批 seed 下改不改都 F
 | 采集落盘 | `/home/baiyefeng/style-capture.jsonl`（独立文件，不碰 DB） |
 | 三风格行为 | **conservative ≠ balanced**；aggressive = balanced（仍空占位）。balanced 恒等 `{}` 未动 |
 | baseline 权威值 | 45.7%±5，**未修改**；窗口未放松 |
-| 门禁 | 契约 20/20、模块 16/16、确定性 12/12、平台 79/79、风格轴 29/29 |
+| 门禁 | 契约 14/14、模块 16/16、确定性 12/12、平台 79/79、风格轴 29/29 |
 | 进程 | 7001 生产 01:39:55 启动（晚于 01:36:52 提交）；**7002 测试仍是 21:26 旧进程，验证保守风格前须先重启** |
 
 ---
@@ -330,6 +331,10 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 
 > 来源：`grep -rhoP 'GD_[A-Z0-9_]+' --include='*.js' --include='*.mjs' . | sort -u`
 > 排除工具脚本占位符 `GD_X` 和一次性工具开关，共 **20 组**（部分参数开关合并）。
+> 位置列为 2026-12-08 扫描时的路径；引擎解耦重构（2026-12-10）后生产路径已改指
+> `engines/v1/decision.js`（GD_SEED_TIER/GD_STYLE_DEBUG）、`engines/v1/ai_mcts.js`（GD_MCTS_TIME_BUDGET）、
+> `engines/v1/index.js`（GD_V1_TRIBUTE）、`foundation/endgame.js`（GD_EG_NODE_BUDGET）；
+> 表中旧 `ai.js`/`endgame.js`/`engines/v1.js`/`ai_mcts.js` 为**重构前路径**（文件保留供历史基准，仍有相同开关）。
 
 | 分类 | 开关名 | 默认 | 位置 | 说明 |
 |---|---|---|---|---|

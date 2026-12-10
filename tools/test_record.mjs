@@ -6,7 +6,7 @@ process.env.DB_PATH = DB;
 
 const { lobby } = await import('../platform/ws.js');
 const { recordMatch } = await import('../platform/ws.js');
-const { decide } = await import('../games/guandan/ai.js');
+const { decide } = await import('../games/guandan/engines/v1/decision.js');
 const { pickTributeCard } = await import('../games/guandan/game.js');
 const { play, PHASE, submitTribute } = await import('../games/guandan/game.js');
 const db = (await import('../platform/db.js')).default;

@@ -11,7 +11,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { featB35, powerOf } from './featB35.js';
-import { enumeratePlays } from '../../ai.js';
+import { enumeratePlays } from '../../foundation/enumeration.js';
 import { canBeat } from '../../identify.js';
 
 let MODEL = null;

@@ -6,10 +6,11 @@
 //
 // 关键：真值用「对手真实手牌 + 真实 canBeat」算，绝不用信念自己的估计当真值。
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
 import { createBelief, updateBelief, probOpponentCanBeat, likelyHasBomb } from '../games/guandan/belief.js';
 import { identify, canBeat } from '../games/guandan/identify.js';
-import { enumeratePlays } from '../games/guandan/ai.js';
+import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 
 for (const t of [1, 2, 3, 4, 5]) if (CFG[t]) CFG[t].mctsBudget = 1e9;
 

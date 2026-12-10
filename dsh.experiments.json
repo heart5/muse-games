@@ -33,7 +33,7 @@
       "flag": "GD_ROLLOUT_MULTI",
       "default": "0",
       "on": "1",
-      "owner": "games/guandan/ai_mcts.js",
+      "owner": "games/guandan/engines/v1/ai_mcts.js",
       "engine": "v1",
       "readTiming": "per-decision",
       "arms": {
@@ -62,7 +62,7 @@
       "flag": "GD_SEED_TIER",
       "default": "3",
       "on": "3",
-      "owner": "games/guandan/ai.js",
+      "owner": "games/guandan/engines/v1/decision.js",
       "engine": "v1",
       "readTiming": "per-decision",
       "arms": {
@@ -90,7 +90,7 @@
       "flag": "GD_V1_TRIBUTE",
       "default": "0",
       "on": "1",
-      "owner": "games/guandan/engines/v1.js（策略实现 games/guandan/tribute.js）",
+      "owner": "games/guandan/engines/v1/index.js（策略实现 games/guandan/tribute.js）",
       "engine": "v1",
       "readTiming": "per-decision",
       "arms": {
@@ -393,7 +393,7 @@
       "flag": "GD_BOMB_TIMING",
       "default": "0",
       "on": "1",
-      "owner": "games/guandan/ai_mcts.js",
+      "owner": "games/guandan/engines/v1/ai_mcts.js",
       "engine": "v1",
       "readTiming": "per-decision",
       "arms": {
@@ -423,7 +423,7 @@
       "flag": "GD_STYLE_DEBUG",
       "default": "0",
       "on": "1",
-      "owner": "games/guandan/ai.js",
+      "owner": "games/guandan/engines/v1/decision.js",
       "engine": "v1",
       "readTiming": "module-load",
       "arms": {
@@ -450,7 +450,7 @@
       "flag": "GD_EG_NODE_BUDGET",
       "default": "6000",
       "on": "3000",
-      "owner": "games/guandan/endgame.js",
+      "owner": "games/guandan/foundation/endgame.js",
       "engine": "v1",
       "readTiming": "per-decision",
       "arms": {
@@ -588,7 +588,7 @@
       "flag": "GD_MCTS_TIME_BUDGET",
       "default": "0",
       "on": "1",
-      "owner": "games/guandan/ai_mcts.js",
+      "owner": "games/guandan/engines/v1/ai_mcts.js",
       "engine": "v1",
       "readTiming": "per-decision",
       "arms": {
@@ -643,7 +643,7 @@
       "flag": "GD_EG_MAX4",
       "default": "0",
       "on": "1",
-      "owner": "games/guandan/endgame.js",
+      "owner": "games/guandan/foundation/endgame.js",
       "engine": "v1",
       "readTiming": "per-decision",
       "arms": {

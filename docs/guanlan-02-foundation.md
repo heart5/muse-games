@@ -17,13 +17,21 @@
 | 回放 | `replay.js` | 对局重放、错牌分析，统一用 evaluation 牌力尺 |
 | 竞技场基线 | `arena_core.mjs` / `baseline.mjs` | 确定性配对镜像跑分 |
 | 能力声明 | `capabilities.js` | 风格旋钮清单、预设、归一化 |
+| 可复现 RNG | `foundation/rng.js` | `setRng`/`rnd`/`TIERS` 单例；decide 与工具共用（P-1） |
+| 客观牌能力 | `foundation/enumeration.js` | `enumeratePlays`/`estimateHands`/牌计数；客观函数快照哈希 `99ee94df…`（P-1） |
+| 共享残局求解 | `foundation/endgame.js` | 目标函数纯事实，目标态无墙上时钟（P-1） |
+| 概率事实推断 | `foundation/belief.js` | 无 v1 偏好的信念推断（P-1） |
+
+> 以上 foundation 四项是引擎解耦重构（2026-12-10）后新增的 L0 客观底座，对 `engines/v1/*` 零 import。
+> 决策逻辑（CFG/decide/decideWithCfg/shouldYieldToPartner/styleToTier）在 `engines/v1/decision.js`，引擎文件不在 L0 契约内。
 
 ## 三、契约机制（把铁律变成机器门禁）
 
-`games/guandan/L0_CONTRACT.json`：20 个文件的 SHA-256 + 保护级别。
+`games/guandan/L0_CONTRACT.json`：14 个文件的 SHA-256 + 保护级别（原底座 10 项 + foundation 新增 4 项，只锁基础设施；
+v1/v2 引擎文件已移出契约，由引擎自有 A/B 门禁负责）。
 
 ```bash
-node tools/check_contract.mjs        # 20/20，文件字节被改即 FAIL
+node tools/check_contract.mjs        # 14/14，文件字节被改即 FAIL
 node tools/check_l0_modules.mjs      # 16/16，含 identify 58/58
 ```
 
@@ -81,7 +89,7 @@ MCTS rollout 的模拟策略（`greedyMove`）**不消费风格旋钮**，固定
 ## 七、日常三门禁（起跑线确认）
 
 ```bash
-node tools/check_contract.mjs        # 20/20
+node tools/check_contract.mjs        # 14/14
 node tools/check_l0_modules.mjs      # 16/16
 node tools/check_determinism.mjs     # 12/12
 node tools/baseline.mjs --games 120  # 基线断言

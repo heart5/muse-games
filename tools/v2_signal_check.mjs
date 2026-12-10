@@ -8,8 +8,9 @@
 // 用法: node tools/v2_signal_check.mjs [局数，默认300]
 // 判据: |r| < 0.05 ≈ 无信息（v8-B/D 同款门槛），方向反常也要记录。
 import { createGame, play, PHASE } from '../games/guandan/game.js';
-import { decide, setRng, CFG } from '../games/guandan/ai.js';
-import { estimateHands, enumeratePlays } from '../games/guandan/ai.js';
+import { decide, CFG } from '../games/guandan/engines/v1/decision.js';
+import { setRng } from '../games/guandan/foundation/rng.js';
+import { estimateHands, enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 import { isWild, naturalValue } from '../games/guandan/rules.js';
 
 for (const t of [1, 2, 3, 4, 5]) if (CFG[t]) CFG[t].mctsBudget = 1e9;

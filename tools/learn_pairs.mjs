@@ -16,7 +16,7 @@
 import { readFileSync, createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { buildDeck } from '../games/guandan/rules.js';
-import { estimateHands } from '../games/guandan/ai.js';
+import { estimateHands } from '../games/guandan/foundation/enumeration.js';
 
 const SPLIT_SEED = 20261202;
 const LR = 0.05;

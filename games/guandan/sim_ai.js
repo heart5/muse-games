@@ -1,6 +1,6 @@
 // 三种风格 AI 对局测试
 import { createGame, play, PHASE } from './game.js';
-import { decide } from './ai.js';
+import { decide } from './engines/v1/decision.js';
 
 function runGame(seed, styles) {
   const players = [

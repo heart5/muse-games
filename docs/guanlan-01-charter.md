@@ -55,8 +55,9 @@ flowchart TD
 
 | 级别 | 范围 | 改动流程 |
 |---|---|---|
-| P-1 核心 | `ai_mcts.js` / `ai.js` / `belief.js` / `endgame.js` | 事前声明 → 备份 → 同口径 A/B（≥400 局/配对镜像/空对照/归属自检）→ 双端门禁 → 更新契约 |
+| P-1 核心 | `foundation/{rng,enumeration,endgame,belief}.js`（L0 客观底座） | 事前声明 → 备份 → 同口径 A/B（≥400 局/配对镜像/空对照/归属自检）→ 双端门禁 → 更新契约 |
 | P-2 共享 | `evaluation.js` / `rules.js` / `identify.js` / `capabilities.js` 等 | 逐字等价验证 + identify 58/58；量纲变更全局审计 |
+| P-3 引擎（不在契约） | `engines/v1/*` / `engines/v2.js` / `engines/v2/*` | 引擎解耦重构后移出 L0 契约，由引擎自有 A/B 门禁负责 |
 | P-3 普通 | 其余 | 常规 review + 门禁 |
 
 **铁律要点**（完整版见治理 §三）：

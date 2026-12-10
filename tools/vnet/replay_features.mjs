@@ -8,7 +8,7 @@
 // 不合法时退化为直接用 prevPlay.power 做阈值判定。
 
 import { identify } from '../../games/guandan/identify.js';
-import { estimateHands, enumeratePlays } from '../../games/guandan/ai.js';
+import { estimateHands, enumeratePlays } from '../../games/guandan/foundation/enumeration.js';
 import { isWild, buildDeck } from '../../games/guandan/rules.js';
 import { powerOf } from '../../games/guandan/evaluation.js';
 
