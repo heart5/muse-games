@@ -61,7 +61,9 @@ button.big { padding: 15px; font-size: 16px; }
   display: flex; align-items: center; gap: 10px; padding: 12px 16px;
   background: #13201a; border-bottom: 1px solid #1f2f27; flex-shrink: 0;
 }
-.brand { font-weight: 700; color: var(--gold); font-size: 15px; }
+.brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--gold); font-size: 15px; white-space: nowrap; }
+/* 贵酱圆形印章品牌徽标：与文字同行，不增加顶栏高度 */
+.brand-logo { width: 20px; height: 20px; object-fit: contain; flex: none; }
 .user { margin-left: auto; color: var(--muted); font-size: 13px; }
 .status { margin-left: auto; color: var(--muted); font-size: 12px; }
 /* 游客转正引导条：账户面板顶部的横向提示条，占一行、左对齐、可换行 */

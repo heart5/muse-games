@@ -41,6 +41,9 @@
 #view-table .topbar .status { margin-left: auto; font-size: 11px; }
 /* 网络诊断入口：复用 ghost small 按钮样式，收紧字号+不收缩，不新增顶栏高度 */
 #view-table .topbar .netdiag { flex-shrink: 0; padding: 3px 6px; font-size: 10px; opacity: .75; }
+/* 游戏页品牌徽标：默认比大厅小，给状态/按钮让位（须在窄屏媒体查询之前） */
+#view-table .topbar .brand { gap: 5px; }
+#view-table .topbar .brand-logo { width: 16px; height: 16px; }
 /* 窄屏：逐级隐藏引擎、风格，只留档位，摘要不挤占关键按钮 */
 @media (max-width: 540px) {
   .ts-mini .tsm-engine { display: none; }
@@ -49,12 +52,16 @@
   .ts-mini .tsm-style { display: none; }
   .ts-mini { max-width: 34vw; padding: 3px 6px; font-size: 10px; }
   #view-table .topbar { gap: 5px; padding: 8px 7px; }
-  #view-table .topbar .brand { font-size: 13px; }
+  #view-table .topbar .brand { font-size: 13px; gap: 4px; }
+  /* 窄屏只留印章 +「贵酱」，把空间让给 AI 摘要和按钮 */
+  #view-table .topbar .brand-full { display: none; }
+  #view-table .topbar .brand-logo { width: 15px; height: 15px; }
   #view-table .topbar .status { font-size: 10px; }
   #view-table .topbar button.small { font-size: 11px; padding: 5px 7px; }
 }
 @media (max-width: 360px) {
   #view-table .topbar .status { display: none; }
+  #view-table .topbar .brand-logo { width: 13px; height: 13px; }
   .ts-mini { max-width: 40vw; }
 }
 /* 极矮屏：顶栏再压一层，把高度留给牌桌 */
@@ -1164,7 +1171,8 @@
 
   /* 顶栏 24px */
   #view-table .topbar { padding-top: 1px; padding-bottom: 1px; gap: 4px; min-height: 24px; }
-  #view-table .topbar .brand { font-size: 12px; }
+  #view-table .topbar .brand { font-size: 12px; gap: 3px; }
+  #view-table .topbar .brand-logo { width: 14px; height: 14px; }
   #view-table .topbar button.small { font-size: 10px; padding: 3px 6px; min-height: 24px; }
   .ts-mini { font-size: 9px; padding: 1px 5px; }
 
