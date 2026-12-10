@@ -179,14 +179,20 @@ function markBadSelection() {
   if (btn) btn.style.display = '';
   if (row) row.classList.add('show-reset');
 }
-function clearSelection() {
-  selected.clear();
+// 只清「非法」标记与重选按钮，不动已选牌。
+// 非法出牌后玩家想改选时走这里：保留原来的选中牌，让玩家可以逐张增删，
+// 而不是一点牌就被 clearSelection() 全清、只亮刚点的那一张（会误以为“同样牌变合法了”）。
+function clearBadSelection() {
   _badSelection = false;
-  document.querySelectorAll('#myhand .card.selected').forEach((n) => n.classList.remove('selected'));
   const row = $('#actions-row');
   const btn = $('#btn-reset');
   if (btn) btn.style.display = 'none';
   if (row) row.classList.remove('show-reset');
+}
+function clearSelection() {
+  selected.clear();
+  clearBadSelection();
+  document.querySelectorAll('#myhand .card.selected').forEach((n) => n.classList.remove('selected'));
 }
 
 // 「记住当前房间」按账号隔离：同一浏览器换人登录不会串到别人的房间。
@@ -1474,8 +1480,9 @@ function renderMyHand(hand) {
     node.onclick = (ev) => {
       ev.stopPropagation();
       if (_badSelection) {
-        // 玩家开始重选：清掉「非法」标记与重选按钮，回到正常选牌流程
-        clearSelection();
+        // 玩家开始改选：只清「非法」标记与重选按钮，保留已选牌，
+        // 让玩家能逐张增删（全清会在只点一张时造成“出牌突然合法”的错觉）。
+        clearBadSelection();
       }
       if (selected.has(card.id)) {
         selected.delete(card.id);

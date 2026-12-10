@@ -198,28 +198,33 @@ function detectStraight(cards, level) {
 }
 
 // 三带对
+// 枚举所有 (三张候选点数, 对子候选点数) 组合，按确定规则选唯一解：
+//   1) 三张那组的 power 最大（对玩家最有利）
+//   2) power 相同则按自然序点数大者作 tie-break
+// 与 Map 插入顺序（牌在输入数组中的首次出现顺序）彻底解耦。
 function detectTriplePair(cards, level) {
   const { groups, wilds } = groupByRank(cards, level);
   if (groups.size > 2) return null;
   const entries = [...groups.entries()];
-  // 两两组合尝试
-  for (const [k, arr] of entries) {
-    const restTotal = 5 - arr.length;
-    if (arr.length + wilds.length < 3) continue;
-  }
-  // 简化版：找 3 + 2 组合
+  let best = null; // { power, natural }
   for (const [k, a] of entries) {
-    const other = entries.find(([k2]) => k2 !== k);
-    if (!other) continue;
     const needA = 3 - a.length;
-    const [k2, b] = other;
-    const needB = 2 - b.length;
-    if (needA >= 0 && needB >= 0 && needA + needB === wilds.length) {
+    if (needA < 0) continue;
+    for (const [k2, b] of entries) {
+      if (k2 === k) continue;
+      const needB = 2 - b.length;
+      if (needB < 0 || needA + needB !== wilds.length) continue;
+      // 现行规则：王不能进三带对（保留原 218 行语义）
       if (a[0].isJoker || b[0].isJoker) return null;
-      return { type: 'triple_pair', power: cardPower(a[0], level), label: '三带对' };
+      const power = cardPower(a[0], level);
+      const natural = naturalValue(a[0]);
+      if (!best || power > best.power || (power === best.power && natural > best.natural)) {
+        best = { power, natural };
+      }
     }
   }
-  return null;
+  if (!best) return null;
+  return { type: 'triple_pair', power: best.power, label: '三带对' };
 }
 
 // 三连对（正好 3 对，最大 QQ KK AA）

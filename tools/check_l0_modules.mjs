@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// L0 共享模块自检：纯函数出口 + identify 58/58 + 回放工具输出契约。
+// L0 共享模块自检：纯函数出口 + identify 64/64 + 回放工具输出契约。
 //
 // 用法: node tools/check_l0_modules.mjs
 // 不依赖外部 DB：用合成动作日志验证 actions.js 的纯函数不变式；
@@ -33,10 +33,10 @@ ck('inferLevel', inferLevel(acts) === '2');
 ck('inferDealer 进贡方', inferDealer(acts) === 2);
 ck('inferDealer 无进贡', inferDealer([{ action: 'play', seat: 3 }]) === 3);
 
-// 2) identify 58/58（子进程）
+// 2) identify 全绿（子进程）。基线随测试数量同步：2026-12-10 顺序无关回归 +6 → 64/64。
 const t = spawnSync(process.execPath, ['--test', 'games/guandan/identify.test.js'], { cwd: ROOT, encoding: 'utf8' });
 const pass = t.stdout.match(/^ℹ pass (\d+)$/m);
-ck('identify.test.js 58/58', t.status === 0 && pass && Number(pass[1]) === 58);
+ck('identify.test.js 64/64', t.status === 0 && pass && Number(pass[1]) === 64);
 
 // 3) P2 能力契约
 ck('TIER_CAPABILITIES 1-5', Object.keys(TIER_CAPABILITIES).length === 5 && TIER_CAPABILITIES[5].belief === true);

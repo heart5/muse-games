@@ -504,3 +504,93 @@ test('canBeat: hand 为 null 时返回 false', () => {
   const prev = identify([card('♠', 'A', 0)], '2');
   assert.equal(canBeat(null, prev), false);
 });
+
+// ─────────────────────────────────────────────────────────
+// 回归：三带对顺序无关（2026-12-10）
+// 旧实现按 Map 插入顺序取第一个点数当三张，同一手牌换顺序
+// 会翻转 power，导致「同组牌不同顺序显示不同合法结果」。
+// 新规则：枚举所有 (三张, 对子) 组合，取三张 power 最大者。
+// ─────────────────────────────────────────────────────────
+
+test('三带对 55+66+♥9 两种顺序 type/power 完全一致且取大（power=6）', () => {
+  const a = identify([
+    card('♠', '5'), card('♣', '5'), card('♠', '6'), card('♣', '6'), card('♥', '9'),
+  ], '9');
+  const b = identify([
+    card('♠', '6'), card('♣', '6'), card('♠', '5'), card('♣', '5'), card('♥', '9'),
+  ], '9');
+  assert.ok(a, '第一种顺序应识别为三带对');
+  assert.ok(b, '第二种顺序应识别为三带对');
+  assert.equal(a.type, 'triple_pair');
+  assert.equal(b.type, 'triple_pair');
+  assert.equal(a.power, 6, '应取点数大的 6 当三张');
+  assert.equal(b.power, 6, '换顺序仍应取 6 当三张');
+  assert.deepEqual({ type: a.type, power: a.power }, { type: b.type, power: b.power });
+});
+
+test('三带对两种顺序 canBeat 一致：都管得上 prev power=5', () => {
+  const a = identify([
+    card('♠', '5'), card('♣', '5'), card('♠', '6'), card('♣', '6'), card('♥', '9'),
+  ], '9');
+  const b = identify([
+    card('♠', '6'), card('♣', '6'), card('♠', '5'), card('♣', '5'), card('♥', '9'),
+  ], '9');
+  const prev = { type: 'triple_pair', power: 5 };
+  assert.equal(canBeat(a, prev), true, '5 在前也应能管上 power=5');
+  assert.equal(canBeat(b, prev), true, '6 在前也应能管上 power=5');
+  assert.equal(canBeat(a, prev), canBeat(b, prev));
+});
+
+test('三带对：三张级牌 + 对小王仍为 null（王不能进三带对）', () => {
+  const r = identify([
+    card('♠', '9'), card('♣', '9'), card('♦', '9'),
+    card('小', '小', 0), card('小', '小', 1),
+  ], '9');
+  assert.equal(r, null);
+});
+
+test('三带对：三张普通牌 + 对小王仍为 null（王不能进三带对，换顺序亦同）', () => {
+  const r = identify([
+    card('♠', '5'), card('♣', '5'), card('♦', '5'),
+    card('小', '小', 0), card('小', '小', 1),
+  ], '9');
+  assert.equal(r, null);
+});
+
+// ── 连对 / 钢板顺序敏感性审查的回归锁定 ──
+// 审查结论：这两类的 power 由 groupByRank 分出的「全部点数集合」排序后
+// 决定，不取「第一个出现的点数」；wild 总数恰好等于所需补位数，贪心
+// 分配顺序不影响最终点数集合，因此不存在同组牌换序翻转 power 的问题。
+// 以下测试锁定该结论。
+
+test('三连对含百搭：换顺序 type/power 不变', () => {
+  const base = [
+    card('♠', '5'), card('♣', '5'),
+    card('♠', '6'), card('♣', '6'),
+    card('♠', '7'), card('♥', '9'), // 红桃级牌 = 百搭
+  ];
+  const a = identify(base, '9');
+  const b = identify([...base].reverse(), '9');
+  assert.ok(a && b);
+  assert.equal(a.type, 'consecutive_pairs');
+  assert.deepEqual(
+    { type: a.type, power: a.power },
+    { type: b.type, power: b.power },
+  );
+});
+
+test('钢板含百搭：换顺序 type/power 不变', () => {
+  const base = [
+    card('♠', '5'), card('♣', '5'),
+    card('♠', '6'), card('♣', '6'), card('♦', '6'),
+    card('♥', '9'), // 红桃级牌 = 百搭
+  ];
+  const a = identify(base, '9');
+  const b = identify([...base].reverse(), '9');
+  assert.ok(a && b);
+  assert.equal(a.type, 'plate');
+  assert.deepEqual(
+    { type: a.type, power: a.power, size: a.size },
+    { type: b.type, power: b.power, size: b.size },
+  );
+});
