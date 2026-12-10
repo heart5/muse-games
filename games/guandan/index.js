@@ -11,10 +11,9 @@
 // ── 游戏规则与流程 ────────────────────────────────
 export { PHASE, createGame, play, submitTribute, aiTributeCard } from './game.js';
 
-// ── 决策（v1 引擎底座）────────────────────────────
-export { decide } from './engines/v1/decision.js';
-
 // ── 引擎工厂与三轴决策入口 ────────────────────────
+// 注：v1 decide 曾在此 re-export，但全仓无消费者（平台只用 decideWith/decideWithAxes/getEngine），
+// 2026-12-11 删除该死耦合；引擎决策统一走 engines/index.js 的工厂入口。
 export { getEngine, listEngines, decideWith, decideWithAxes } from './engines/index.js';
 
 // ── 风格轴工厂 ────────────────────────────────────
