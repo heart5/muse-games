@@ -53,7 +53,7 @@ export function attachWebSocket(server) {
     send(ws, { type: 'hello', user: { id: user.id, username: user.username, nickname: user.nickname } });
     // 「我是否参与」是每人不同的视图，连上时也必须带 userId，
     // 否则首屏把自己的封盘房显示成「已封盘」按钮（进不去的样子）。
-    send(ws, { type: 'rooms', rooms: lobby.list(userId) });
+    send(ws, { type: 'rooms', rooms: decorateRooms(userId) });
 
     ws.on('message', (raw) => {
       // 1) 单条大小上限：超大包直接关连接（1009 = message too big）
@@ -1038,16 +1038,20 @@ function saveRoom(room) {
   }
 }
 
+// 给房间列表补「参观」标记。所有下发 rooms 的路径都必须过这里，
+// 否则首屏（连上 ws 的那一条 rooms）会漏掉字段，按钮仍是灰的「对局中」。
+function decorateRooms(userId) {
+  return lobby.list(userId).map((r) => ({
+    ...r,
+    watchable: r.status === 'playing' && r.humans > 0 && !r.mine,
+  }));
+}
+
 function broadcastRoomList() {
   // 「我是否参与」是每人不同的视图，必须按 userId 分别生成
   for (const [uid, set] of userSockets.entries()) {
-    const rooms = lobby.list(uid);
-    // 大厅按钮据此判断哪些进行中的房间可「参观」；只在这里补字段，不改 lobby.js。
-    const decorated = rooms.map((r) => ({
-      ...r,
-      watchable: r.status === 'playing' && r.humans > 0 && !r.mine,
-    }));
-    for (const ws of set) send(ws, { type: 'rooms', rooms: decorated });
+    const rooms = decorateRooms(uid);
+    for (const ws of set) send(ws, { type: 'rooms', rooms });
   }
 }
 

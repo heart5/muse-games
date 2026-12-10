@@ -885,8 +885,12 @@ function renderRooms(rooms) {
           : '';
         // 按钮状态：能进的才可点，进不去的直接说明原因，不再让人白点一次。
         // 参观优先：进行中且有人在座的别人的桌，给「参观」入口（不写房间记忆）。
+        // 双重判断：优先用服务端 watchable 标记；老路径漏字段时按原始字段兜底，
+        // 不能再出现「新开浏览器只看到灰的对局中」。
+        const canWatch = r.watchable === true
+          || (r.status === 'playing' && r.humans > 0 && r.mine === false);
         let btnText, btnAttr = '', btnData = '';
-        if (r.watchable === true && !r.mine) { btnText = '参观'; btnData = ` data-watch="${r.id}"`; }
+        if (canWatch && !r.mine) { btnText = '参观'; btnData = ` data-watch="${r.id}"`; }
         else if (r.canResume) btnText = '恢复牌局';
         else if (r.mine) btnText = '回到牌桌';
         else if (r.paused) { btnText = '已封盘'; btnAttr = ' disabled'; }

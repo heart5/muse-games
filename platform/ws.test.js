@@ -243,6 +243,29 @@ test('WS 参观：旁观者见 playing 实况且 mySeat=-1/myHand=null，座位�
   pws.close();
 });
 
+test('WS 首帧 rooms 列表即带 watchable（新连浏览器不用等操作广播）', async () => {
+  const { ws: pws, rid } = await startToMyTurn(makeUser('u_wfirst_p'), 20261216);
+  // 新用户连接：服务端在 onopen 立刻发 hello + rooms，这一帧必须已带 watchable。
+  // 用 Promise 在 connect 之前就挂好监听，避免 connect→collect 之间丢首帧。
+  const ouid = makeUser('u_wfirst_o');
+  const firstP = new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('首帧 rooms 超时')), 3000);
+    const probe = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token(ouid)}`);
+    probe.on('message', (raw) => {
+      const m = JSON.parse(raw.toString());
+      // 首帧是 hello，第二帧才是 rooms；必须持续监听，不能用 once。
+      if (m.type === 'rooms') { clearTimeout(t); probe.close(); resolve(m); }
+    });
+    probe.once('error', (e) => { clearTimeout(t); reject(e); });
+  });
+  const first = await firstP;
+  const target = first.rooms.find((r) => r.id === rid);
+  assert.ok(target, '首帧列表应包含进行中的房间');
+  assert.equal(target.watchable, true, '首帧列表的进行中房间必须标 watchable=true');
+  assert.equal(target.mine, false, '旁观者视角 mine=false');
+  wsSafeClose(pws);
+});
+
 test('WS 参观者发 play_cards / pass / analysis 被拒（不在桌上）', async () => {
   const { ws: pws, rid } = await startToMyTurn(makeUser('u_watch_deny_player'), 20261213);
   const ows = await connect(makeUser('u_watch_deny_obs'));
