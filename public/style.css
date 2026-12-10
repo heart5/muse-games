@@ -192,8 +192,16 @@ button.big { padding: 15px; font-size: 16px; }
   display: flex; align-items: center; gap: 10px; padding: 12px 16px;
   border-bottom: 1px solid #1f2f27; flex-shrink: 0;
 }
-.replay-controls button { flex: 1; }
-#replay-progress { font-size: 13px; color: var(--muted); min-width: 70px; text-align: center; }
+/* 复盘播放控件：按钮按内容定宽、不折字；进度条吃掉剩余空间。
+   五个元素（上一步/进度/下一步/播放/速度）在 360px 宽下一行放得下。 */
+.replay-controls button {
+  flex: 0 0 auto; white-space: nowrap;
+  padding: 6px 10px; font-size: 13px;
+}
+#replay-progress {
+  flex: 1; min-width: 48px; white-space: nowrap;
+  font-size: 13px; color: var(--muted); text-align: center;
+}
 .replay-feed { flex: 1; overflow-y: auto; padding: 12px 16px 30px; font-size: 13.5px; }
 .replay-line { padding: 7px 0; border-bottom: 1px solid #1a2a22; color: #b9cec4; }
 .replay-line .seatname { color: var(--gold); font-weight: 600; }
@@ -480,6 +488,7 @@ button.danger {
   color: #f2e8d0;
   transition: border-color .2s, box-shadow .2s;
   max-width: 50%;
+  cursor: pointer; /* 点座位展开/收起手牌 */
 }
 .rb-seat.bottom { left: 50%; bottom: 6px; transform: translateX(-50%); width: 94%; max-width: 94%; }
 .rb-seat.top    { left: 50%; top: 6px;    transform: translateX(-50%); width: 94%; max-width: 94%; }
@@ -495,17 +504,25 @@ button.danger {
   margin-bottom: 4px;
 }
 .rb-rank { font-size: 10px; color: #d8b26a; font-weight: 400; }
+/* 手牌：平铺 + 自然换行（不再用负 margin 重叠，也不靠 hover 展开——手机没 hover）。
+   max-height 把一家限制在约两行，超出部分点座位展开查看。 */
 .rb-hand {
-  display: flex; align-items: center;
-  min-height: 40px;
-  padding: 2px 0 2px 14px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  display: flex; flex-wrap: wrap; align-content: flex-start;
+  gap: 1px;
+  min-height: 40px; max-height: 72px;
+  padding: 2px 0;
+  overflow: hidden;
+  border: 1px solid transparent; /* 展开态改色做视觉提示 */
+  border-radius: 6px;
   scrollbar-width: thin;
 }
-.rb-hand .mini { flex: 0 0 auto; margin-left: -14px; transition: margin .15s; }
-.rb-hand .mini:first-child { margin-left: 0; }
-.rb-hand:hover .mini { margin-left: 2px; }
+.rb-seat.left .rb-hand, .rb-seat.right .rb-hand { max-height: 96px; } /* 左右座位窄，多行才能放下 */
+.rb-seat.expanded .rb-hand {
+  max-height: none;
+  overflow-x: auto; overflow-y: visible;
+  border-color: rgba(255,211,110,.5);
+}
+.rb-hand .mini { margin: 0; flex: 0 0 auto; }
 .rb-empty { font-size: 11px; opacity: .55; }
 .rb-lastplay {
   display: flex; align-items: center; justify-content: center;
@@ -514,8 +531,53 @@ button.danger {
   border-top: 1px dashed rgba(255,255,255,.18);
   padding-top: 4px;
 }
-.rb-lastplay .mini { margin: 0 -6px 0 0; }
+.rb-lastplay .mini { margin: 0 2px 0 0; }
 .rb-pass { font-size: 12px; color: #ffd36e; opacity: .85; }
+
+/* 复盘 mini 牌自带完整牌面：不再复用 table.css 的 .play-top 父选择器样式。
+   原 .play-top .mini 既带绝对定位又带负 margin 乱叠，去掉后必须在这里补齐，
+   否则出牌会变成没有白牌背景/尺寸的裸字。 */
+.rb-hand .mini, .rb-lastplay .mini {
+  width: 21px; height: 30px;
+  position: relative; /* m-lvmark 角标的定位基准 */
+  background: linear-gradient(155deg, #fffefb, #f7f4ea);
+  border: 1px solid rgba(0,0,0,.12);
+  border-radius: 3px;
+  color: #1a1a1a;
+  font-size: 10px; font-weight: 700; line-height: 1;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  box-shadow: 0 1px 2px rgba(0,0,0,.4);
+}
+.rb-hand .mini .m-rk, .rb-lastplay .mini .m-rk { font-size: 11px; letter-spacing: -.5px; }
+.rb-hand .mini .m-rk.w2, .rb-lastplay .mini .m-rk.w2 { font-size: 8px; letter-spacing: -1px; }
+.rb-hand .mini .m-suit, .rb-lastplay .mini .m-suit { font-size: 10px; margin-top: 1px; }
+.rb-hand .mini.red, .rb-lastplay .mini.red { color: #c0392b; }
+.rb-hand .mini.level, .rb-lastplay .mini.level {
+  background: linear-gradient(155deg, #fff6dc, #f6e5b0);
+  border-color: rgba(180,120,20,.45);
+}
+.rb-hand .mini.wild, .rb-lastplay .mini.wild {
+  background: linear-gradient(155deg, #ffeccf, #ffd9a0);
+  border-color: rgba(200,90,20,.55);
+}
+.rb-hand .mini.wild .m-lvmark, .rb-lastplay .mini.wild .m-lvmark { color: #b4390e; }
+.rb-hand .mini.joker, .rb-lastplay .mini.joker {
+  background: linear-gradient(155deg, #fffbe8, #fbf0c4);
+  border-color: rgba(180,140,40,.5);
+}
+.rb-hand .mini.joker .m-logo, .rb-lastplay .mini.joker .m-logo {
+  width: 12px; height: 12px; margin-bottom: 1px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3a8, #c99a1e);
+}
+.rb-hand .mini.joker .m-jlabel, .rb-lastplay .mini.joker .m-jlabel { font-size: 7px; color: #8a6d1f; font-weight: 600; }
+.rb-hand .mini.joker.small, .rb-lastplay .mini.joker.small {
+  border-color: #9aa3ab;
+  background: linear-gradient(155deg, #fdfdfd, #eceff1);
+}
+.rb-hand .mini.joker.small .m-logo, .rb-lastplay .mini.joker.small .m-logo { filter: grayscale(1); }
+.rb-hand .mini.joker.small .m-jlabel, .rb-lastplay .mini.joker.small .m-jlabel { color: #5d6873; }
 .rb-meta {
   margin-top: 6px; font-size: 12px; color: #caa85e; text-align: center;
   text-shadow: 0 1px 2px rgba(0,0,0,.5);
@@ -534,8 +596,9 @@ button.danger {
   .rb-table { min-height: 300px; }
   .rb-seat.left, .rb-seat.right { width: 40%; }
   .rb-name { font-size: 11px; }
-  .rb-hand .mini { margin-left: -16px; }
-  .rb-hand .mini:first-child { margin-left: 0; }
-  .rb-lastplay .mini { margin-right: -8px; }
+  /* 小屏仍保持平铺不重叠；左右座位更窄，放不下时点座位展开 */
+  .rb-hand { max-height: 64px; }
+  .rb-seat.left .rb-hand, .rb-seat.right .rb-hand { max-height: 84px; }
+  .rb-hand .mini, .rb-lastplay .mini { width: 19px; height: 27px; font-size: 9px; }
   .rb-meta { font-size: 11px; }
 }

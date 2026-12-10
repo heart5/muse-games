@@ -50,7 +50,7 @@ export function initReplayBoard() {
       if (!hand.length) parts.push('<span class="rb-empty">（无牌）</span>');
       parts.push('</div>');
 
-      parts.push('<div class="rb-lastplay play-top">');
+      parts.push('<div class="rb-lastplay">');
       if (step > 0 && play) {
         if (play.kind === 'pass' || !play.cards?.length) {
           parts.push('<span class="rb-pass">不要</span>');
@@ -65,6 +65,12 @@ export function initReplayBoard() {
     parts.push(`<div class="rb-meta">级牌：${level} · 首出：${board.seats[board.dealer]?.name || '玩家' + board.dealer} · 第 ${step}/${board.total} 步${playing ? ' · 播放中' : ''}</div>`);
 
     root.innerHTML = parts.join('');
+  };
+
+  // 点座位切换「展开/收起」手牌：事件委托绑在 root 上，render 只改 innerHTML 不影响委托
+  root.onclick = (e) => {
+    const seat = e.target.closest('.rb-seat');
+    if (seat) seat.classList.toggle('expanded');
   };
 
   window.replayBoardRender = render;
