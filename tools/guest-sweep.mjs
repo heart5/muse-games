@@ -41,16 +41,17 @@
 // ─── 退出码 ────────────────────────────────────────────────────────
 //   0 = 无候选（或 --go 成功删完）；1 = 出错。
 //
-// ─── 定时 ─────────────────────────────────────────────────────────
-//   本项目部署走 deploy.sh 的 systemd 服务（无 crontab 惯例，仓库里没有任何 cron 文件），
-//   且 host 上连 crontab 命令都没有，因此本脚本不改系统 crontab，只给推荐行。
-//   推荐（每周一 04:00，--go 模式；DB_PATH 与 systemd 服务同值）：
-//
-//   # crontab -e   （跑服务的那台机器，注意 cron 默认 PATH 不含 /usr/local/bin）
-//   0 4 * * 1  cd /home/ubuntu/Codebase/muse-games && DB_PATH=/home/ubuntu/Codebase/muse-games/data/muse.db /usr/local/bin/node tools/guest-sweep.mjs --go >> /var/log/muse-guest-sweep.log 2>&1
-//
-//   若更喜欢 systemd timer，把上面这条拆成 .service + .timer（OnCalendar=Mon 04:00）
-//   与本项目 deploy.sh 同风格；两者不要同时上，避免重复删。
+// ─── 定时（生产已上线：systemd timer，2026-12-10）──────────────────
+//   本项目部署走 deploy.sh 的 systemd 服务风格；生产机的定时采用 systemd timer
+//   （OnCalendar=Mon 04:00，Persistent=true），与 muse-games.service 同风格。
+//   生产 unit（/etc/systemd/system/muse-guest-sweep.{service,timer}）：
+//     [Service] Type=oneshot, User=baiyefeng,
+//     WorkingDirectory=/home/baiyefeng/Codebase/muse-games,
+//     ExecStart=/usr/local/bin/node tools/guest-sweep.mjs --go
+//     （服务无 DB_PATH 覆盖，脚本按默认 data/muse.db 走，与服务端同库）
+//   日志走 journalctl -u muse-guest-sweep.service（baiyefeng 无 /var/log 写权限，
+//   原 crontab 推荐行的 >> /var/log/... 在生产不可用，已废弃）。
+//   crontab 与 systemd timer 不要同时上，避免重复删。
 //
 // 用法：
 //   node tools/guest-sweep.mjs          # 预演（默认 dry）
