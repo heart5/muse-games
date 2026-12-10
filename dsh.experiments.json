@@ -670,6 +670,62 @@
       "conclusion": "中性：49.0%（392:408，z=-0.566，p=0.572，CI95=[45.5%,52.5%]）；触发率 4.54%→6.49% 未转化为整局收益",
       "report": "../reports/game-p1-engine.md",
       "evidence": "2026-12-09 实验态已回退，无 commit；生产 endgame.js 已恢复到 L0_CONTRACT.json 记录的当前值（见 games/guandan/L0_CONTRACT.json，口径修正见 reports/FINAL-REPORT.md §7 B3 hash 口径修正）。账本不写死 sha256，避免凌晨回退态旧口径误导；退役候选生成器只按 status/evidence/report 判断，不解析 hash。工具侧注释为无害残留"
+    },
+    "v2-tempo": {
+      "id": "v2-tempo",
+      "flag": "GD_V2_TEMPO",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2/tempo.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "bomb-waste-gate",
+        "off": "no-gate"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": "../reports/v2-stage2-tempo-topguard-1210.md",
+      "category": "active-research",
+      "purpose": "领出时的炸弹空放闸门（对比 estimateHands 前后手数，含残局短路内闸门）",
+      "note": "与已退役 GD_BOMB_TIMING 机制不同，未复活该 flag；强度未做 A/B，仅 860 条真实样本离线验证 E1 36→22"
+    },
+    "v2-topguard": {
+      "id": "v2-topguard",
+      "flag": "GD_V2_TOPGUARD",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2/topguard.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "lead-topping-select",
+        "off": "heuristic-fallback"
+      },
+      "pairing": "mirror-seed",
+      "tier": null,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": "../reports/v2-stage2-tempo-topguard-1210.md",
+      "category": "active-research",
+      "purpose": "对手临门时建立领出顶牌概念（更快走完 + 更难被接 + 省大牌，珍贵牌后置）",
+      "note": "阈值 oppThreat=3 / mySprint=8 为占位值待 A/B 校准，禁止当结论引用"
     }
   }
 }

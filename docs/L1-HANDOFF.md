@@ -159,8 +159,14 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 - 自检：`check_style_axes.mjs` 26/26、`check_platform_style.mjs` 79/79（静态+E2E）。
 - v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
   实际跑 tier2 启发式 + 残局求解 + 贡还策略。env `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层做消融。
-- v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
-  实际跑 tier2 启发式 + 残局求解 + 贡还策略。env `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层做消融。
+- v2 阶段二新增两层（2026-12-10，均**默认关**，待 A/B 校准）：
+  - `GD_V2_TEMPO=1`：领出时的炸弹空放闸门（`engines/v2/tempo.js`）。
+    判据是与 L0 `estimateHands` 比较「炸出去 vs 走普通牌」的剩余手数，不省手数即空放。
+    同时覆盖残局短路内的候选（`solveEndgame` 目标函数无炸弹成本，占真空放的 64%）。
+  - `GD_V2_TOPGUARD=1`：对手临门时的领出顶牌（`engines/v2/topguard.js`）。
+    离线实测：对手剩 ≤3 张的「出单张送牌」**是空集**，v2 缺的是统一的顶牌概念、
+    不是某个 bug，因此本层收益只能靠 A/B 定，不作离线结论。
+  - 回归工具：`tools/v2_mistake_repro.mjs`（只读，重跑真实样本并统计两类错误）。
 
 ## 8. 文档
 

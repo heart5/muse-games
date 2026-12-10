@@ -38,7 +38,8 @@ try {
 
 // 治理 §11.3 的权威清单：20 组 = 22 个独立 flag（C1~C4 合并成 1 组行）
 // 另加 P1-stageC 退役的 GD_EG_MAX4（§11.3 扫描后新增，已按 §11.2 退役但仍须登记）
-// 合计 21 组 / 23 个独立 flag
+// 2026-12-10 追加 v2-tempo / v2-topguard（§11.3 清单外的新增活跃研究，一并登记）
+// 合计 23 组 / 25 个独立 flag
 const AUTHORITATIVE_FLAGS = [
   'GD_ROLLOUT_MULTI', 'GD_SEED_TIER', 'GD_V1_TRIBUTE', 'GD_V2_COMPO', 'GD_V2_ROLE',
   'GD_V2_MLBEL', 'GD_V2_MLBEL_PMIN', 'GD_V2_ROLE_NARROW', 'GD_V2_EG2',
@@ -46,6 +47,8 @@ const AUTHORITATIVE_FLAGS = [
   'GD_BOMB_TIMING', 'GD_STYLE_DEBUG', 'GD_EG_NODE_BUDGET', 'GD_CAPTURE_STYLE',
   'GD_CAPTURE_FILE', 'GD_SLOW_OP_MS', 'GD_TRACE',
   'GD_MCTS_TIME_BUDGET', 'GD_CLUSTER_LAN', 'GD_EG_MAX4',
+  // 2026-12-10 v2 阶段二：领出层的两条独立机制（默认关，待 A/B）
+  'GD_V2_TEMPO', 'GD_V2_TOPGUARD',
 ];
 
 const statusEnum = new Set(reg.conventions?.statuses || ['active', 'retired', 'control-only']);

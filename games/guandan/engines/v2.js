@@ -21,6 +21,10 @@ import { readSitu } from './v2/situ.js';
 import { pickLead } from './v2/compo.js';
 import { judgeRole, shouldPassToPartner } from './v2/role.js';
 import { mlFollow } from './v2/mlbel.js';   // B 线第五层：ML 信念跟牌（GD_V2_MLBEL=1 开）
+// 阶段二新增 v2 专属决策层（开关默认关，GD_V2_TEMPO=1 / GD_V2_TOPGUARD=1 分别开启）。
+// 两者都在「领出」这一 v1 硬规则 blockAt 的盲区里工作（decision.js:275 带 !isLead）。
+import { tempoOn, judgeBombWaste } from './v2/tempo.js';
+import { topguardOn, pickTopLead } from './v2/topguard.js';
 
 // P2 消融开关。
 // 2026-12-04 翻转默认值：由「默认开」改为「默认关」。
@@ -53,9 +57,9 @@ export const meta = Object.freeze({
   id,
   name,
   label: 'Guandan-Knowledge v2',
-  core: 'engines/v2/{situ,trib,compo,role}.js + endgame.js 短路 + tier2 回落',
-  capabilities: ['knowledge-driven', 'tribute-strategy', 'endgame-solver', 'compo-planning', 'role-division', 'heuristic-fallback'],
-  baseline: '默认干净底座：贡还策略 + 残局求解 + tier2 回落（COMPO/ROLE 默认关，GD_V2_*=1 显式开启）',
+  core: 'engines/v2/{situ,trib,compo,role,tempo,topguard}.js + endgame.js 短路 + tier2 回落',
+  capabilities: ['knowledge-driven', 'tribute-strategy', 'endgame-solver', 'compo-planning', 'role-division', 'bomb-tempo', 'lead-topping', 'heuristic-fallback'],
+  baseline: '默认干净底座：贡还策略 + 残局求解 + tier2 回落（COMPO/ROLE/TEMPO/TOPGUARD 默认关，GD_V2_*=1 显式开启）',
   frozen: false,
 });
 
@@ -88,6 +92,28 @@ export function decide(game, seat, tier = 2, styleKnobs) {
         eg = useEG2 ? solveEndgame2(game, seat, game.level) : solveEndgame(game, seat, game.level);
       } catch { /* 求解失败走回落 */ }
       if (eg && eg.score >= 2) {
+        // 残局解的空放闸门（GD_V2_TEMPO=1 才启用）。
+        //
+        // 为什么残局解也要过这道闸：solveEndgame 只优化「最少手数走完」，
+        // 它的目标函数里没有炸弹成本 —— 于是会出现「明明有普通牌可走，
+        // 却领出一枚炸弹收尾」。这类空放在复现里占 36 条中的 9 条（25%），
+        // 而且全部因为残局短路在 tempo 层之前 return 而被漏掉。
+        //
+        // 口径收得很紧：只有当「炸弹并不比自己走普通牌更省手数」时才改选，
+        // 若炸弹确实是走完的最快路径（bombHands < altHands），原样放行。
+        if (tempoOn() && eg.action === 'play' && eg.cards?.length && !game.lastPlay) {
+          const egPlays = enumeratePlays(hand, game.level, null);
+          const egBomb = egPlays.find((p) => {
+            const ids = (p.cards || []).map((c) => c.id).sort().join(',');
+            return ids === (eg.cards || []).map((c) => c.id).sort().join(',');
+          });
+          if (egBomb) {
+            const verdict = judgeBombWaste(game, seat, egBomb, egPlays);
+            if (verdict.waste && verdict.best) {
+              return { action: 'play', cards: verdict.best.cards, reason: `残局炸弹空放改选（${verdict.reason}）` };
+            }
+          }
+        }
         return { action: eg.action, cards: eg.cards, reason: useEG2 ? '残局对抗求解(EG2)' : '残局精确求解' };
       }
     }
@@ -118,6 +144,38 @@ export function decide(game, seat, tier = 2, styleKnobs) {
       const plays = enumeratePlays(hand, game.level, null);
       const lead = pickLead(game, seat, plays);
       if (lead) return { action: 'play', cards: lead.cards, reason: `领出组牌心法（${lead.info.type}）` };
+    }
+
+    // 阶段二：v2 专属领出层（两个开关默认关，关闭时本段整体跳过，零行为变化）
+    //
+    // 为什么插在 compo 之后、回落之前：这两层只处理「领出」（无上家），
+    // 且需要全部候选才能判断「有没有更好的出法」，回落只给单一动作不够用。
+    // 关闭任一开关不影响另一层；两个都关时这段不产生任何调用。
+    if (!prevInfo && hand.length > 0 && (tempoOn() || topguardOn())) {
+      const plays = enumeratePlays(hand, game.level, null);
+
+      // 顶牌层：对手临门时按「难被接走 + 更快走完」改选
+      if (topguardOn()) {
+        const top = pickTopLead(game, seat, plays);
+        if (top) return { action: 'play', cards: top.cards, reason: `顶牌（${top.reason}）` };
+      }
+
+      // 节奏层：领出的炸弹若并不比自己走普通牌更省手数 → 空放，改出普通牌
+      if (tempoOn()) {
+        const t2 = fallbackDecide(game, seat, tier, styleKnobs);
+        if (t2 && t2.action === 'play') {
+          const bombPlay = plays.find((p) => {
+            const ids = (p.cards || []).map((c) => c.id).sort().join(',');
+            return ids === (t2.cards || []).map((c) => c.id).sort().join(',');
+          });
+          if (bombPlay) {
+            const verdict = judgeBombWaste(game, seat, bombPlay, plays);
+            if (verdict.waste && verdict.best) {
+              return { action: 'play', cards: verdict.best.cards, reason: `炸弹空放改选（${verdict.reason}）` };
+            }
+          }
+        }
+      }
     }
 
     // 3) 回落 core 启发式（跟牌/非改选场景，非法动作风险为零）
