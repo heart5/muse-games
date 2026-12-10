@@ -136,17 +136,31 @@ if (process.argv.includes('--selfcheck')) {
   const rateEven = nE ? even.onWin / nE : 0;
   const rateOdd  = nO ? odd.onWin / nO  : 0;
   const { selfcheckFromSpec } = await import('./ab_core.mjs');
+  // 归属探针判定：必须「有记录」且「全部落在目标座位」。
+  // 修过两个坑：
+  //   1. 空数组上 .every() 恒为 true —— flagLog 没采集到时探针会假通过；
+  //      这里显式要求 count>0，采不到记录就是失败。
+  //   2. 下游打印曾误用 sc.probeA / sc.probeB（selfcheckFromSpec 只返回 probeOk），
+  //      两处恒为 undefined 显示成 ❌，看起来像工具坏了；
+  //      现在把逐侧结论算在这里，打印用这份。
+  const probeSide = (log, wantParity) => {
+    const recs = (log || []).filter((e) => e.value === ONV);
+    if (!recs.length) return { ok: false, count: 0, why: 'flagLog 无 ON 记录（探针未采集）' };
+    const bad = recs.filter((e) => e.seat % 2 !== wantParity);
+    return { ok: bad.length === 0, count: recs.length, why: bad.length ? `${bad.length} 条 ON 写在错误座位` : '' };
+  };
+  const probeA = probeSide(even.flagLog, 0);
+  const probeB = probeSide(odd.flagLog, 1);
   const sc = selfcheckFromSpec(spec.exp || { selfcheck: {} }, {
     rateA: rateEven, rateB: rateOdd,
-    probeA: (even.flagLog||[]).filter(e => e.value === ONV).every(e => e.seat % 2 === 0),
-    probeB: (odd.flagLog||[]).filter(e => e.value === ONV).every(e => e.seat % 2 === 1),
+    probeA: probeA.ok, probeB: probeB.ok,
     band: spec.complementBand,
   });
   console.log(`SELFCHECK ${FLAG} ON=${ONV} OFF=${OFFV} tier${TIER} N=${N}（声明 minPairs=${spec.minPairs}${cliGames != null ? ', CLI 覆盖' : ''}, band=${sc.band}）`);
   console.log(`ON恒偶座胜率(按ON侧): ${(rateEven*100).toFixed(1)}% (${even.onWin}:${even.offWin})`);
   console.log(`ON恒奇座胜率(按ON侧): ${(rateOdd*100).toFixed(1)}% (${odd.onWin}:${odd.offWin})`);
   console.log(`按ON侧互补和: ${(sc.sum*100).toFixed(1)}%  (目标 ≈100%, tol=${sc.band})`);
-  console.log(`归属探针: ON恒偶→偶座写ON ${sc.probeA?'✅':'❌'} ; ON恒奇→奇座写ON ${sc.probeB?'✅':'❌'}`);
+  console.log(`归属探针: ON恒偶→偶座写ON ${probeA.ok?'✅':'❌'}(${probeA.count}条${probeA.why?', '+probeA.why:''}) ; ON恒奇→奇座写ON ${probeB.ok?'✅':'❌'}(${probeB.count}条${probeB.why?', '+probeB.why:''})`);
   console.log(sc.ok ? 'SELFCHECK ✅ 通过' : 'SELFCHECK ❌ 未过——先修工具，勿用对局数字');
   process.exit(sc.ok ? 0 : 1);
 }

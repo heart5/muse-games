@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-09T10:16:43.021Z",
+  "generatedAt": "2026-12-10T16:37:58.256Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -44,7 +44,9 @@
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
         "GD_V2_ROLE",
-        "GD_V2_ROLE_NARROW"
+        "GD_V2_ROLE_NARROW",
+        "GD_V2_TEMPO",
+        "GD_V2_TOPGUARD"
       ],
       "resultSchema": {
         "games": "number",
@@ -122,7 +124,9 @@
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
         "GD_V2_ROLE",
-        "GD_V2_ROLE_NARROW"
+        "GD_V2_ROLE_NARROW",
+        "GD_V2_TEMPO",
+        "GD_V2_TOPGUARD"
       ],
       "bundle": [
         "games/guandan",
@@ -204,7 +208,9 @@
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
         "GD_V2_ROLE",
-        "GD_V2_ROLE_NARROW"
+        "GD_V2_ROLE_NARROW",
+        "GD_V2_TEMPO",
+        "GD_V2_TOPGUARD"
       ],
       "bundle": [
         "games/guandan",
@@ -280,7 +286,9 @@
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
         "GD_V2_ROLE",
-        "GD_V2_ROLE_NARROW"
+        "GD_V2_ROLE_NARROW",
+        "GD_V2_TEMPO",
+        "GD_V2_TOPGUARD"
       ],
       "bundle": [
         "games/guandan",
@@ -611,6 +619,46 @@
             "trigger": "no-behavior-diff"
           }
         }
+      },
+      "v2-tempo": {
+        "flag": "GD_V2_TEMPO",
+        "default": "0",
+        "on": "1",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "bomb-waste-gate",
+          "off": "no-gate"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
+      "v2-topguard": {
+        "flag": "GD_V2_TOPGUARD",
+        "default": "0",
+        "on": "1",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": null,
+        "arms": {
+          "on": "lead-topping-select",
+          "off": "heuristic-fallback"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
       }
     },
     "diagnostic": [
@@ -654,13 +702,13 @@
       {
         "id": "rollout-multi",
         "flag": "GD_ROLLOUT_MULTI",
-        "report": "reports/game-p1-engine.md",
+        "report": "../reports/game-p1-engine.md",
         "conclusion": "中性：50.0% / 400 对（同档碰撞）"
       },
       {
         "id": "bomb-timing",
         "flag": "GD_BOMB_TIMING",
-        "report": "reports/game-p1-engine.md",
+        "report": "../reports/game-p1-engine.md",
         "conclusion": "负收益：45.4% / 240 局"
       },
       {
@@ -683,7 +731,9 @@
       "GD_V2_MLBEL",
       "GD_V2_MLBEL_PMIN",
       "GD_V2_ROLE",
-      "GD_V2_ROLE_NARROW"
+      "GD_V2_ROLE_NARROW",
+      "GD_V2_TEMPO",
+      "GD_V2_TOPGUARD"
     ],
     "retiredFlags": [
       "GD_ROLLOUT_MULTI",
@@ -705,12 +755,16 @@
       "GD_TRACE",
       "GD_V1_TRIBUTE",
       "GD_V2_MLBEL_PMIN",
-      "GD_V2_ROLE_NARROW"
+      "GD_V2_ROLE_NARROW",
+      "GD_V2_TEMPO",
+      "GD_V2_TOPGUARD"
     ],
     "ledgerOnlyActive": [
       "GD_V1_TRIBUTE",
       "GD_V2_MLBEL_PMIN",
-      "GD_V2_ROLE_NARROW"
+      "GD_V2_ROLE_NARROW",
+      "GD_V2_TEMPO",
+      "GD_V2_TOPGUARD"
     ],
     "ledgerOnlyDiagnostic": [
       "GD_CAPTURE_FILE",
