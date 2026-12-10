@@ -22,6 +22,10 @@ let USER = JSON.parse(localStorage.getItem('muse_user') || 'null');
 let ws = null;
 let currentRoomId = null;
 let roomState = null;
+// 参观：watchingRoomId 非空表示正在只读参观某房间；watchShownRoom 保存最近一份公开状态。
+// 两条状态与「我的房间」的 currentRoomId/roomState 完全隔离，互不覆盖。
+let watchingRoomId = null;
+let watchShownRoom = null;
 function refreshSettingsUI() {
   if (typeof window.refreshAcctSettings === 'function') window.refreshAcctSettings();
   renderTableSettings();
@@ -64,6 +68,7 @@ function renderTableSettings() {
   };
 }
 let leftRoom = false;   // 主动点过「退出」后为 true，防止房间广播把视图拽回去
+let _inWatchExit = false;  // exitWatch 内部直接切 DOM，防止 showView 钩子递归
 // 「恢复牌局」待解封的房间 id：点按钮时登记，收到该房间的 room 状态回执后再发
 // resume_room。用于取代原先 join_room + resume_room 几乎同时连发的写法（有竞态）。
 let pendingResumeRoomId = null;
@@ -219,6 +224,9 @@ function loadRoomMem() {
 }
 
 function showView(id) {
+  // 参观中切到别的视图（回大厅/退出登录等）：自动退订，防止参观状态残留。
+  // exitWatch 内部会再调 showView('lobby')，用 flag 挡住递归。
+  if (id !== 'table' && watchingRoomId && !_inWatchExit) exitWatch();
   // 离开复盘视图时停止自动播放，避免计时器在别的界面继续跳动
   if (id !== 'replay' && typeof replayPlaying !== 'undefined' && replayPlaying) {
     clearTimeout(replayTimer);
@@ -389,6 +397,8 @@ function connectWS() {
       leftRoom = false;
       sendWS({ type: 'join_room', roomId: saved });
     }
+    // 参观订阅随连接走：断线时服务端清了订阅，重连后要按当前参观目标重新订阅。
+    if (watchingRoomId) sendWS({ type: 'watch_room', roomId: watchingRoomId });
     sendWS({ type: 'list_rooms' });
   };
 
@@ -447,6 +457,13 @@ setInterval(() => {
 }, 30000);
 
 function handleWS(msg) {
+  // 参观分支：参观中的房间广播只更新参观视图，绝不覆盖「我的房间」状态。
+  // watchingRoomId 在先，判断放最前；leftRoom 在参观入口被置 true，普通房间广播也不会拽走画面。
+  if (msg.room && watchingRoomId && msg.room.id === watchingRoomId) {
+    watchShownRoom = msg.room;
+    renderWatchTable();
+    return;
+  }
   // 任何携带 room 状态的消息都刷新牌桌（但已主动离开时不再接管视图）
   if (msg.room && !leftRoom) {
     roomState = msg.room;
@@ -468,6 +485,25 @@ function handleWS(msg) {
     case 'rooms':
       renderRooms(msg.rooms);
       break;
+    case 'watch_joined':
+      // 服务端确认参观订阅成功；room 消息可能先到/后到，不依赖顺序。
+      if (msg.roomId === watchingRoomId) toast('进入参观：只看实况，不亮手牌');
+      break;
+    case 'watch_ended':
+      // 房间解散/封盘/被回收：服务端已清订阅，前端回大厅即可，不再发 unwatch。
+      if (msg.roomId === watchingRoomId) {
+        const reason = msg.reason === 'dissolved' ? '房间已解散，返回大厅'
+          : msg.reason === 'swept' ? '房间已回收，返回大厅' : '房间已结束，返回大厅';
+        exitWatch(reason);
+      }
+      break;
+    case 'watch_left':
+      // 前端主动退出时已清；这里是兜底，防止漏清的状态残留。
+      if (msg.roomId === watchingRoomId) {
+        watchingRoomId = null;
+        watchShownRoom = null;
+      }
+      break;
     case 'room_created':
       currentRoomId = msg.roomId;
       leftRoom = false;
@@ -479,6 +515,8 @@ function handleWS(msg) {
       showTributeFx(msg.room && msg.room.tribute);
       break;
     case 'game_started': {
+      // 参观时只跟 room 广播刷新牌面，不弹玩家专属的结算/动画/toast。
+      if (watchingRoomId && msg.room && msg.room.id === watchingRoomId) break;
       document.querySelectorAll('.result-mask').forEach((n) => n.remove());
       _nextPending = null;
       // 抗贡开局没有 tribute_step/done 消息可触发动画，只在真正的新开局补播一次；
@@ -495,13 +533,16 @@ function handleWS(msg) {
       break;
     }
     case 'game_finished':
+      // 参观者不是玩家：不弹「我方/对方」结算浮层（服务端仍会发 watch_ended 或结束态 room）。
+      if (watchingRoomId && msg.room && msg.room.id === watchingRoomId) break;
       showResult(msg.room);
       break;
     case 'analysis':
       renderAnalysis(msg.data);
       break;
     case 'turn_timer':
-      onTurnTimer(msg);
+      // 参观者没有自己的回合，不启动「模拟选中/托管」倒计时。
+      if (!watchingRoomId) onTurnTimer(msg);
       break;
     case 'auto_played':
       // 服务端托管已出牌，清掉倒计时与模拟选中态
@@ -698,6 +739,7 @@ function renderTierPicker() {
 }
 
 $('#btn-create').onclick = () => {
+  if (watchingRoomId) exitWatch();
   sendWS({ type: 'create_room', level: '2', aiTier, aiEngine, aiStyle,
            aiStyleOnTimeout: localStorage.getItem('aiStyleOnTimeout') === '1' });
 };
@@ -841,9 +883,11 @@ function renderRooms(rooms) {
         const mineTag = r.mine
           ? `<span class="room-mine">我参与 · ${seatName[r.mySeat] || ''}${r.mySeat === 0 ? '(房主)' : ''}</span>`
           : '';
-        // 按钮状态：能进的才可点，进不去的直接说明原因，不再让人白点一次
-        let btnText, btnAttr = '';
-        if (r.canResume) btnText = '恢复牌局';
+        // 按钮状态：能进的才可点，进不去的直接说明原因，不再让人白点一次。
+        // 参观优先：进行中且有人在座的别人的桌，给「参观」入口（不写房间记忆）。
+        let btnText, btnAttr = '', btnData = '';
+        if (r.watchable === true && !r.mine) { btnText = '参观'; btnData = ` data-watch="${r.id}"`; }
+        else if (r.canResume) btnText = '恢复牌局';
         else if (r.mine) btnText = '回到牌桌';
         else if (r.paused) { btnText = '已封盘'; btnAttr = ' disabled'; }
         else if (r.status === 'playing') { btnText = '对局中'; btnAttr = ' disabled'; }
@@ -860,7 +904,7 @@ function renderRooms(rooms) {
         <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} · <span class="room-tier">${tierName}</span>${mineTag}${fullTag}</div>
         <div class="meta">${statusText} · ${r.players}/4 人（真人 ${r.humans} · AI ${aiCount}）· 建桌 ${formatRoomAge(r.createdAt)}</div>
       </div>
-      <button data-join="${r.id}"${r.canResume ? ' data-resume="1"' : ''}${btnAttr}>${btnText}</button>
+      <button${btnData || ` data-join="${r.id}"${r.canResume ? ' data-resume="1"' : ''}`}${btnAttr}>${btnText}</button>
     </div>`;
   };
   // F: 主区始终显示；主区为空但有折叠桌时给一句轻提示
@@ -885,6 +929,8 @@ function renderRooms(rooms) {
   }
   el.querySelectorAll('[data-join]:not([disabled])').forEach((b) => {
     b.onclick = () => {
+      // 参观中改进房：先退订，否则 is-watching 会挂在牌桌上、旧房间广播还会被路由到参观视图。
+      if (watchingRoomId) exitWatch();
       // 每次点击进房都重置待解封标记：上一个是「恢复牌局」但没等到回执、
       // 用户改点别的房间时，旧标记绝不能打到新房间上。
       pendingResumeRoomId = null;
@@ -898,6 +944,21 @@ function renderRooms(rooms) {
       // 就会解封到错误目标 / 报「你不在这个房间」。2026-12-07 用户实测画面混乱即此路径。
       // 改为：先登记「待恢复房间」，等收到该房间的 room 状态回执再发解封。
       if (b.dataset.resume === '1') pendingResumeRoomId = currentRoomId;
+    };
+  });
+  // 参观入口：清掉房客语义但不写房间记忆（刷新后不该自动重连进别人的牌桌）。
+  el.querySelectorAll('[data-watch]:not([disabled])').forEach((b) => {
+    b.onclick = () => {
+      const roomId = b.dataset.watch;
+      // 参观中又点另一桌：先退掉旧的，避免同时订阅多桌（前端只显示一份）。
+      if (watchingRoomId && watchingRoomId !== roomId) exitWatch();
+      pendingResumeRoomId = null;
+      currentRoomId = null;
+      watchingRoomId = roomId;
+      watchShownRoom = null;
+      leftRoom = true;   // 参观期间不接收普通房间广播的接管
+      sendWS({ type: 'watch_room', roomId });
+      toast('正在进入参观…');
     };
   });
 }
@@ -991,7 +1052,10 @@ function loadMyMatches() {
 // 不能再露出「东/南/西/北」这种桌面上看不到的方位（进贡/还贡专属）。
 function relSeatName(seat) {
   const me = roomState && roomState.mySeat;
-  if (!(me >= 0) || seat == null) return '';
+  // 参观者没有座位（mySeat=-1），退回绝对方位，别让进贡提示里的名字变空白。
+  if (!(me >= 0) || seat == null) {
+    return seat == null ? '' : (['东', '南', '西', '北'][Number(seat)] || '');
+  }
   const rel = (Number(seat) - Number(me) + 4) % 4;
   return ['我', '下家', '对家', '上家'][rel] || '';
 }
@@ -1061,6 +1125,15 @@ function setButtons(mode, opts = {}) {
     if (next) next.style.display = 'none';
     play.disabled = false;
     play.textContent = opts.label || '确定进贡';
+    return;
+  }
+  if (mode === 'watch') {
+    // 参观中：出牌相关按钮一律隐藏（顶栏另由 CSS 隐藏），只看不操作。
+    start.style.display = 'none';
+    play.style.display = 'none';
+    pass.style.display = 'none';
+    hint.style.display = 'none';
+    if (next) next.style.display = 'none';
     return;
   }
   if (mode === 'paused') {
@@ -1193,6 +1266,91 @@ function renderTable() {
 
   renderTableBody();
 }
+
+// ── 参观牌桌：只读渲染，复用现有牌桌主体但不碰「我的房间」状态 ──
+// 服务端只在 status==='playing' 时接受 watch_room，这里再兜一层，
+// 防止迟到的状态（封盘/结束）把参观画面画成不可用的样子。
+function renderWatchTable() {
+  if (!watchShownRoom || watchShownRoom.status !== 'playing') {
+    exitWatch('牌局已结束，返回大厅');
+    return;
+  }
+  const g = watchShownRoom;
+  showView('table');
+  const view = $('#view-table');
+  view?.classList.add('is-watching');
+  view?.classList.remove('is-paused');          // 清掉可能残留的封盘遮罩态
+  const mask = $('#paused-mask');
+  if (mask) mask.style.display = 'none';
+
+  // 临时借用 roomState 走现成的 renderTableBody（级数条/座位/待压/手牌统一布局）。
+  // 强制 mySeat=-1、myHand=null：绝不亮任何人的手牌。
+  const saved = roomState;
+  roomState = { ...g, mySeat: -1, myHand: null };
+  try {
+    renderTableBody();
+    setButtons('watch');
+  } finally {
+    roomState = saved;
+  }
+
+  // 顶栏状态：覆盖 renderTableBody 写的「等待他人」等语义
+  $('#table-status').textContent = '参观中 · 不亮手牌';
+  // 手牌区：renderMyHand([]) 会画空区，参观时给一句明确提示
+  const myhand = $('#myhand');
+  if (myhand) {
+    myhand.dataset.sig = '';
+    myhand.innerHTML = '<div class="myhand-hint">参观模式 · 手牌不公开</div>';
+  }
+  // 四向出牌槽：renderPlaySlots 对 mySeat=-1 会清空所有槽位，
+  // 这里按座位绝对方向补画（0=下方我方位置、1=右、2=上、3=左），复用 orderedCards/miniCard。
+  renderWatchPlays(g);
+}
+
+// 补画参观视角的四向出牌：用绝对座位号，不相对「我」（参观者没有座位）。
+function renderWatchPlays(g) {
+  const slots = { 2: '#play-top', 3: '#play-left-slot', 1: '#play-right-slot' };
+  const paint = (el, html) => {
+    if (!el) return;
+    if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
+  };
+  for (const [seat, id] of Object.entries(slots)) {
+    const p = g.seatPlays?.[seat];
+    let html = '';
+    if (p && p.cards && p.cards.length) html = orderedCards(p.cards).map(miniCard).join('');
+    else if (p && p.passed) html = '<span class="tag">不要</span>';
+    paint($(id), html);
+  }
+  // 下方我方位置的出牌：renderSelfSeat 在 mySeat=-1 时清空了，这里补上
+  const me = g.seatPlays?.[0];
+  let meHtml = '';
+  if (me && me.cards && me.cards.length) meHtml = orderedCards(me.cards).map(miniCard).join('');
+  else if (me && me.passed) meHtml = '<span class="tag">不要</span>';
+  paint($('#self-play-center'), meHtml);
+}
+
+// 退出参观：退订 + 清状态 + 回大厅 + 刷新列表。
+// 不调 clearRoomMem()：参观从未写过房间记忆，不能误清玩家自己的房间。
+function exitWatch(msg) {
+  const rid = watchingRoomId;
+  if (rid) sendWS({ type: 'unwatch_room', roomId: rid });
+  watchingRoomId = null;
+  watchShownRoom = null;
+  roomState = null;
+  leftRoom = true;
+  currentRoomId = null;
+  $('#view-table')?.classList.remove('is-watching');
+  $('#view-table')?.classList.remove('is-paused');
+  // showView 有参观联动钩子：置 flag 让它直接切 DOM，不再递归调 exitWatch。
+  _inWatchExit = true;
+  try { showView('lobby'); } finally { _inWatchExit = false; }
+  refreshSettingsUI();
+  if (msg) toast(msg);
+  sendWS({ type: 'list_rooms' });
+}
+
+// 参观模式的「退出参观」按钮：绑定一次，常驻（按钮默认隐藏由 CSS 控制）
+$('#btn-watch-exit').onclick = () => exitWatch();
 
 // 牌桌主体（封盘时也照常画，只是盖遮罩）
 // 下一局打的级数属于哪一方：赢了的那一队升级，下一局就打它家的级

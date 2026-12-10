@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Muse Games · 掼蛋</title>
-<link rel="stylesheet" href="/style.css?v=1796894570462">
-<link rel="stylesheet" href="/table.css?v=1796894570462">
+<link rel="stylesheet" href="/style.css?v=1796897230162">
+<link rel="stylesheet" href="/table.css?v=1796897230162">
 </head>
 <body>
 <div id="app">
@@ -98,6 +98,8 @@
       <button id="btn-dissolve" class="ghost small" style="display:none">解散</button>
       <button id="btn-suspend" class="ghost small">封盘</button>
       <button id="btn-leave" class="ghost small">退出</button>
+      <!-- 参观模式专属：退出参观（平时隐藏，仅 .is-watching 时显示） -->
+      <button id="btn-watch-exit" class="ghost small" style="display:none">退出参观</button>
     </header>
     <!-- 双方级数：两枚小徽章左右并排贴在桌面中央 -->
     <div class="table-wrap" id="table-wrap">
@@ -177,10 +179,10 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1796894570462"></script>
-<script src="/account-ui.js?v=1796894570462"></script>
-<script src="/email-ui.js?v=1796894570462"></script>
-<script type="module" src="/replay-board.js?v=1796894570462"></script>
+<script src="/app.js?v=1796897230162"></script>
+<script src="/account-ui.js?v=1796897230162"></script>
+<script src="/email-ui.js?v=1796897230162"></script>
+<script type="module" src="/replay-board.js?v=1796897230162"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">

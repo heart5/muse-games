@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import authRouter, { verifyToken, assertProdSecret } from './auth.js';
 import accountRouter from './account.js';
 import emailAuthRouter from './emailauth.js';
-import { attachWebSocket, lobby, resumeRestoredRoom } from './ws.js';
+import { attachWebSocket, lobby, resumeRestoredRoom, cleanupSweptRooms } from './ws.js';
 import { auditOrphanMatches } from './lobby.js';
 import { getEngine, listEngines } from '../games/guandan/index.js';
 import db from './db.js';
@@ -146,6 +146,8 @@ const SWEEP_MS = 10 * 60e3;
 setInterval(() => {
   try {
     lobby.sweep();
+    // 被回收的房间若还有参观者，通知他们回大厅并清掉订阅。
+    cleanupSweptRooms();
   } catch (e) {
     console.error('[sweep] 回收失败', e.message);
   }

@@ -600,3 +600,23 @@ button.danger {
   .rb-hint { font-size: 10px; padding: 2px 5px; }
   .rb-meta { font-size: 11px; }
 }
+
+/* ── 房间参观（只读实况）─────────────────────────────
+   只加隐藏/展示规则，不动 .table-anchor/.seats 的绝对定位布局。 */
+/* 参观专属按钮：默认隐藏，仅参观时显示 */
+#view-table.is-watching #btn-watch-exit { display: inline-block !important; }
+/* 参观时收起房客操作入口（顶栏按钮 + 底部操作排） */
+#view-table.is-watching #btn-suspend,
+#view-table.is-watching #btn-leave,
+#view-table.is-watching #btn-dissolve,
+#view-table.is-watching #btn-netdiag,
+#view-table.is-watching .self-area .actions-row { display: none !important; }
+/* 顶栏左侧金色色条：一眼看出是参观态 */
+#view-table.is-watching .topbar { box-shadow: inset 4px 0 0 var(--gold); }
+#view-table.is-watching #table-status { color: var(--gold); font-weight: 700; }
+/* 手牌区提示：参观模式不亮任何人的手牌 */
+.myhand-hint {
+  color: var(--gold); font-size: 13px; line-height: 1.5;
+  padding: 10px 8px; text-align: center; letter-spacing: .5px;
+}
+

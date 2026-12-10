@@ -11,6 +11,10 @@ import db from './db.js';
 const lobby = new Lobby();
 // userId -> Set(ws)
 const userSockets = new Map();
+// roomId -> Set(userId)：只读参观者，不在座位上、只收 publicState 投影。
+// 导出仅供测试读取同一份引用；生产逻辑不要从外部改它。
+const roomWatchers = new Map();
+export function getRoomWatchers() { return roomWatchers; }
 
 // ── WS 入口保护：消息大小 + 频率上限（防恶意客户端打爆 event loop）──
 // 阈值经 env 可配，便于线上调优。正常掼蛋消息 <2KB、每秒按不了 30 次，不会误伤。
@@ -83,7 +87,12 @@ export function attachWebSocket(server) {
       const set = userSockets.get(userId);
       if (set) {
         set.delete(ws);
-        if (set.size === 0) userSockets.delete(userId);
+        // 一个用户可开多个标签页：只有最后一条连接断开才取消参观订阅，
+        // 否则关掉一个标签页会把另一个标签页的参观一起弄丢。
+        if (set.size === 0) {
+          userSockets.delete(userId);
+          removeUserFromAllWatchers(userId);
+        }
       }
     });
 
@@ -112,6 +121,41 @@ function send(ws, obj) {
   if (ws.readyState === 1) ws.send(JSON.stringify(obj));
 }
 
+// 用户彻底离线时，从所有房间的参观集合里移除，避免 Set 无限膨胀。
+function removeUserFromAllWatchers(userId) {
+  for (const [roomId, watchers] of roomWatchers) {
+    watchers.delete(userId);
+    if (watchers.size === 0) roomWatchers.delete(roomId);
+  }
+}
+
+// 房间解散/封盘退出/被 sweep 回收时，通知原参观者回大厅并丢弃订阅。
+function endWatchers(roomId, reason) {
+  const watchers = roomWatchers.get(roomId);
+  if (!watchers || watchers.size === 0) return;
+  roomWatchers.delete(roomId);
+  for (const uid of watchers) {
+    const set = userSockets.get(uid);
+    if (!set) continue;
+    for (const ws of set) send(ws, { type: 'watch_ended', roomId, reason });
+  }
+}
+
+// 统计用户已在参观的房间数；关闭的连接也顺手清掉，防止计数虚高。
+function countWatchedRooms(userId) {
+  let n = 0;
+  for (const [roomId, watchers] of roomWatchers) {
+    if (!watchers.has(userId)) continue;
+    if (!userSockets.has(userId)) {
+      watchers.delete(userId);
+      if (watchers.size === 0) roomWatchers.delete(roomId);
+      continue;
+    }
+    n++;
+  }
+  return n;
+}
+
 // 出牌/不要的单播回执：把客户端带的 seq 原样带回，让前端不用等 15s 兜底。
 // 只对合法整数 seq 回执；缺失/非法则忽略（老客户端不发 seq，保持兼容）。
 function ackAction(ws, msg, action, ok, error) {
@@ -129,6 +173,20 @@ function broadcast(room, obj, filter = null) {
     for (const ws of set) {
       if (filter && !filter(ws, seat)) continue;
       const state = room.publicState(seat.userId);
+      send(ws, { ...obj, room: state });
+    }
+  }
+  // 参观者不在座位上，只拿以自己 userId 算出的公开状态（mySeat=-1、myHand=null）。
+  // 必须按 userId 各自调用 publicState：座位玩家每人一份，旁观者同理，绝不共享对象。
+  const watchers = roomWatchers.get(room.id);
+  if (!watchers) return;
+  for (const uid of watchers) {
+    const set = userSockets.get(uid);
+    if (!set) continue;
+    const state = room.publicState(uid);
+    for (const ws of set) {
+      // filter 只用于「排除退出者」，旁观者没有座位，传 null 即可。
+      if (filter && !filter(ws, null)) continue;
       send(ws, { ...obj, room: state });
     }
   }
@@ -169,6 +227,48 @@ function handleMessage(ws, msg) {
       case 'list_rooms':
         send(ws, { type: 'rooms', rooms: lobby.list(ws.userId) });
         break;
+
+      // 只读参观：只看进行中的牌局实况，绝不亮任何人的手牌。
+      case 'watch_room': {
+        const roomId = msg.roomId;
+        if (typeof roomId !== 'string' || !roomId) {
+          return send(ws, { type: 'error', message: '房间号无效' });
+        }
+        const room = lobby.get(roomId);
+        if (!room || room.status !== 'playing') {
+          return send(ws, { type: 'error', message: '房间不存在或牌局未在进行中' });
+        }
+        // 在座者不能参观：防止同一人同时以玩家和旁观者两种身份出现。
+        if (room.seatOf(ws.userId) >= 0) {
+          return send(ws, { type: 'error', message: '你已在牌桌上，不能参观' });
+        }
+        // 上限 8 个：防止滥用（反复订阅不同房间堆积内存）。
+        if (!roomWatchers.has(roomId)) {
+          if (countWatchedRooms(ws.userId) >= 8) {
+            return send(ws, { type: 'error', message: '参观房间数已达上限' });
+          }
+          roomWatchers.set(roomId, new Set());
+        }
+        roomWatchers.get(roomId).add(ws.userId);
+        send(ws, { type: 'watch_joined', roomId });
+        // 立刻补一份当前状态，前端无需等下一次广播即可渲染。
+        send(ws, { type: 'room', room: room.publicState(ws.userId) });
+        break;
+      }
+
+      case 'unwatch_room': {
+        const roomId = msg.roomId;
+        if (typeof roomId !== 'string' || !roomId) {
+          return send(ws, { type: 'error', message: '房间号无效' });
+        }
+        const watchers = roomWatchers.get(roomId);
+        if (watchers) {
+          watchers.delete(ws.userId);
+          if (watchers.size === 0) roomWatchers.delete(roomId);
+        }
+        send(ws, { type: 'watch_left', roomId });
+        break;
+      }
 
       case 'create_room': {
         const room = lobby.create({ host: ws.user, level: msg.level || '2', aiTier: msg.aiTier, aiEngine: msg.aiEngine || 'v1', aiStyle: msg.aiStyle || DEFAULT_ROOM_STYLE, aiStyleOnTimeout: !!msg.aiStyleOnTimeout });
@@ -282,6 +382,7 @@ function handleMessage(ws, msg) {
         const chk = room.dissolve(ws.userId, 'host');
         if (!chk.ok) return send(ws, { type: 'error', message: chk.error });
         broadcast(room, { type: 'room_dissolved', roomId: room.id });
+        endWatchers(room.id, 'dissolved');
         lobby.remove(room.id);
         broadcastRoomList();
         return;
@@ -297,6 +398,8 @@ function handleMessage(ws, msg) {
         if (res?.suspended) {
           send(ws, { type: 'info', message: '牌局已自动封盘，随时可以回来恢复' });
           broadcast(room, { type: 'suspended' }, others);
+          // 封盘后不再进行，参观到此为止。
+          endWatchers(room.id, 'ended');
         } else {
           broadcast(room, { type: 'room_update' }, others);
         }
@@ -479,7 +582,8 @@ function handleMessage(ws, msg) {
         touchRoom(room);
         if (!room || !room.game) return;
         const seat = room.seatOf(ws.userId);
-        if (seat < 0) return;
+        // 参观者不在座位上：明确拒绝，避免用内核算牌接口窥探他人手牌。
+        if (seat < 0) return send(ws, { type: 'error', message: '你不在桌上' });
         // 只在本人回合提供建议，避免替别人算牌
         if (room.game.currentSeat !== seat) {
           return send(ws, { type: 'error', message: '只能在你自己的回合分析' });
@@ -938,11 +1042,26 @@ function broadcastRoomList() {
   // 「我是否参与」是每人不同的视图，必须按 userId 分别生成
   for (const [uid, set] of userSockets.entries()) {
     const rooms = lobby.list(uid);
-    for (const ws of set) send(ws, { type: 'rooms', rooms });
+    // 大厅按钮据此判断哪些进行中的房间可「参观」；只在这里补字段，不改 lobby.js。
+    const decorated = rooms.map((r) => ({
+      ...r,
+      watchable: r.status === 'playing' && r.humans > 0 && !r.mine,
+    }));
+    for (const ws of set) send(ws, { type: 'rooms', rooms: decorated });
   }
 }
 
 export { lobby };
+
+/**
+ * server.js 的 sweep 回收房间后调用：清掉对应参观者并通知回大厅。
+ * 只对「已不在 lobby 里的房间」下手，避免误伤刚重建的同号房间。
+ */
+export function cleanupSweptRooms() {
+  for (const roomId of [...roomWatchers.keys()]) {
+    if (!lobby.get(roomId)) endWatchers(roomId, 'swept');
+  }
+}
 
 /**
  * 服务重启后恢复房间时调用：重排 AI 调度。

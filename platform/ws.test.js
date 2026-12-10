@@ -20,7 +20,7 @@ process.env.WS_MAX_MSG_PER_SEC = '30';
 
 const auth = await import('./auth.js');
 const db = (await import('./db.js')).default;
-const { attachWebSocket } = await import('./ws.js');
+const { attachWebSocket, getRoomWatchers } = await import('./ws.js');
 
 const server = http.createServer();
 const wss = attachWebSocket(server);
@@ -199,6 +199,119 @@ test('WS 无 seq 的 play_cards 不回 ack（兼容老客户端）', async () =>
   await sleep(200);
   assert.equal(c.log.filter((m) => m.type === 'action_ack').length, before, '无 seq 不应产生 ack');
   ws.close();
+});
+
+// ── 房间参观：只读实况，绝不亮手牌 ────────────────────────────
+// 玩家用 startToMyTurn 开局到真人回合；观察者另开 ws，
+// 连接后先收 hello + rooms 两条消息，collect 会全部收下。
+async function connectWatcher(uid) {
+  const ws = await connect(uid);
+  const c = collect(ws);
+  await c.until(() => c.log.some((m) => m.type === 'rooms'), 2000, '初始 rooms');
+  return { ws, c };
+}
+
+test('WS 参观：旁观者见 playing 实况且 mySeat=-1/myHand=null，座位玩家见自己的手牌', async () => {
+  const { ws: pws, c: pc, rid } = await startToMyTurn(makeUser('u_watch_player'), 20261213);
+  const watcherUid = makeUser('u_watch_viewer');
+  // 先建连接再 collect，避免初始 hello/rooms 在 connect 与 collect 之间丢失。
+  const ows = await connect(watcherUid);
+  const oc = collect(ows);
+
+  oc.send({ type: 'watch_room', roomId: rid });
+  await oc.until(() => oc.log.some((m) => m.type === 'watch_joined'), 3000, 'watch_joined');
+  await oc.until(() => oc.log.some((m) => m.type === 'room' && m.room && m.room.id === rid), 3000, '参观首帧状态');
+
+  const viewerRoom = [...oc.log].reverse().find((m) => m.type === 'room' && m.room && m.room.id === rid).room;
+  assert.equal(viewerRoom.status, 'playing');
+  assert.equal(viewerRoom.mySeat, -1, '旁观者 mySeat 应为 -1');
+  assert.equal(viewerRoom.myHand, null, '旁观者不得收到任何手牌');
+  for (const s of viewerRoom.seats) {
+    // 公开状态只可能有牌数，不应出现牌对象
+    assert.ok(!('cards' in s) && !('hand' in s), '座位公开状态不应带手牌');
+  }
+
+  // 座位玩家自己的视图：mySeat>=0 且 myHand 非空
+  const mine = [...pc.log].reverse().find((m) => m.room && m.room.myHand && m.room.id === rid);
+  assert.ok(mine, '座位玩家应收到带自己手牌的状态');
+  assert.ok(mine.room.mySeat >= 0, '座位玩家 mySeat 应 >=0');
+  assert.ok(mine.room.myHand.length > 0, '座位玩家 myHand 非空');
+
+  // 参观者确实登记在册
+  assert.ok(getRoomWatchers().get(rid)?.has(watcherUid), '参观集合应含旁观者');
+  ows.close();
+  pws.close();
+});
+
+test('WS 参观者发 play_cards / pass / analysis 被拒（不在桌上）', async () => {
+  const { ws: pws, rid } = await startToMyTurn(makeUser('u_watch_deny_player'), 20261213);
+  const ows = await connect(makeUser('u_watch_deny_obs'));
+  const oc = collect(ows);
+  oc.send({ type: 'watch_room', roomId: rid });
+  await oc.until(() => oc.log.some((m) => m.type === 'watch_joined'), 3000, 'watch_joined');
+
+  // 发三类动作，都应被「你不在桌上」拒绝（不要求 action_ack）
+  oc.send({ type: 'play_cards', roomId: rid, cards: [{ id: 'no-such-card' }] });
+  oc.send({ type: 'pass', roomId: rid });
+  oc.send({ type: 'analysis', roomId: rid });
+  await oc.until(() => oc.log.filter((m) => m.type === 'error' && m.message.includes('不在桌上')).length >= 3,
+    3000, '三条不在桌上的拒绝');
+  const errs = oc.log.filter((m) => m.type === 'error' && m.message.includes('不在桌上'));
+  assert.ok(errs.length >= 3, 'play_cards / pass / analysis 都应拒绝参观者');
+  // 确保没有任何 analysis 结果泄露
+  assert.equal(oc.log.filter((m) => m.type === 'analysis').length, 0, '参观者不应收到算牌建议');
+  wsSafeClose(ows);
+  wsSafeClose(pws);
+});
+
+// 统一的安全关闭：测试里变量命名可能重叠，用函数收口避免误关。
+function wsSafeClose(s) { try { s?.close(); } catch {} }
+
+test('WS unwatch_room 后不再收到房间广播', async () => {
+  const { ws: pws, c: pc, rid, room, sug } = await startToMyTurn(makeUser('u_unwatch_p'), 20261214);
+  const ows = await connect(makeUser('u_unwatch_o'));
+  const oc = collect(ows);
+  oc.send({ type: 'watch_room', roomId: rid });
+  await oc.until(() => oc.log.some((m) => m.type === 'watch_joined'), 3000, 'watch_joined');
+
+  // 取消参观
+  oc.send({ type: 'unwatch_room', roomId: rid });
+  await oc.until(() => oc.log.some((m) => m.type === 'watch_left'), 3000, 'watch_left');
+  const before = oc.log.filter((m) => m.room).length;
+
+  // 座位玩家出牌触发一次 broadcast
+  const hand = new Map((room.myHand || []).map((card) => [card.id, card]));
+  const cards = sug.cards.map((id) => hand.get(id)).filter(Boolean);
+  pc.send({ type: 'play_cards', roomId: rid, cards });
+  await pc.until(() => pc.log.some((m) => m.type === 'action_done' || m.type === 'game_finished'), 5000, '出牌广播');
+  // 给旁观者一点时间（若仍在订阅会收到 room 消息）
+  await sleep(300);
+  const after = oc.log.filter((m) => m.room).length;
+  assert.equal(after, before, '取消参观后不应再收到房间广播');
+  wsSafeClose(ows);
+  wsSafeClose(pws);
+});
+
+test('WS watch_room 拒绝在座玩家和不存在的房间', async () => {
+  const playerUid = makeUser('u_wreject_p');
+  const { ws: pws, c: pc, rid } = await startToMyTurn(playerUid, 20261215);
+
+  // 座位玩家本人不能参观自己的房间：服务端直接回 error，且不进参观集合。
+  pc.send({ type: 'watch_room', roomId: rid });
+  await pc.until(() => pc.log.some((m) => m.type === 'error' && m.message.includes('已在牌桌')), 3000, '在座拒绝');
+  const watchers = getRoomWatchers();
+  assert.ok(!watchers.has(rid) || !watchers.get(rid).has(playerUid), '在座玩家不应出现在参观集合');
+
+  // 不存在的房间：新用户连接后发 watch_room 应收到 error
+  const ouid = makeUser('u_wreject_o');
+  const ows = await connect(ouid);
+  const oc = collect(ows);
+  oc.send({ type: 'watch_room', roomId: 'no-such-room' });
+  await oc.until(() => oc.log.some((m) => m.type === 'error'), 3000, '不成立房间的 error');
+  const err = oc.log.find((m) => m.type === 'error');
+  assert.ok(err.message.includes('房间不存在'), '不存在的房间应明确拒绝');
+  wsSafeClose(ows);
+  wsSafeClose(pws);
 });
 
 test.after(() => {
