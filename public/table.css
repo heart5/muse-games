@@ -1093,6 +1093,8 @@
      改成按 15 组 + 14 个间距反推：cw = (100vw - 48px) / 15，上下限收紧。
      牌高/圆角/牌角字号都用 --cw 比例，随之自动缩小。 */
   .myhand { --cw: clamp(16px, calc((100vw - 48px) / 15), 26px); gap: 2px; }
+  /* 角标（级/百搭）竖屏收小：base cw*0.26 在竖屏牌上「百搭」两字偏大 */
+  .myhand .card .lvmark { font-size: calc(var(--cw) * 0.20); }
   /* 选中浮起幅度收小，避免顶到上面的倒计时条 */
   .myhand .card.selected { transform: translateY(-5px); }
 
@@ -1206,30 +1208,52 @@
   .myhand .card .lvmark { font-size: calc(var(--cw) * 0.22); }
   .myhand .card.selected { transform: translateY(-3px); }
 
-  /* 按钮排：38px 薄条，hint/pass 居中靠右、play 右置，三者互不贴边 */
+  /* ── 按钮排：提示缩小靠左、不要居中（高频好点）、出牌主操作占右大热区 ──
+     横向富裕，三列明确分工：hint 0.8fr / pass 1.1fr / play 2fr。
+     不要居中且比提示略宽，拇指自然落在屏幕中下方；出牌最宽突出主操作。 */
   .actions-row {
-    grid-template-columns: 1fr auto auto 1fr 1.4fr;
-    grid-template-areas: ". hint pass . play";
+    grid-template-columns: 0.8fr 1.1fr 2fr;
+    grid-template-areas: "hint pass play";
     gap: 8px;
     padding: 2px 8px calc(2px + env(safe-area-inset-bottom, 0px));
     min-height: 38px;
   }
-  .actions-row button { min-height: 34px; padding: 5px 16px; }
-  .actions-row .primary { padding: 5px 20px; font-size: 14px; }
+  .actions-row button { min-height: 34px; padding: 5px 10px; }
+  #btn-hint { font-size: 12px; }              /* 提示缩小 */
+  #btn-pass { font-size: 14px; font-weight: 600; }  /* 不要居中、略强调 */
+  .actions-row .primary { padding: 5px 16px; font-size: 15px; font-weight: 700; }
   .actions-row.show-reset {
-    grid-template-columns: 1fr auto auto 1fr 1.4fr;
+    grid-template-columns: 0.8fr 1.1fr 2fr;
     grid-template-rows: auto;
-    grid-template-areas: ". hint pass . play";
+    grid-template-areas: "hint pass play";
   }
   .actions-row.show-reset #btn-reset { display: none; }
 
-  /* 桌心四向槽：相对锚点中心，不侵入手牌/按钮区 */
+  /* ── 桌心出牌槽：横屏纵向紧张，左右槽从「横躺竖叠」改成横排平铺 ──
+     原 flex-direction:column + rotate(90deg) 竖叠，6 张牌就吃掉大半屏高，
+     把徽章/待压/倒计时全挤在一起（11:16 截图症状）。横向 788px 富裕，
+     改成横排不旋转 + 轻微负 margin 叠压：一叠牌只占一行 ~24px 高。 */
   .play-top { top: -30px; }
   .self-play-center { top: 10px; }
-  .play-left-slot  { right: calc(50% + 84px); }
-  .play-right-slot { left:  calc(50% + 84px); }
-  .play-left-slot.reveal  { right: calc(50% + 84px); }
-  .play-right-slot.reveal { left:  calc(50% + 84px); }
+  .play-left-slot, .play-right-slot {
+    flex-direction: row;
+    transform: translateY(-50%);
+    max-width: 30vw;
+  }
+  .play-left-slot  { right: calc(50% + 84px); justify-content: flex-end; }
+  .play-right-slot { left:  calc(50% + 84px); justify-content: flex-start; }
+  .play-left-slot .mini, .play-right-slot .mini {
+    transform: none;
+    width: 17px; height: 24px; font-size: 8px;
+    margin: 0 -3px 0 0;
+  }
+  .play-left-slot.reveal, .play-right-slot.reveal {
+    flex-direction: row;
+    max-width: 30vw;
+  }
+  .play-left-slot.reveal .mini, .play-right-slot.reveal .mini {
+    transform: none; margin: 0 -3px 0 0;
+  }
   .play-top, .self-play-center { max-width: 40vw; }
   .table-anchor .center { top: 26px; height: auto; min-height: 14px; }
   .last-play { flex-wrap: wrap; }
