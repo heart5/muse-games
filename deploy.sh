@@ -31,3 +31,6 @@ echo "==> 健康检查"
 curl -fsS "http://127.0.0.1:${PORT}/api/health" || { echo "健康检查失败" >&2; exit 1; }
 echo
 echo "==> 当前 HEAD: $(git rev-parse --short HEAD)"
+
+echo "==> 端到端验证（公网入口 + 版本号 + 缓存头 + 健康）"
+node "$APP_DIR/tools/verify_deploy.mjs" https://muse.xilong9.com
