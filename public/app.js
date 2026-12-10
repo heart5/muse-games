@@ -1865,15 +1865,33 @@ function renderReplay() {
   const actions = replayData.actions.slice(0, replayStep);
   const el = $('#replay-feed');
   const seatNames = {};
-  replayData.players.forEach((p) => (seatNames[p.seat] = p.display_name));
+  const finishRankBySeat = {};
+  replayData.players.forEach((p) => {
+    seatNames[p.seat] = p.display_name;
+    finishRankBySeat[p.seat] = p.finish_rank;
+  });
   el.innerHTML = actions
     .map((a) => {
       const nm = seatNames[a.seat] || `座${a.seat}`;
       let text = '';
       const payload = JSON.parse(a.payload || '{}');
-      if (a.action === 'play') text = `出牌 ${(payload.cards || []).map((id) => id.split('_')[0]).join(' ')}`;
-      else if (a.action === 'pass') text = '不要';
-      else if (a.action === 'finish') text = `出完 · 第 ${payload.rank ?? ''} 名`;
+      if (a.action === 'play') {
+        const cards = (payload.cards || []).map((id) => {
+          const parts = id.split('_');
+          if (parts[0] === 'joker') {
+            // 内核 id 为 joker_big_* / joker_small_*（见 rules.js）；兼容早期中文写法
+            if (parts[1] === 'big' || parts[1] === '大') return '大王';
+            if (parts[1] === 'small' || parts[1] === '小') return '小王';
+            return '王';
+          }
+          return parts[0];
+        });
+        text = `出牌 ${cards.join(' ')}`;
+      } else if (a.action === 'pass') text = '不要';
+      else if (a.action === 'finish') {
+        const rank = payload.rank ?? finishRankBySeat[a.seat] ?? '?';
+        text = `出完 · 第 ${rank} 名`;
+      }
       return `<div class="replay-line"><span class="seatname">${nm}</span>：${text}</div>`;
     })
     .join('');
