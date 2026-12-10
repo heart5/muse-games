@@ -933,6 +933,10 @@
 .lv-badge.act .lv-name { color: #d9c48c; }
 
 /* ── 封盘遮罩 ── */
+/* 封盘时隐藏牌桌动态层：它们与遮罩不在同一层叠上下文（.table-wrap z-index:1），
+   会盖在遮罩之上透出内容（我方/对方级数、待压提示、手牌按钮），干扰面板阅读。 */
+#view-table.is-paused .table-anchor,
+#view-table.is-paused .self-area { visibility: hidden; }
 .paused-mask {
   position: absolute; inset: 0; z-index: 40;
   display: flex; align-items: center; justify-content: center;

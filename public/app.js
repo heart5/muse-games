@@ -1002,6 +1002,7 @@ function renderTable() {
   }
 
   if (roomState.status === 'waiting') {
+    $('#view-table')?.classList.remove('is-paused');
     $('#table-status').textContent = '等待开始';
     $('#table-wrap')?.classList.add('waiting-mode');
     const occupied = roomState.seats.filter((s) => s.occupied).length;
@@ -1011,9 +1012,14 @@ function renderTable() {
   }
   $('#table-wrap')?.classList.remove('waiting-mode');
 
-  // ── 封盘：保留牌桌画面，盖一层遮罩，只留「恢复牌局」
+  // ── 封盘：隐藏牌桌动态层（出牌/级数/手牌/按钮），只留遮罩上的「恢复牌局」
+  // table-anchor / self-area 是 #view-table 的直接子元素，不在遮罩所在的
+  // .table-wrap 层叠上下文内（z-index:2 > 遮罩的容器 z-index:1），会盖在遮罩之上
+  // 透出内容干扰阅读；封盘时用 is-paused 统一隐藏，面板才是视觉主体。
   const mask = $('#paused-mask');
+  const viewTable = $('#view-table');
   if (roomState.status === 'paused') {
+    viewTable?.classList.add('is-paused');
     $('#table-status').textContent = '已封盘';
     const sb = $('#btn-suspend');
     if (sb) sb.style.display = 'none';
@@ -1033,6 +1039,7 @@ function renderTable() {
     return;
   }
   if (mask) mask.style.display = 'none';
+  viewTable?.classList.remove('is-paused');
   const sb2 = $('#btn-suspend');
   // 局中和局间都能封盘：局间封盘保住的是整场进度（打几、第几局、下局进贡）
   if (sb2) {
