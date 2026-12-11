@@ -151,3 +151,39 @@ v2.js 决策流：
 - B：重写 v2 主体，真独立，接受短期变弱和完整 A/B 重测。
 
 这个选择决定后面所有工作的范围。在拍板前，不动任何代码。
+
+
+---
+
+## 九、v2 主体重写路线盘点（2026-12-11，子代理只读盘点 + 主办核实）
+
+用户拍板定位 B（v2 自有决策核心）后，精确盘点「v2 要完全不 import v1 决策，需自己实现什么」。
+
+### 9.1 v1 决策核心构成（decision.js:184-590）
+
+| 类别 | 内容 | 能否复用 |
+|---|---|---|
+| foundation 四件套 | endgame / belief / enumeration / rng | ✅ 原样复用 |
+| v1 私有约 300 行 | effectiveCfg + shouldYieldToPartner(:541) + 启发式评分(312-466) + 硬规则(268-296,471-524) | ❌ 需重建或上移 |
+| MCTS（ai_mcts.js 682 行） | 世界采样+rollout+payoff | ⚠️ 反向 import decision.js:17，不能直接共享 |
+
+**共同前置**：`shouldYieldToPartner`（decision.js:541，被 v1 自身和 ai_mcts 三处调用）与
+CFG（decision.js:18）卡在 v1 decision.js 里，v2 无论如何都绕不开决策 import。
+
+### 9.2 三条路线
+
+| 路线 | 做法 | 改动量 | 强度 | 评价 |
+|---|---|---|---|---|
+| **a) MCTS 上移共享积木** | ai_mcts 迁到 shared/，斩断 :17 反向依赖（种子策略改注入）；shouldYieldToPartner/CFG 上移共享；v2 补自有启发式底座（≈300行） | 大 | v2 保 tier4/5 | 不重复造轮子，但前置工程多 |
+| **b) v2 纯知识启发式** | v2 自己实现"枚举+评分+硬规则"（≈250-350行），复用 foundation + compo/role/tempo/topguard，完全不搜索 | 中 | 上限≈v1 tier3 | 最彻底、快、可解释；但强度降档 |
+| **c) v2 自研简化搜索** | 把 MCTS 采样/rollout/payoff 复制进 engines/v2/ | 最大 | 保 MCTS | 实质重复造轮子，与用户约束冲突，不推荐 |
+
+### 9.3 关键判断
+
+- 路线 a 与 b 都要先做共同前置（抽 shouldYieldToPartner + CFG 到共享层）。
+- 路线 a 保强度但前置多；路线 b 最彻底但 v2 从 tier5 降到≈tier3 水平。
+- 阶段二 A/B 已证明：两个知识层开关都是胜负中性——**v2 当前的"强度"几乎全部来自借用的 v1 MCTS**，
+  自己的知识层并未贡献可测收益。这提示：路线 b 卸掉 MCTS 后，v2 可能显著变弱。
+- 用户原话"知识驱动"更接近路线 b（知识即主体），但"优化 AI 不重复造轮子"更接近路线 a。
+
+**需用户拍板：a 还是 b。** 未拍板前不动手。
