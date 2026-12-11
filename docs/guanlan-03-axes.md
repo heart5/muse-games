@@ -15,12 +15,18 @@
 
 ## 二、引擎轴（engine）
 
-**状态：v1 磐石（搜索，默认）/ v2 谋定（知识，实验）。**
+**状态（2026-12-11，HEAD d7ed1e2）：v1 磐石（搜索，默认）/ v2 谋定（自有底座+共享 MCTS，已上线）。**
 
-- v1：搜索驱动，成熟稳定，生产默认。
-- v2：知识驱动，COMPO/ROLE 层默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
-  实际跑 tier2 启发式 + 残局 + 贡还。`GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层消融。
-- 已删除：v3net（registry 注销，代码存 `legacy/pre-genesis` tag）。
+- v1：搜索驱动，成熟稳定，生产默认引擎。决策核心 `engines/v1/decision.js`，
+  注入自有 policy 复用 `shared/mcts.js`（tier4/5）。
+- v2：**彻底独立，零 v1 决策依赖**。决策核心 `engines/v2/base.js`（自有启发式底座，
+  业务语义量纲，不读 v1 数值字面量）+ `engines/shared/mcts.js`（tier≥4 默认注入共享搜索）。
+  COMPO/ROLE 层默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
+  `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层消融。原 `engines/v1/compat.js` 临时桥已删。
+  强度链：纯底座 vs v1 45.6% → 注入 MCTS 后相对底座 53.4%，合成 vs v1 约 48.6%；速度代价约 4.7×。
+  MCTS 全解见 `guanlan-08-mcts.md`。
+- 已删除：v3net（registry 注销，代码存 `legacy/pre-genesis` tag）；
+  旧内核 `ai.js`/`ai_mcts.js`/`belief.js`/`endgame.js`/`engines/v1.js`（2435 行）已清，能力上移 foundation/shared。
 - **v4（case/反事实推理）已否决**（2026-12-07）：用 382 条生产真人样本验证「同类局面反复犯同类错」，
   全特征口径重复率仅 **5.5%**（门槛 30%），分歧行 8.8%。原因不是样本不足而是**结构性障碍**——
   case 库要求「同 seed 同局面 ≥3 案例」，但每局只有 19 个决策点，扩局数不会增加同局内样本。
@@ -96,4 +102,6 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
 
 ## 六、下一步
 
-若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B。
+- **引擎轴（2026-12-11 已完成）**：v2 自有底座+共享 MCTS 已上线，无遗留删除项。
+  可选优化：缓存 v2 底座的 `estimateHands` 缩小约 4.7× 速度差（未做，待立项）。
+- **风格轴**：若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B。
