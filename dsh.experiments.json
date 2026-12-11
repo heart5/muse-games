@@ -854,6 +854,34 @@
       },
       "evidence": "reports/v2-ownbase-mcts-1211.md",
       "retiredReason": "2026-12-11 路线a收官：v2 已彻底删除 v1 compat 依赖，自有底座+MCTS 成为默认路径，实验开关不再需要。"
+    },
+    "v2-worlds-cap": {
+      "id": "v2-worlds-cap",
+      "flag": "GD_V2_WORLDS",
+      "default": "0",
+      "on": "12",
+      "owner": "games/guandan/engines/v2/base.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "v2-worlds-12",
+        "off": "v2-worlds-25"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": false,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "v2 专属 MCTS 世界数 25→12，提速约2×且不影响共用CFG的v1。验证棋力是否不掉（历史'少世界更强'证据来自带value model的旧配置，不可直接套用）。",
+      "conclusion": "待 A/B 结果",
+      "report": "reports/v2-worlds-cap-1211.md"
     }
   }
 }

@@ -173,8 +173,12 @@ export function decideWithMCTS(game, seat, cfg, tier = 4, styleKnobs) {
   const brainTier = Math.max(1, Math.min(5, Math.floor(Number(tier) || 2)));
   // 剥离 mcts 标志，避免策略种子再进搜索造成递归；沿用本档 CFG 的旋钮。
   const seedCfg = { ...(cfg || CFG[brainTier]), mcts: false, mctsWorlds: 0, mctsBudget: 0 };
+  // GD_V2_WORLDS：v2 专属世界数覆盖（默认 0/未设 → 沿用 CFG 的 25，逐字节等价）。
+  // 仅 v2 生效，不影响共用 CFG 的 v1。设为正数时降低采样世界数以换取确定性提速。
+  const worldsOverride = Number(process.env.GD_V2_WORLDS);
   const opts = {
-    worlds: cfg?.mctsWorlds ?? 25,
+    worlds: Number.isFinite(worldsOverride) && worldsOverride > 0
+      ? worldsOverride : (cfg?.mctsWorlds ?? 25),
     timeBudgetMs: cfg?.mctsBudget ?? 80,
     seed: (game.seed || 0) + seat * 7919,
     brainTier, seedCfg, styleKnobs,
