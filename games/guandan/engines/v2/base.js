@@ -23,6 +23,8 @@ import { power, enumeratePlays, estimateHands } from '../../foundation/enumerati
 import { rnd } from '../../foundation/rng.js';
 import { isWild } from '../../rules.js';
 import { CFG, tierCfg, effectiveCfg, TYPE_HARDNESS, isBombType } from '../shared/decision_base.js';
+// 共享 MCTS 积木（engines/shared/mcts.js，零 v1 依赖）：v2 注入自有策略即可复用搜索。
+import { decideMCTS } from '../shared/mcts.js';
 
 // ── 语义判定：用语义函数替代 v1 内联的 `>= 15` / `>= 13`（铁律 12）────
 // v1 在 decision.js:289/290/364/366/410/473 六处以数字阈值区分「级牌/王」与「A/K」；
@@ -159,4 +161,27 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
 /** 与 v1 同签名入口（MCTS policy.decide 用）。 */
 export function decide(game, seat, tier = 2, styleKnobs) {
   return decideWithCfg(game, seat, effectiveCfg(tier, styleKnobs), styleKnobs, tier);
+}
+
+
+/**
+ * v2 自有底座 + 共享 MCTS（路线 a 的完整形态）。
+ * 用 v2 的启发式作为候选种子与 rollout 策略，注入共享搜索积木。
+ * 与 v1 的 mctsDecide 调用结构一致，但策略全部来自 v2（零 v1 依赖）。
+ */
+export function decideWithMCTS(game, seat, cfg, tier = 4, styleKnobs) {
+  const brainTier = Math.max(1, Math.min(5, Math.floor(Number(tier) || 2)));
+  // 剥离 mcts 标志，避免策略种子再进搜索造成递归；沿用本档 CFG 的旋钮。
+  const seedCfg = { ...(cfg || CFG[brainTier]), mcts: false, mctsWorlds: 0, mctsBudget: 0 };
+  const opts = {
+    worlds: cfg?.mctsWorlds ?? 25,
+    timeBudgetMs: cfg?.mctsBudget ?? 80,
+    seed: (game.seed || 0) + seat * 7919,
+    brainTier, seedCfg, styleKnobs,
+    // 关键：注入 v2 自己的两个策略函数（而非 v1 的）
+    policy: { decide, decideWithCfg },
+  };
+  const r = decideMCTS(game, seat, opts);
+  if (r) return { action: r.action, cards: r.cards, reason: `v2-MCTS(${r.source || ''})` };
+  return decideWithCfg(game, seat, cfg, styleKnobs, tier);
 }

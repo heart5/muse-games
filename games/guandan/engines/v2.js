@@ -14,7 +14,8 @@ import { fallbackDecide } from './v1/compat.js';
 // 2026-12-11 路线 a · 方案 β：v2 自有启发式底座（零 v1 依赖）。
 // GD_V2_OWNBASE=1 时 v2 用自己的底座取代 v1 compat，实现真正的引擎独立；
 // 默认 0 保持生产现状（仍借 v1），行为零变化。
-import { decide as ownBaseDecide } from './v2/base.js';
+import { decide as ownBaseDecide, decideWithMCTS as ownBaseMCTS } from './v2/base.js';
+import { CFG } from './shared/decision_base.js';
 import { setRng } from '../foundation/rng.js';
 import { enumeratePlays } from '../foundation/enumeration.js';
 import { solveEndgame, solveEndgame2 } from '../foundation/endgame.js';
@@ -79,9 +80,14 @@ export const meta = Object.freeze({
  * 所有内部决策点都经此函数，保证开关只在一处生效、行为可整体切换。
  */
 function coreDecide(game, seat, tier, styleKnobs) {
-  return process.env.GD_V2_OWNBASE === '1'
-    ? ownBaseDecide(game, seat, tier, styleKnobs)
-    : fallbackDecide(game, seat, tier, styleKnobs);
+  if (process.env.GD_V2_OWNBASE !== '1') return fallbackDecide(game, seat, tier, styleKnobs);
+  // 自有底座 + 共享 MCTS（GD_V2_OWNBASE_MCTS=1，且强档才搜索）：
+  // 这是路线 a 的完整形态——v2 用自有启发式作策略，复用共享搜索，零 v1 依赖。
+  if (process.env.GD_V2_OWNBASE_MCTS === '1' && tier >= 4) {
+    const cfg = { ...CFG[tier], mcts: true };
+    return ownBaseMCTS(game, seat, cfg, tier, styleKnobs);
+  }
+  return ownBaseDecide(game, seat, tier, styleKnobs);
 }
 
 export function decide(game, seat, tier = 2, styleKnobs) {
@@ -196,7 +202,7 @@ export function decide(game, seat, tier = 2, styleKnobs) {
     // 2026-12-04 修 bug：原来硬编码 tier=2，导致传入的档位被忽略，
     // 「v2 档位3」实际跑的是 2 档逻辑，档位设置对 v2 完全无效。
     const mv = coreDecide(game, seat, tier, styleKnobs);
-    if (mv) return { ...mv, reason: '回落 tier2 启发式' };
+    if (mv) return mv; // 保留内部 reason（v2-MCTS / v2 底座 / 回落层各自标注）
   }
 
   // 兜底（不应到达）

@@ -798,6 +798,33 @@
       "report": "../reports/v2-ownbase-1211.md",
       "category": "active-research",
       "purpose": "v2 自有启发式底座（方案β）vs 借 v1 compat：量化独立后强度差距，判断是否可接受"
+    },
+    "v2-ownbase-mcts": {
+      "id": "v2-ownbase-mcts",
+      "flag": "GD_V2_OWNBASE_MCTS",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2.js（底座 engines/v2/base.js）",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "v2-ownbase+mcts",
+        "off": "v2-ownbase-heuristic"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": false,
+      "status": "active",
+      "report": "../reports/v2-ownbase-mcts-1211.md",
+      "category": "active-research",
+      "purpose": "v2 自有底座注入共享 MCTS vs 纯启发式：量化搜索能补回多少强度（需与 GD_V2_OWNBASE=1 同开）"
     }
   }
 }

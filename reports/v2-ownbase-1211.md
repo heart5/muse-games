@@ -51,3 +51,23 @@ v2 自有底座可作为 policy 注入共享 MCTS，实测输出
 单机 `ab_collide.mjs --games N` 返回 `NaN 局`，用既有 flag `GD_V2_COMPO` 同样复现，
 单进程 `--procs 1` 亦然 → 既有工具缺陷，非本次改动引入。集群 `--task ab` 路径正常。
 待后续单独修复。
+
+## 四、重跑结果（工具修复后，真实结论）
+
+```
+GD_V2_OWNBASE=1 队 vs 0 队 | tier4 | 800 局 | 7 节点 | 358.1s | err=0
+开启方胜率 45.6% (365:435)，95%CI [42.2,49.1]，z=-2.47，p=0.013 —— 显著弱 4.4 点
+```
+
+**真实结论**：v2 自有底座（方案 β 纯启发式）显著弱于借 v1 的 tier2 启发式。
+这符合 β 的预期代价（重写量纲、未继承 v1 的 112 行经验调参）。
+
+### 关键缺口：A/B 里 v2 底座并未注入 MCTS
+
+当前 `coreDecide` 调的是 `ownBaseDecide`（纯启发式 `decide`），
+而 `GD_V2_OWNBASE=0` 的 v1 fallback 在 tier4 会走 v1 的 MCTS。
+即本次对比是「v2 纯启发式」vs「v1 启发式+MCTS」——**不公平**：
+路线 a 的设计是让 v2 底座注入共享 MCTS，但这一环还没接进 v2.js 主路径。
+
+已独立验证注入可行：`decideMCTS(..., policy:{decide:v2decide, decideWithCfg:v2decideWithCfg})`
+输出 `source:'mcts-lead'`。下一步应把 MCTS 注入接进 v2 主路径后重测。
