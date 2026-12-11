@@ -587,28 +587,29 @@
       "id": "mcts-time-budget",
       "flag": "GD_MCTS_TIME_BUDGET",
       "default": "0",
-      "on": "1",
-      "owner": "games/guandan/engines/v1/ai_mcts.js",
-      "engine": "v1",
+      "on": "2000",
+      "owner": "games/guandan/engines/shared/mcts.js",
+      "engine": "v1+v2",
       "readTiming": "per-decision",
-      "arms": {
-        "on": "time-budget-fallback",
-        "off": "deterministic"
-      },
-      "pairing": "none",
-      "tier": null,
-      "metric": "safety",
-      "selfcheck": {
-        "minPairs": null,
-        "probe": false,
-        "timeoutMs": null
-      },
+      "purpose": "生产止血：给MCTS单手决策加墙钟上限(毫秒)。默认关闭→确定性不变；设正整数→mctsRank/evalPass按deadline截断，杜绝偶发几十秒卡顿。诊断性开关，非棋力实验。",
       "control": false,
       "status": "active",
-      "report": null,
-      "category": "mechanism-required",
-      "purpose": "时间预算回退：放弃确定性换生产安全（线上兜底）",
-      "note": "机制必需开关，非实验、不受退役规则约束；离线工具/自检/对打台勿设"
+      "category": "diagnostic-fallback",
+      "conclusion": "本地实测：默认~8s不变，设2000后~2.1s。生产灰度待观察。",
+      "metric": "decision-latency",
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "arms": {
+        "on": "budget-2000ms",
+        "off": "budget-infinite"
+      },
+      "selfcheck": {
+        "minPairs": 0,
+        "complementBand": 0.0,
+        "probe": true,
+        "timeoutMs": 0
+      },
+      "report": "reports/mcts-time-budget-1212.md"
     },
     "cluster-lan": {
       "id": "cluster-lan",

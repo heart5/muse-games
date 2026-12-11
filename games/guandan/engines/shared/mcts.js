@@ -161,11 +161,17 @@ export function validateWorld(game, seat, world) {
 }
 
 // 可复现随机数
-// L0 时钟修复：时间预算默认关闭 → 确定性；显式设 GD_MCTS_TIME_BUDGET=1 才回退旧行为。
-// 按每次调用读 env，便于线上临时开启而不重启（不改变任何默认行为）。
+// L0 时钟修复：时间预算默认关闭 → 确定性；显式设 GD_MCTS_TIME_BUDGET 才启用。
+//   · 未设（默认）→ Infinity：固定世界数，完全可复现（测试/离线工具走此路径）。
+//   · '1'         → 用调用方传入的 opts.timeBudgetMs（旧兜底行为，兼容历史用法）。
+//   · 正整数毫秒  → 直接用该值作为单次 mctsRank/evalPass 的墙钟上限（生产止血用）。
+// 每次调用都读 env，便于线上临时调整而不重启；默认路径逐字节不变。
 function resolveBudgetMs(v) {
-  if (process.env.GD_MCTS_TIME_BUDGET === '1') return v ?? Infinity; // 生产兜底（旧行为）
-  return Infinity;                                                   // 默认：固定世界数，可复现
+  const raw = process.env.GD_MCTS_TIME_BUDGET;
+  if (!raw) return Infinity;                                         // 默认：固定世界数，可复现
+  if (raw === '1') return v ?? Infinity;                             // 旧兜底：用 opts 的 budget
+  const ms = Number(raw);
+  return Number.isFinite(ms) && ms > 0 ? ms : Infinity;              // 显式毫秒上限
 }
 
 export function makeRng(seed) {
