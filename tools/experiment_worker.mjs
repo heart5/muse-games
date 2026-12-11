@@ -54,7 +54,9 @@ async function main() {
 
   // 父进程分片（与 ab_worker 同构）：fork 自己 --sub 跑 [start,count) 的子段，
   // 聚合 N1。保证 400 对耗时与老路径可比（§4.5），且 seed 区间/方向逐位一致。
-  if (!isSub && procs > 1 && pairing === 'mirror-seed') {
+  // --selfcheck 不走分片：归属自检必须本进程内双跑判定 verdict（分片会把
+  // verdict 行当噪声、聚合成 games=0 假失败）。
+  if (!isSub && procs > 1 && pairing === 'mirror-seed' && !has('selfcheck')) {
     const chunk = Math.max(1, Math.ceil(count / procs));
     const jobs = [];
     for (let i = 0; i < count; i += chunk) {
