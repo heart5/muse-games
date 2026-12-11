@@ -1,0 +1,162 @@
+// v2「谋定」自有启发式底座（路线 a · 方案 β）
+//
+// ── 定位 ────────────────────────────────────────────────────────────
+// 本模块给 v2 一个**不依赖 v1 任何代码**的决策核心，用于：
+//   1. v2 自己的出牌决策（彻底取代 engines/v1/compat.js 的 fallbackDecide）；
+//   2. 作为共享 MCTS（engines/shared/mcts.js）的策略注入源
+//      （policy: { decide, decideWithCfg }），使 v2 能用同一套搜索而不依赖 v1。
+//
+// ── 与 v1 的根本差别（方案 β：只移植骨架，不移植量纲）──────────────
+// v1 的 decideWithCfg（约 336 行）里只有约 24 行是通用骨架，112 行是历史 A/B 拟合出的
+// 相对权重与阈值，外加 24 个无记录的魔法数字与 5 处隐含陷阱（见
+// reports/v2-base-eval-1211.md）。本模块：
+//   · 移植骨架：一把走完、手数增益符号、残局不省牌、平手择优；
+//   · **不移植** v1 的牌力减项/张数加项量纲（power 2~17 × 手数 0~14 单位不同，
+//     直接搬会把 v1「甩大牌」偏好带进 v2）；
+//   · **不移植** v1 的炸弹数值（-100/+230…），改用 tempo.js 的「是否省手数」判据；
+//   · 牌力一律经 evaluation / enumeration 的语义接口，**不内联牌力字面量**（铁律 12）；
+//   · 队友让权自己判定炸弹，不复用 decision_base 里 playsBomb 恒 truthy 的缺陷。
+//
+// ── 依赖方向（单向，无环，零 v1 引用）────────────────────────────────
+//   foundation/{enumeration,endgame} ← evaluation ← v2/{situ,tempo} ← 本模块 ← v2.js
+import { power, enumeratePlays, estimateHands } from '../../foundation/enumeration.js';
+import { rnd } from '../../foundation/rng.js';
+import { isWild } from '../../rules.js';
+import { CFG, tierCfg, effectiveCfg, TYPE_HARDNESS, isBombType } from '../shared/decision_base.js';
+
+// ── 语义判定：用语义函数替代 v1 内联的 `>= 15` / `>= 13`（铁律 12）────
+// v1 在 decision.js:289/290/364/366/410/473 六处以数字阈值区分「级牌/王」与「A/K」；
+// 这里改为语义判定，含义不变但不内联牌力数值。
+const isLevelOrJoker = (c, level) => !!c.isJoker || String(c.rank) === String(level);
+// 高牌 = A/K（顺子自然序的顶端两张），用 naturalValue 判定而非内联牌力数值。
+const isHighCard = (c) => {
+  if (c.isJoker) return false;
+  const nv = c.rank;
+  return nv === 'A' || nv === 'K';
+};
+
+const sameTeam = (a, b) => (a + b) % 2 === 0;
+const oppSeatsOf = (seat) => [(seat + 1) % 4, (seat + 3) % 4];
+
+function oppMinCount(game, seat) {
+  const opps = oppSeatsOf(seat);
+  return Math.min(...opps.map((s) => (game.hands[s] || []).length));
+}
+
+function sumPower(cards, level) {
+  return cards.reduce((acc, c) => acc + power(c, level), 0);
+}
+
+/**
+ * 「队友领出、我要不要让」——v2 自有判定（不复用 v1 缺陷）。
+ * 与 v1 decision_base.shouldYieldToPartner 的差异：v1 因 playsBomb 恒 truthy，
+ * 队友领出一律 pass；本实现按真实牌型判断，把「绝不炸队友」限定在真炸弹上。
+ * @param {Array} [playCards] 打算出的牌（用于识别是否用炸弹压队友）
+ */
+export function shouldYieldToPartnerV2(game, seat, playCards = null) {
+  const partner = (seat + 2) % 4;
+  if (!game.lastPlay || game.lastPlaySeat !== partner) return { pass: false };
+  const partnerHand = (game.hands[partner] || []).length;
+  const oppMin = oppMinCount(game, seat);
+
+  // 对手临门（≤2 张）：必须拦，哪怕压队友
+  if (oppMin <= 2) return { pass: false };
+
+  // 真炸弹压队友 → 不让（除非能一把走完之后再说）
+  const usedBomb = Array.isArray(playCards) && playCards.length >= 4
+    && (playCards.info?.type ? isBombType(playCards.info.type)
+      : new Set(playCards.filter((c) => !isWild(c, game.level)).map((c) => String(c.rank))).size === 1);
+  if (usedBomb) return { pass: true, reason: 'v2 不炸队友' };
+
+  // 队友快走完（≤5 张）→ 让
+  if (partnerHand <= 5) return { pass: true, reason: 'v2 队友快走完' };
+
+  // 队友手牌比对手少 → 队友领先，让它走
+  if (partnerHand <= oppMin) return { pass: true, reason: 'v2 队友领先且安全' };
+
+  return { pass: false };
+}
+
+/**
+ * v2 启发式决策核心（不做搜索；MCTS 由 shared/mcts.js 承担）。
+ * 与 v1 decideWithCfg 同签名，可直接作为 MCTS 的 policy 注入。
+ */
+export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
+  const level = game.level;
+  const hand = game.hands[seat];
+  if (!hand || hand.length === 0) return { action: 'pass' };
+
+  const prevInfo = game.lastPlay ? game.lastPlay.info : null;
+  const isLead = !prevInfo;
+  const plays = enumeratePlays(hand, level, prevInfo);
+  if (plays.length === 0) return { action: 'pass' };
+
+  // ── 骨架 1：一把走完 ────────────────────────────────────────────
+  const finish = plays.filter((p) => p.cards.length === hand.length);
+  if (finish.length > 0) return { action: 'play', cards: finish[0].cards };
+
+  // ── 骨架 2：队友让权（v2 自有判定，先于其它一切）────────────────
+  if (!isLead && cfg.teamplay) {
+    const cheapest = plays.slice().sort((a, b) => sumPower(a.cards, level) - sumPower(b.cards, level))[0];
+    const y = shouldYieldToPartnerV2(game, seat, cheapest?.cards || null);
+    if (y.pass) return { action: 'pass', reason: y.reason };
+  }
+
+  // ── 骨架 3：对手临门必压（能压就压，非炸弹优先）────────────────
+  const oppMin = oppMinCount(game, seat);
+  if (!isLead && oppMin <= (cfg.blockAt || 3)) {
+    const plain = plays.filter((p) => !isBombType(p.info.type));
+    const pool = plain.length ? plain : plays;
+    const cheapest = pool.slice().sort((a, b) => sumPower(a.cards, level) - sumPower(b.cards, level))[0];
+    if (cheapest) return { action: 'play', cards: cheapest.cards };
+  }
+
+  // ── 骨架 4：归一化评分（不含 v1 的绝对量纲）──────────────────
+  const level0 = hand.length;
+  const scored = plays.map((p) => {
+    const remain = hand.filter((c) => !p.cards.some((x) => x.id === c.id));
+    // 手数增益：出这手之后还剩几手（estimateHands 是 foundation 的客观度量）
+    const handsLeft = estimateHands(remain, level);
+    const before = estimateHands(hand, level);
+    const handsSaved = before - handsLeft;
+    // 归一化到 [0,1]：最大可能收益是「从 N 手变 1 手」
+    let score = before > 0 ? handsSaved / before : 0;
+
+    // 走完的强激励（归一化，不是 v1 的 +80）
+    if (handsLeft === 0) score += 1.0;
+    else if (handsLeft === 1) score += 0.35;
+
+    // 牌力消耗：按「这手用掉的 power 占手牌总 power 的比例」计价，
+    // 与 v1 的绝对减项不同，量纲无关（方案 β 的关键差异）。
+    const totalPow = sumPower(hand, level) || 1;
+    score -= sumPower(p.cards, level) / totalPow * 0.5;
+
+    // 张数收益（领出时鼓励多甩）：占手牌比例，同样归一化
+    score += p.cards.length / level0 * (isLead ? 0.45 : 0.2);
+
+    // 领出时偏好「难被压」的牌型（TYPE_HARDNESS 是客观属性，来自 shared）
+    if (isLead) score += (TYPE_HARDNESS[p.info.type] ?? 0) / 5 * 0.3;
+
+    // 高牌/级牌*领出*时略微保留：用语义判定而非 >=15
+    if (isLead) {
+      const maxCard = p.cards.slice().sort((a, b) => power(b, level) - power(a, level))[0];
+      if (maxCard && isLevelOrJoker(maxCard, level)) score -= 0.25;
+      else if (maxCard && isHighCard(maxCard, level)) score -= 0.12;
+    }
+    return { p, score };
+  });
+
+  // ── 骨架 5：噪声（沿用 CFG.noise，档位随机性）──────────────────
+  if (cfg.noise > 0) {
+    for (const s of scored) s.score += (rnd() - 0.5) * 0.3 * cfg.noise;
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  const best = scored[0];
+  return { action: 'play', cards: best.p.cards };
+}
+
+/** 与 v1 同签名入口（MCTS policy.decide 用）。 */
+export function decide(game, seat, tier = 2, styleKnobs) {
+  return decideWithCfg(game, seat, effectiveCfg(tier, styleKnobs), styleKnobs, tier);
+}

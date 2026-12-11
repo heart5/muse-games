@@ -20,6 +20,10 @@ const tier = Number(arg('tier', 4));
 const flag = arg('flag', process.env.AB_FLAG || '');
 const on = arg('on', process.env.AB_ON || '1');
 const procs = Math.max(1, Number(arg('procs', 4)));
+// 2026-12-11 修复：--engine 此前未解析也未透传，fork ab_collide.mjs 时丢失，
+// 导致 ab_collide 回落到默认 'v1'——集群 ab 任务传 --engine v2 全部失效，
+// GD_V2_* 开关在 v1 里不读，恒 50%（已实测 GD_V2_COMPO 也 50:50）。
+const engine = arg('engine', process.env.AB_ENGINE || 'v1');
 if (!flag) {
   console.error('ab_worker: 缺 --flag（或 AB_FLAG）；A4 退役清理后不再有默认开关名');
   process.exit(2);
@@ -41,7 +45,7 @@ for (let i = 0; i < count; i += chunk) {
 const results = await Promise.all(jobs.map((j) => new Promise((res) => {
   const c = fork(fileURLToPath(new URL('./ab_collide.mjs', import.meta.url)), [
     '--sub', '--start', String(j.start), '--count', String(j.count),
-    '--tier', String(tier), '--flag', flag, '--on', on,
+    '--tier', String(tier), '--flag', flag, '--on', on, '--engine', engine,
   ], { stdio: ['ignore', 'pipe', 'ignore', 'ipc'] });
   let buf = '';
   c.stdout.on('data', (d) => { buf += d; });

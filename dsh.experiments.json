@@ -771,6 +771,33 @@
         ],
         "verdict": "negative-do-not-enable"
       }
+    },
+    "v2-ownbase": {
+      "id": "v2-ownbase",
+      "flag": "GD_V2_OWNBASE",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2.js（底座实现 games/guandan/engines/v2/base.js）",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "v2-ownbase",
+        "off": "v1-fallback"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": false,
+      "status": "active",
+      "report": "../reports/v2-ownbase-1211.md",
+      "category": "active-research",
+      "purpose": "v2 自有启发式底座（方案β）vs 借 v1 compat：量化独立后强度差距，判断是否可接受"
     }
   }
 }

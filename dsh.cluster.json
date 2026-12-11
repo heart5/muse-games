@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T02:19:21.584Z",
+  "generatedAt": "2026-12-11T03:28:53.489Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -44,6 +44,7 @@
         "GD_V2_EG2",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
+        "GD_V2_OWNBASE",
         "GD_V2_ROLE",
         "GD_V2_ROLE_NARROW",
         "GD_V2_TEMPO",
@@ -125,6 +126,7 @@
         "GD_V2_EG2",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
+        "GD_V2_OWNBASE",
         "GD_V2_ROLE",
         "GD_V2_ROLE_NARROW",
         "GD_V2_TEMPO",
@@ -210,6 +212,7 @@
         "GD_V2_EG2",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
+        "GD_V2_OWNBASE",
         "GD_V2_ROLE",
         "GD_V2_ROLE_NARROW",
         "GD_V2_TEMPO",
@@ -289,6 +292,7 @@
         "GD_V2_EG2",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
+        "GD_V2_OWNBASE",
         "GD_V2_ROLE",
         "GD_V2_ROLE_NARROW",
         "GD_V2_TEMPO",
@@ -683,6 +687,26 @@
           "probe": true,
           "timeoutMs": 900000
         }
+      },
+      "v2-ownbase": {
+        "flag": "GD_V2_OWNBASE",
+        "default": "0",
+        "on": "1",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": 4,
+        "arms": {
+          "on": "v2-ownbase",
+          "off": "v1-fallback"
+        },
+        "control": false,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
       }
     },
     "diagnostic": [
@@ -755,6 +779,7 @@
       "GD_V2_EG2",
       "GD_V2_MLBEL",
       "GD_V2_MLBEL_PMIN",
+      "GD_V2_OWNBASE",
       "GD_V2_ROLE",
       "GD_V2_ROLE_NARROW",
       "GD_V2_TEMPO",
@@ -781,6 +806,7 @@
       "GD_TRACE",
       "GD_V1_TRIBUTE",
       "GD_V2_MLBEL_PMIN",
+      "GD_V2_OWNBASE",
       "GD_V2_ROLE_NARROW",
       "GD_V2_TEMPO",
       "GD_V2_TOPGUARD"
@@ -789,6 +815,7 @@
       "GD_FIX_YIELD_BOMB",
       "GD_V1_TRIBUTE",
       "GD_V2_MLBEL_PMIN",
+      "GD_V2_OWNBASE",
       "GD_V2_ROLE_NARROW",
       "GD_V2_TEMPO",
       "GD_V2_TOPGUARD"

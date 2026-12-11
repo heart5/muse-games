@@ -11,6 +11,10 @@
 // P2 计划：组牌规划 compo.js + 角色分工 role.js；
 // P3 计划：playbook.js 技巧库 + tempo.js 炸弹时机。
 import { fallbackDecide } from './v1/compat.js';
+// 2026-12-11 路线 a · 方案 β：v2 自有启发式底座（零 v1 依赖）。
+// GD_V2_OWNBASE=1 时 v2 用自己的底座取代 v1 compat，实现真正的引擎独立；
+// 默认 0 保持生产现状（仍借 v1），行为零变化。
+import { decide as ownBaseDecide } from './v2/base.js';
 import { setRng } from '../foundation/rng.js';
 import { enumeratePlays } from '../foundation/enumeration.js';
 import { solveEndgame, solveEndgame2 } from '../foundation/endgame.js';
@@ -70,6 +74,16 @@ export const meta = Object.freeze({
  * @param {object} [styleKnobs] 本次决策的风格旋钮覆盖集（L1-2 透传给 core 回落层）。
  *   贡还（trib）/ 残局（endgame）/ 角色（role）层不读 CFG，无需覆盖。
  */
+/**
+ * v2 决策核心选择：自有底座（GD_V2_OWNBASE=1）或借 v1 compat（默认）。
+ * 所有内部决策点都经此函数，保证开关只在一处生效、行为可整体切换。
+ */
+function coreDecide(game, seat, tier, styleKnobs) {
+  return process.env.GD_V2_OWNBASE === '1'
+    ? ownBaseDecide(game, seat, tier, styleKnobs)
+    : fallbackDecide(game, seat, tier, styleKnobs);
+}
+
 export function decide(game, seat, tier = 2, styleKnobs) {
   // 1) 贡还窗口：统一经 L0（P1-2 彻底上移）
   if (game.phase === PHASE.TRIBUTE && game.tributeTask && game.tributeTask.from === seat) {
@@ -133,7 +147,7 @@ export function decide(game, seat, tier = 2, styleKnobs) {
     // 改为便宜跟牌。只动 pass→play 一个决策维度，收益归因干净（§25）。
     // 插入点在 tier2 回落之前？不——需要 tier2 的 pass 结论，所以包在回落外层：
     if (layerOn('mlbel')) {
-      const t2 = fallbackDecide(game, seat, tier, styleKnobs);
+      const t2 = coreDecide(game, seat, tier, styleKnobs);
       const ml = t2 ? mlFollow(game, seat, tier, t2.action === 'pass' ? 'pass' : { cards: t2.cards }) : null;
       if (ml) return ml;
       if (t2) return { ...t2, reason: '回落 tier2 启发式' };
@@ -162,7 +176,7 @@ export function decide(game, seat, tier = 2, styleKnobs) {
 
       // 节奏层：领出的炸弹若并不比自己走普通牌更省手数 → 空放，改出普通牌
       if (tempoOn()) {
-        const t2 = fallbackDecide(game, seat, tier, styleKnobs);
+        const t2 = coreDecide(game, seat, tier, styleKnobs);
         if (t2 && t2.action === 'play') {
           const bombPlay = plays.find((p) => {
             const ids = (p.cards || []).map((c) => c.id).sort().join(',');
@@ -181,12 +195,12 @@ export function decide(game, seat, tier = 2, styleKnobs) {
     // 3) 回落 core 启发式（跟牌/非改选场景，非法动作风险为零）
     // 2026-12-04 修 bug：原来硬编码 tier=2，导致传入的档位被忽略，
     // 「v2 档位3」实际跑的是 2 档逻辑，档位设置对 v2 完全无效。
-    const mv = fallbackDecide(game, seat, tier, styleKnobs);
+    const mv = coreDecide(game, seat, tier, styleKnobs);
     if (mv) return { ...mv, reason: '回落 tier2 启发式' };
   }
 
   // 兜底（不应到达）
-  return fallbackDecide(game, seat, tier, styleKnobs) || { action: 'pass' };
+  return coreDecide(game, seat, tier, styleKnobs) || { action: 'pass' };
 }
 
 // 贡还阶段专用口：生产 ws.js 的 AI 代选直接调它（不经 decide）。
