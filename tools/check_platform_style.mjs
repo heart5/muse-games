@@ -88,7 +88,8 @@ ck('G', 'style 取值链 p.style ?? room.aiStyle ?? DEFAULT_ROOM_STYLE（L1-3b�
   /const style = normalizeStyle\(p\.style \?\? room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)/.test(wsCode));
 ck('G', 'style 经 normalizeStyle 归一后才进决策',
   /const style = normalizeStyle\(/.test(wsCode)
-  && wsSrc.includes("import { normalizeStyle } from '../games/guandan/capabilities.js'"));
+  // normalizeStyle 由内核重导出，源码从 index.js 或 capabilities.js 导入均可（仅验证已被导入）。
+  && /^\s*import\s*\{[^}]*\bnormalizeStyle\b[^}]*\}\s*from\s*['"][^'"]+['"]/m.test(wsSrc));
 
 // 2 处 4 参调用：scheduleAITurn 的「开关关」分支 + analyzeFor 的算牌。
 // 开关开分支走 decideWithAxes，不计入这里；两条路径由 K1/K5 分别盯着。
@@ -329,7 +330,10 @@ if (E2E) {
   //     AI_STYLES 白名单是**唯一豁免**：它是「合法风格 id 清单」（与内核 STYLE_IDS 同集），
   //     不是默认值；把 balanced 移出白名单会让客户端的合法选择失效，属另一类改动。
   const bal = hits((v) => v === 'balanced');
-  const balBad = bal.filter((h) => h !== 'platform/lobby.js:20:balanced');
+  // 豁免 = AI_STYLES 白名单所在行（行号会随注释增删漂移，动态取而非写死 :20）。
+  const aiStylesLine = 'platform/lobby.js:'
+    + (lobbySrc.split('\n').findIndex((l) => /^\s*const AI_STYLES\s*=/.test(l)) + 1);
+  const balBad = bal.filter((h) => h !== `${aiStylesLine}:balanced`);
   ck('J1', "platform/ 无裸 'balanced' 字面量（唯一豁免：AI_STYLES 白名单）",
     balBad.length === 0, balBad.length ? balBad.join(', ') : `豁免 ${bal.length} 处：AI_STYLES 白名单`);
 
