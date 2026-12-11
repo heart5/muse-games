@@ -794,7 +794,7 @@
         "timeoutMs": 900000
       },
       "control": false,
-      "status": "active",
+      "status": "retired",
       "report": "../reports/v2-ownbase-1211.md",
       "category": "active-research",
       "purpose": "v2 自有启发式底座（方案β）vs 借 v1 compat：量化独立后强度差距，判断是否可接受",
@@ -807,7 +807,9 @@
         "tier": 4,
         "p": 0.0133,
         "verdict": "negative-but-expected-for-beta"
-      }
+      },
+      "evidence": "reports/v2-ownbase-1211.md",
+      "retiredReason": "2026-12-11 路线a收官：v2 已彻底删除 v1 compat 依赖，自有底座+MCTS 成为默认路径，实验开关不再需要。"
     },
     "v2-ownbase-mcts": {
       "id": "v2-ownbase-mcts",
@@ -831,7 +833,7 @@
         "timeoutMs": 900000
       },
       "control": false,
-      "status": "active",
+      "status": "retired",
       "report": "../reports/v2-ownbase-mcts-1211.md",
       "category": "active-research",
       "purpose": "v2 自有底座注入共享 MCTS vs 纯启发式：量化搜索能补回多少强度（需与 GD_V2_OWNBASE=1 同开）",
@@ -849,7 +851,9 @@
         ],
         "durationSec": 4493.9,
         "verdict": "positive-enable-candidate"
-      }
+      },
+      "evidence": "reports/v2-ownbase-mcts-1211.md",
+      "retiredReason": "2026-12-11 路线a收官：v2 已彻底删除 v1 compat 依赖，自有底座+MCTS 成为默认路径，实验开关不再需要。"
     }
   }
 }

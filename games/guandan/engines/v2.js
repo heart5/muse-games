@@ -10,10 +10,9 @@
 //
 // P2 计划：组牌规划 compo.js + 角色分工 role.js；
 // P3 计划：playbook.js 技巧库 + tempo.js 炸弹时机。
-import { fallbackDecide } from './v1/compat.js';
-// 2026-12-11 路线 a · 方案 β：v2 自有启发式底座（零 v1 依赖）。
-// GD_V2_OWNBASE=1 时 v2 用自己的底座取代 v1 compat，实现真正的引擎独立；
-// 默认 0 保持生产现状（仍借 v1），行为零变化。
+// 2026-12-11 路线 a 收官：v2 自有启发式底座（零 v1 依赖）。
+// v2 决策核心 = 自有底座（engines/v2/base.js）+ 共享 MCTS（engines/shared/mcts.js），
+// 已从 engines/v1/compat.js 彻底解耦；不再 import 任何 v1 决策代码。
 import { decide as ownBaseDecide, decideWithMCTS as ownBaseMCTS } from './v2/base.js';
 import { CFG } from './shared/decision_base.js';
 import { setRng } from '../foundation/rng.js';
@@ -76,15 +75,14 @@ export const meta = Object.freeze({
  *   贡还（trib）/ 残局（endgame）/ 角色（role）层不读 CFG，无需覆盖。
  */
 /**
- * v2 决策核心选择：自有底座（GD_V2_OWNBASE=1）或借 v1 compat（默认）。
- * 所有内部决策点都经此函数，保证开关只在一处生效、行为可整体切换。
+ * v2 决策核心（2026-12-11 收官，零 v1 依赖）：
+ *   强档（tier>=4）→ 自有启发式作策略 + 共享 MCTS 搜索；
+ *   弱档 → 自有启发式底座。
+ * 所有内部决策点都经此函数。
  */
 function coreDecide(game, seat, tier, styleKnobs) {
-  if (process.env.GD_V2_OWNBASE !== '1') return fallbackDecide(game, seat, tier, styleKnobs);
-  // 自有底座 + 共享 MCTS（GD_V2_OWNBASE_MCTS=1，且强档才搜索）：
-  // 这是路线 a 的完整形态——v2 用自有启发式作策略，复用共享搜索，零 v1 依赖。
-  if (process.env.GD_V2_OWNBASE_MCTS === '1' && tier >= 4) {
-    const cfg = { ...CFG[tier], mcts: true };
+  if (tier >= 4) {
+    const cfg = { ...(CFG[tier] || CFG[4]), mcts: true };
     return ownBaseMCTS(game, seat, cfg, tier, styleKnobs);
   }
   return ownBaseDecide(game, seat, tier, styleKnobs);
