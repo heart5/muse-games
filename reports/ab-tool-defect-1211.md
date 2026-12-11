@@ -56,6 +56,27 @@ fork('ab_collide.mjs', ['--sub', '--start', ..., '--tier', ..., '--flag', ..., '
 
 ## 六、待办
 
-- [ ] 重跑 `GD_V2_OWNBASE`（tier4/tier5）
+- [x] 重跑 `GD_V2_OWNBASE`（tier4/tier5）——tier4 已重跑（45.6%，弱 4.4 点，p=0.013）
 - [ ] 重跑 `GD_V2_TEMPO`、`GD_V2_TOPGUARD`（复核是否真的中性）
 - [ ] 修复单机 `ab_collide --games N` 返回 `NaN 局` 的独立缺陷
+
+## 七、后续加固（2026-12-11 下午，端到端同链路）
+
+同一事故暴露的"门禁覆盖不到 worker 链路"盲区，当日下午修复并验证：
+
+1. **ab_worker.mjs** 新增门禁模式：`--selfcheck`/`--control` 不分片，fork
+   ab_collide 顶层门禁跑真实自检/空对照，verdict 与退出码透传（集群门禁从此
+   默认走 task.worker，与正式跑同链路）。
+2. **ENGINE-ECHO 回声（opt-in `--echo`）**：ab_collide 子进程首行报告实际收到的
+   引擎；ab_worker 分片父进程逐一比对，不符 → 退出码 3 且不输出 N1。
+   "fork 丢参 → 默认值回落"从此在分片层即时显形。
+3. **experiment_worker.mjs** `--selfcheck` 补真实归属自检 verdict（此前只开探针
+   不判定，跑了但恒过）；禁止与父分片同跑（会吞 verdict 行）。
+4. **dsh-cluster**（仓库 v1.1.0）：门禁目标改 `task.selfcheck || task.worker`；
+   新增 `engine-mismatch` 入口预检——flag 声明了 engine 而请求引擎不符时
+   在锁/同步/节点连接之前拒绝（本报告 §五 已证互补门禁抓不住死 flag，
+   引擎口径只能靠声明预检）。
+
+验证：门禁经 worker 链路 N=6 SELFCHECK ✅ 退出码 0；`GD_V2_COMPO×v1` 预检
+拒绝（事件流 `engine-mismatch`）；分片路径 `--echo` 回归 N1 正确；
+死 flag 自检负测试确认互补陷阱存在（预检必要性实证）。
