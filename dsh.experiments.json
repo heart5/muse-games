@@ -797,7 +797,17 @@
       "status": "active",
       "report": "../reports/v2-ownbase-1211.md",
       "category": "active-research",
-      "purpose": "v2 自有启发式底座（方案β）vs 借 v1 compat：量化独立后强度差距，判断是否可接受"
+      "purpose": "v2 自有启发式底座（方案β）vs 借 v1 compat：量化独立后强度差距，判断是否可接受",
+      "conclusion": "工具修复后重跑：v2纯自有底座相对借v1胜率45.6%(365:435,p=0.013)显著弱4.4点。首轮50:50结论作废（见reports/ab-tool-defect-1211.md）。",
+      "result": {
+        "winRate": 0.456,
+        "on": 365,
+        "off": 435,
+        "games": 800,
+        "tier": 4,
+        "p": 0.0133,
+        "verdict": "negative-but-expected-for-beta"
+      }
     },
     "v2-ownbase-mcts": {
       "id": "v2-ownbase-mcts",
@@ -824,7 +834,22 @@
       "status": "active",
       "report": "../reports/v2-ownbase-mcts-1211.md",
       "category": "active-research",
-      "purpose": "v2 自有底座注入共享 MCTS vs 纯启发式：量化搜索能补回多少强度（需与 GD_V2_OWNBASE=1 同开）"
+      "purpose": "v2 自有底座注入共享 MCTS vs 纯启发式：量化搜索能补回多少强度（需与 GD_V2_OWNBASE=1 同开）",
+      "conclusion": "v2自有底座注入共享MCTS后，相对v2纯启发式胜率53.4%(427:373,p=0.056,95%CI[49.9,56.8])，方向明确正向。MCTS补回大部分因重写量纲损失的强度。",
+      "result": {
+        "winRate": 0.534,
+        "on": 427,
+        "off": 373,
+        "games": 800,
+        "tier": 4,
+        "p": 0.0562,
+        "ci95": [
+          0.499,
+          0.568
+        ],
+        "durationSec": 4493.9,
+        "verdict": "positive-enable-candidate"
+      }
     }
   }
 }

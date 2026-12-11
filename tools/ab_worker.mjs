@@ -29,10 +29,60 @@ if (!flag) {
   process.exit(2);
 }
 
+// ── 门禁模式（2026-12-11 端到端同链路）：--selfcheck / --control 不分片，
+// fork ab_collide 顶层门禁跑真实归属自检 / 空对照，verdict 行与退出码原样透传。
+// 动机：此前集群门禁 spawn ab_collide 直连，与正式跑的 ab_worker 链路不同——
+// --engine 丢失事故（bb7c575）正是逃过了这条"不同链路"的门禁。
+// 现在集群门禁默认走 task.worker（ab 任务 = 本文件），任何 worker 链路缺陷
+// 都会在门禁处显形，正式跑烧算力之前拦住。
+const gateMode = process.argv.includes('--selfcheck') ? 'selfcheck'
+  : process.argv.includes('--control') ? 'control' : null;
+
+// ENGINE-ECHO 回声校验：fork 每个分片后，第一行必须是 `ENGINE-ECHO <实际引擎>`。
+// 与请求引擎不符（丢参/回落默认）→ 立即 kill 全部分片并整体失败，
+// 不再静默产出 50% 假结论（2026-12-11 事故的结构性防线）。
+function checkEcho(buf, wantEngine, shardDesc) {
+  const first = buf.trim().split('\n')[0] || '';
+  const m = first.match(/^ENGINE-ECHO (\S+)/);
+  if (!m) return `分片 ${shardDesc} 缺 ENGINE-ECHO 回声行（worker 版本过旧或输出被污染）`;
+  if (m[1] !== wantEngine) return `分片 ${shardDesc} 引擎回声 ${m[1]} ≠ 请求 ${wantEngine}（fork 丢参/回落默认）`;
+  return null;
+}
+
 // 子进程模式保留兼容占位：ab_collide.mjs 顶层会跑主逻辑，不能 import，
 // 实际分片由主进程 fork ab_collide.mjs --sub（N1 末行）完成。
 if (process.argv.includes('--sub')) {
   process.exit(0);
+}
+
+// ── 门禁执行块（端到端同链路）：fork ab_collide 顶层（带 --selfcheck / --control），
+// verdict 行与退出码原样透传。N = 声明 minPairs（账本权威，无声明兜底 80）；
+// CLI --selfcheck-games 显式覆盖。
+if (gateMode) {
+  // 样本优先级与 ab_collide 顶层一致：--selfcheck-games > --games > 账本声明 minPairs
+  const gi = process.argv.indexOf('--selfcheck-games');
+  const ggi = process.argv.indexOf('--games');
+  const scGamesArg = gi >= 0 ? process.argv[gi + 1] : (ggi >= 0 ? process.argv[ggi + 1] : null);
+  const minPairs = scGamesArg != null ? Number(scGamesArg)
+    : await (async () => {
+      const { findExperimentByFlag, getExperiment } = await import('./ab_core.mjs');
+      const sid = findExperimentByFlag(flag);
+      const sc = sid ? getExperiment(sid)?.selfcheck : null;
+      return sc?.minPairs ?? 80;
+    })();
+  console.error(`ab_worker gate=${gateMode} flag=${flag} engine=${engine} tier=${tier} N=${minPairs}`);
+  const args = ['--games', String(minPairs), '--tier', String(tier),
+    '--flag', flag, '--on', on, '--engine', engine, `--${gateMode}`];
+  if (scGamesArg != null) args.push('--selfcheck-games', String(scGamesArg));
+  const c = fork(fileURLToPath(new URL('./ab_collide.mjs', import.meta.url)),
+    args, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  let out = '', err = '';
+  c.stdout.on('data', (d) => { out += d; });
+  c.stderr.on('data', (d) => { err += d; });
+  const code = await new Promise((res) => c.on('exit', (cd) => res(cd)));
+  if (out) process.stdout.write(out);
+  if (err) process.stderr.write(err);
+  process.exit(code ?? 1);
 }
 
 // 主进程：fork ab_collide.mjs 的 --sub 模式
@@ -42,20 +92,36 @@ for (let i = 0; i < count; i += chunk) {
   jobs.push({ start: start + i, count: Math.min(chunk, count - i) });
 }
 
+let echoFailed = false;
 const results = await Promise.all(jobs.map((j) => new Promise((res) => {
   const c = fork(fileURLToPath(new URL('./ab_collide.mjs', import.meta.url)), [
     '--sub', '--start', String(j.start), '--count', String(j.count),
-    '--tier', String(tier), '--flag', flag, '--on', on, '--engine', engine,
+    '--tier', String(tier), '--flag', flag, '--on', on, '--engine', engine, '--echo',
   ], { stdio: ['ignore', 'pipe', 'ignore', 'ipc'] });
   let buf = '';
   c.stdout.on('data', (d) => { buf += d; });
   c.on('exit', (code) => {
     if (code === 0 && buf) {
-      try { res(JSON.parse(buf)); return; } catch { /* fallthrough */ }
+      // 取最后一个 { 开头行：--sub 子进程带 --echo 时首行是 ENGINE-ECHO 回声行
+      const line = buf.trim().split('\n').filter((l) => l.startsWith('{')).pop();
+      if (line) {
+        const echoErr = checkEcho(buf, engine, `start=${j.start} count=${j.count}`);
+        if (echoErr) {
+          console.error(`ab_worker: ${echoErr}`);
+          echoFailed = true;
+          res({ games: 0, lowWin: 0, highWin: 0, errs: j.count });
+          return;
+        }
+        try { res(JSON.parse(line)); return; } catch { /* fallthrough */ }
+      }
     }
     res({ games: 0, lowWin: 0, highWin: 0, errs: j.count });
   });
 })));
+
+// 回声硬校验：任一分片引擎回声不符（丢参/回落默认）→ 退出码 3 且不输出 N1，
+// 调用方按 worker 失败处理，绝不产生 50% 假结论。
+if (echoFailed) process.exit(3);
 
 // A3 步骤③：ab_collide --sub 已默认输出 N1，内核直接透传四字段。
 // highWin = ON 侧胜场、lowWin = OFF 侧胜场（保持原有代码方向，与 spec arms.on 对应）。

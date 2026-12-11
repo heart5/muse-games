@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import {
   getExperiment, assertPairingAllowed, emitResult,
   runMirrored, runTwoProcess, runTierPair, checkControlRate,
+  selfcheckFromSpec,
 } from './ab_core.mjs';
 
 function arg(name, def = null) {
@@ -94,6 +95,40 @@ async function main() {
 
   const params = { start, count, tier, engine, flag, on: onValue, pairing, control, procs, isSub };
   console.error(`experiment_worker spec=${specId} ${JSON.stringify(params)}`);
+
+  // ── 归属自检（端到端同链路，2026-12-11）：双跑固定座位（ON 恒偶 vs ON 恒奇），
+  // 互补和 ≈1 + 归属探针判定，verdict 行与退出码透传给集群门禁。
+  // 此前 --selfcheck 只把 probe 传进 runMirrored 却不判 verdict——自检"跑了"但
+  // 永远通过，与 ab_worker 门禁模式（fork ab_collide 顶层自检）对齐语义。
+  if (has('selfcheck')) {
+    if (pairing !== 'mirror-seed') {
+      console.error(`SELFCHECK 拒绝：pairing=${pairing} 仅 mirror-seed 支持归属自检`);
+      process.exit(2);
+    }
+    const N = count;
+    const scBand = exp.selfcheck?.complementBand ?? 0.08;
+    const logA = [], logB = [];
+    const common = { start: 0, count: N, tier, engine, onValue, offValue, flagName: flag };
+    const rA = await runMirrored(exp, { ...common, fixedOnEven: true, probe: true, log: logA });
+    const rB = await runMirrored(exp, { ...common, fixedOnEven: false, probe: true, log: logB });
+    const rateA = rA.games ? rA.highWin / rA.games : 0;
+    const rateB = rB.games ? rB.highWin / rB.games : 0;
+    const probeSide = (log, wantParity) => {
+      const recs = (log || []).filter((e) => e.value === onValue);
+      if (!recs.length) return { ok: false, count: 0, why: 'flagLog 无 ON 记录（探针未采集）' };
+      const bad = recs.filter((e) => e.seat % 2 !== wantParity);
+      return { ok: bad.length === 0, count: recs.length, why: bad.length ? `${bad.length} 条 ON 写在错误座位` : '' };
+    };
+    const pA = probeSide(logA, 0), pB = probeSide(logB, 1);
+    const sc = selfcheckFromSpec(exp, { rateA, rateB, probeA: pA.ok, probeB: pB.ok, band: scBand });
+    console.log(`SELFCHECK ${flag} ON=${onValue} OFF=${offValue} tier${tier} N=${N}（声明 minPairs=${exp.selfcheck?.minPairs ?? 'null'}, band=${sc.band}）`);
+    console.log(`ON恒偶座胜率(按ON侧): ${(rateA * 100).toFixed(1)}% (${rA.highWin}:${rA.lowWin})`);
+    console.log(`ON恒奇座胜率(按ON侧): ${(rateB * 100).toFixed(1)}% (${rB.highWin}:${rB.lowWin})`);
+    console.log(`按ON侧互补和: ${(sc.sum * 100).toFixed(1)}%  (目标 ≈100%, tol=${sc.band})`);
+    console.log(`归属探针: ON恒偶→偶座写ON ${pA.ok ? '✅' : '❌'}(${pA.count}条${pA.why ? ', ' + pA.why : ''}) ; ON恒奇→奇座写ON ${pB.ok ? '✅' : '❌'}(${pB.count}条${pB.why ? ', ' + pB.why : ''})`);
+    console.log(sc.ok ? 'SELFCHECK ✅ 通过' : 'SELFCHECK ❌ 未过——先修工具，勿用对局数字');
+    process.exit(sc.ok ? 0 : 1);
+  }
 
   if (pairing === 'none') {
     console.error(`experiment_worker: ${specId} pairing=none（诊断型），无 A/B 配对可跑`);
