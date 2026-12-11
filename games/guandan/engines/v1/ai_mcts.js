@@ -14,7 +14,10 @@
 
 import { enumeratePlays, estimateHands } from '../../foundation/enumeration.js';
 import { setRng } from '../../foundation/rng.js';
-import { decide as heuristicDecide, decideWithCfg, shouldYieldToPartner, CFG as AI_CFG } from './decision.js';
+import { decide as heuristicDecide, decideWithCfg } from './decision.js';
+// 共享决策基座（2026-12-11）：队友让权与 CFG 上移，ai_mcts 不再从 decision 取这两个符号，
+// 为 v2 独立做准备（decision 仍 re-export 兼容其它消费者）。
+import { shouldYieldToPartner, CFG as AI_CFG } from '../shared/decision_base.js';
 import { buildDeck } from '../../rules.js';
 import { powerOf } from '../../evaluation.js';
 import { play as gamePlay, PHASE } from '../../game.js';
