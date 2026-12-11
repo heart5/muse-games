@@ -26,6 +26,12 @@ if (!FLAG && !process.argv.includes('--control')) {
   process.exit(2);
 }
 
+// ENGINE-ECHO 回声行：本进程实际收到的引擎参数（stdout 首行固定输出）。
+// 上层（ab_worker 门禁/分片父进程）比对「请求引擎 vs 实际引擎」——fork 丢参、
+// 默认值回落（2026-12-11 事故：--engine 未透传 ⇒ 全部静默跑 v1）在这一行显形，
+// 分片即时中止不烧算力。后续行（verdict / N1 JSON）不受影响：父进程取最后一个 { 开头行。
+console.log(`ENGINE-ECHO ${ENGINE}`);
+
 // B2：自检规格从账本声明读取（样本/阈值/超时）。CLI --games 显式给出时优先。
 // 诊断型（minPairs=null / probe=false）不应走到自检分支；这里只提供声明读取能力。
 async function selfcheckSpec() {
@@ -210,7 +216,11 @@ function spawnShard(st, ct) {
     c.stdout.on('data', (d) => { buf += d; });
     c.on('exit', (code) => {
       if (code === 0 && buf) {
-        try { resolve(JSON.parse(buf)); return; } catch { /* 落到空结果 */ }
+        // 取最后一个 { 开头行（首行现在是 ENGINE-ECHO 回声行，不能整块 JSON.parse）
+        const line = buf.trim().split('\n').filter((l) => l.startsWith('{')).pop();
+        if (line) {
+          try { resolve(JSON.parse(line)); return; } catch { /* 落到空结果 */ }
+        }
       }
       resolve({ onWin: 0, offWin: 0, errs: 0 });
     });
