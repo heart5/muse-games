@@ -14,10 +14,9 @@
 
 import { enumeratePlays, estimateHands } from '../../foundation/enumeration.js';
 import { setRng } from '../../foundation/rng.js';
-import { decide as heuristicDecide, decideWithCfg } from './decision.js';
 // 共享决策基座（2026-12-11）：队友让权与 CFG 上移，ai_mcts 不再从 decision 取这两个符号，
 // 为 v2 独立做准备（decision 仍 re-export 兼容其它消费者）。
-import { shouldYieldToPartner, CFG as AI_CFG } from '../shared/decision_base.js';
+import { shouldYieldToPartner, CFG as AI_CFG } from './decision_base.js';
 import { buildDeck } from '../../rules.js';
 import { powerOf } from '../../evaluation.js';
 import { play as gamePlay, PHASE } from '../../game.js';
@@ -48,7 +47,7 @@ export function seedCfgFor(tier) {
 // 所以这里必须自己应用覆盖集，否则风格会在种子路径上被静默丢弃（L1-2 的效果回退）。
 // 规则与 ai.js effectiveCfg 保持一致：只接受 CFG 里真实存在的键，原值替换，并做 blockAt→bombGuard 联动。
 const SEED_KNOB_KEYS = ['bombFloor', 'blockAt', 'teamplay', 'thrift', 'noise'];
-function heuristicDecideWithCfg(game, seat, cfg, styleKnobs) {
+function heuristicDecideWithCfg(game, seat, cfg, styleKnobs, policy) {
   const merged = { ...cfg };
   if (styleKnobs && typeof styleKnobs === 'object') {
     for (const k of SEED_KNOB_KEYS) {
@@ -56,7 +55,7 @@ function heuristicDecideWithCfg(game, seat, cfg, styleKnobs) {
     }
     if (merged.blockAt > 0) merged.bombGuard = true;
   }
-  return decideWithCfg(game, seat, merged, null, 3);
+  return policy.decideWithCfg(game, seat, merged, null, 3);
 }
 let DECK_CACHE = null;
 function fullDeck() {
@@ -278,11 +277,11 @@ function pickFastestLead(g, seat) {
   return best;
 }
 
-export function greedyMove(g, seat) {
+export function greedyMove(g, seat, policy) {
   if (ROLLOUT_POLICY === 'tier2' || ROLLOUT_POLICY === 'tier3') {
     // tier3 单步 30ms（decomp 要为 48 个候选各算一次 estimateHands），rollout 里太贵；
     // tier2 单步 0.35ms 且带 teamplay/bombGuard，是「够强又够快」的折中。
-    const mv = heuristicDecide(g, seat, ROLLOUT_POLICY === 'tier3' ? 3 : 2);
+    const mv = policy.decide(g, seat, ROLLOUT_POLICY === 'tier3' ? 3 : 2);
     if (!mv || mv.action === 'pass') return { action: 'pass' };
     // 方向 B：tier2 领出时只在小对子/三张里挑，会漏掉「一次甩 5~6 张」的机会。
     // 在它决定领出时，用全量候选里「出完剩手数最少」的那手替换。
@@ -453,7 +452,7 @@ export function payoff(g, seat) {
 /**
  * 在给定世界里从当前局面跑到结束（或步数上限），返回最终收益
  */
-export function rollout(g, seat, maxSteps = 80) {
+export function rollout(g, seat, maxSteps = 80, policy = null) {
   // 有模型：走短 rollout（默认 12 步），到步数上限仍未分胜负就用预测器估值收尾。
   // 无模型：保持原行为，打满步数后走 payoff。
   const stepsCap = VALUE_MODEL ? Math.min(maxSteps, 8) : maxSteps;
@@ -461,7 +460,7 @@ export function rollout(g, seat, maxSteps = 80) {
   let finishedEarly = false;
   while (g.phase === PHASE.PLAYING && steps < stepsCap) {
     const s = g.currentSeat;
-    const mv = greedyMove(g, s);
+    const mv = greedyMove(g, s, policy);
     let res = gamePlay(g, s, mv.action === 'pass' ? null : mv.cards, mv.action);
     if (!res.ok) {
       const opts = enumeratePlays(g.hands[s] || [], g.level, g.lastPlay ? g.lastPlay.info : null);
@@ -530,7 +529,7 @@ export function mctsRank(game, seat, cands, opts = {}) {
       if (r.finished) {
         sc = 100;                                   // 一手走完 = 最好
       } else {
-        sc = rollout(g, seat, maxSteps);            // 继续 rollout
+        sc = rollout(g, seat, maxSteps, opts.policy);            // 继续 rollout
       }
       c.mctsScore += sc;
       c.mctsN++;
@@ -612,8 +611,8 @@ export function decideMCTS(game, seat, opts = {}) {
   const brainTier = opts.brainTier ?? 3;
   const seedCfg = opts.seedCfg || null;
   const heur = seedCfg
-    ? heuristicDecideWithCfg(game, seat, seedCfg, opts.styleKnobs)
-    : heuristicDecide(game, seat, brainTier, opts.styleKnobs);
+    ? heuristicDecideWithCfg(game, seat, seedCfg, opts.styleKnobs, opts.policy)
+    : opts.policy.decide(game, seat, brainTier, opts.styleKnobs);
   if (heur && heur.cards) {
     const ids = new Set(heur.cards.map((c) => c.id));
     const match = opts2.find((o) => o.cards.length === heur.cards.length
@@ -678,7 +677,7 @@ function evalPass(game, seat, opts = {}) {
     const g = forkWorld(game, seat, world);
     const r = gamePlay(g, seat, null, 'pass');
     if (!r.ok) { sum += -1000; n++; continue; }
-    sum += rollout(g, seat, maxSteps);
+    sum += rollout(g, seat, maxSteps, opts.policy);
     n++;
   }
   return { score: n ? sum / n : -1000, n };

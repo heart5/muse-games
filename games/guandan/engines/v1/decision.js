@@ -4,7 +4,7 @@
 import { isWild } from '../../rules.js';
 import { STYLE_CFG_KNOBS } from '../../capabilities.js';
 import { CFG, tierCfg, effectiveCfg, TYPE_HARDNESS, BOMB_TYPES, isBombType, shouldYieldToPartner } from '../shared/decision_base.js';
-import { decideMCTS as mctsDecide } from './ai_mcts.js';
+import { decideMCTS as mctsDecide } from '../shared/mcts.js';
 import { solveEndgame } from '../../foundation/endgame.js';
 import { createBelief, updateBelief, probOpponentCanBeat, likelyHasBomb, makeBeliefWorld } from '../../foundation/belief.js';
 import { rnd, setRng, TIERS } from '../../foundation/rng.js';
@@ -171,8 +171,12 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
     const seedCfg = seedTierOverride
       ? { ...(CFG[seedTierOverride] || CFG[3]), mcts: false, mctsWorlds: 0, mctsBudget: 0 }
       : { ...cfg, mcts: false, mctsWorlds: 0, mctsBudget: 0 };
+    // 2026-12-11 路线 a：MCTS 上移共享积木，启发式策略改为注入。
+    // v1 注入自己的 decide/decideWithCfg（即原先 ai_mcts 直接 import 的两个函数），
+    // 行为与注入前逐字一致；v2 将来只需注入自己的启发式底座即可复用同一套 MCTS。
     const opts = { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919,
-      brainTier, seedCfg, styleKnobs };
+      brainTier, seedCfg, styleKnobs,
+      policy: { decide, decideWithCfg } };
     // 残局且信念可用才切换采样源；否则沿用 MCTS 的均匀采样（无偏基线）
     if (beliefUsable) {
       const bw = makeBeliefWorld(belief.belief, game, seat);
