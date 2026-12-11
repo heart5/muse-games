@@ -730,6 +730,47 @@
       "note": "阈值 oppThreat=3 / mySprint=8 未经 A/B 校准出收益；强度中性，不推荐默认开启。",
       "conclusion": "中性：集群 800 局 tier5 镜像对打 400:400 = 50.0%（err=0，823.9s，腾讯云Win过载跳过由6节点分摊）。离线「对手剩≤3张出单张送牌」为空集，本层属策略层设计缺失的补位，胜负未体现收益。",
       "evidence": "git df62b3a 前置修复（集群 flag 透传 + 归属探针）；集群任务日志 /tmp/cluster_topguard.log；自检探针 2065/2004 条通过"
+    },
+    "fix-yield-bomb": {
+      "id": "fix-yield-bomb",
+      "flag": "GD_FIX_YIELD_BOMB",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/shared/decision_base.js",
+      "engine": "v1,v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "fixed",
+        "off": "legacy-bug"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": false,
+      "status": "active",
+      "report": "../reports/fix-yield-bomb-1211.md",
+      "category": "active-research",
+      "purpose": "修复 shouldYieldToPartner 的 playsBomb IIFE 缺 () 缺陷：队友领出时不再无条件让权；验证对胜负的影响",
+      "conclusion": "修复 IIFE 缺 () 后 tier4 胜率 46.1%(369:431, p=0.028) 显著变弱；保留默认 0 不启用。根因：该\"bug\"在 MCTS 顶层硬规则(ai_mcts.js:567)实现了\"队友领出永远 pass\"的强配合，修复后开始压队友，破坏了被验证过的配合铁律（注释实测 14次/40局炸队友）。",
+      "result": {
+        "winRate": 0.461,
+        "on": 369,
+        "off": 431,
+        "games": 800,
+        "tier": 4,
+        "p": 0.028,
+        "ci95": [
+          0.427,
+          0.496
+        ],
+        "verdict": "negative-do-not-enable"
+      }
     }
   }
 }

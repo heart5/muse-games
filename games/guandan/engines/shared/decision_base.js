@@ -86,13 +86,22 @@ export function shouldYieldToPartner(game, seat, playCards = null) {
   const myHand = (game.hands[seat] || []).length;
   // 精准识别炸弹：优先看牌型 info.type；无 info 时按「同点数 4 张及以上」判断，
   // 不能用「张数 >= 4」——顺子/钢板/连对也会超过 4 张，会被误判。
-  const playsBomb = (() => {
+  const playsBombCheck = () => {
     if (!Array.isArray(playCards) || playCards.length < 4) return false;
     if (playCards.info && playCards.info.type) return BOMB_TYPES.has(playCards.info.type);
     const real = playCards.filter((c) => !(c.suit === '♥' && String(c.rank) === String(game.level)));
     const ranks = new Set(real.map((c) => String(c.rank)));
     return ranks.size === 1 && playCards.length >= 4;   // 四张及以上同点数
-  });
+  };
+  // 2026-12-11 缺陷修复（实验开关 GD_FIX_YIELD_BOMB，默认 0 = 保留原行为）：
+  //   原代码把 IIFE 赋给 playsBomb 却漏了调用括号 ()，得到的是函数对象、恒 truthy，
+  //   导致「绝不炸队友」分支永远命中——队友领出时无条件让权，哪怕手里不是炸弹、
+  //   哪怕对手临门也不拦。这正是"残局不顶牌"的一个真实机制。
+  //   关：playsBomb = 函数对象（truthy），与修复前逐字节等价；
+  //   开：playsBomb = playsBombCheck() 的布尔结果，按真实牌型判断。
+  const playsBomb = process.env.GD_FIX_YIELD_BOMB === '1'
+    ? playsBombCheck()
+    : playsBombCheck;
 
   // P0 能一把走完 → 通常不让（但要区分：抢走队友的牌权可能不划算）
   //   掼蛋按队伍升级：自己头游 + 队友二游 = 升 3 级，与「队友头游 + 自己二游」相同。
