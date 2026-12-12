@@ -939,6 +939,33 @@
       "purpose": "B-3 旋钮：v2 专属 MCTS rollout 步数上限 80→40（默认缺席走共享默认 80，逐字节等价）。mctsRank 与 evalPass 共用同一 opts，两处口径一致。验证砍半 rollout 长度是否减少凑满步数的无效模拟而棋力不降；maxSteps 此前从未做过 A/B。",
       "report": "reports/v2-maxsteps-cap-1212.md",
       "conclusion": "B-3 集群 784 局（400对，err=0，3.0h）：ON(maxSteps=40) 445 : OFF(maxSteps=80) 339 = 56.8%，95%CI[53.27,60.19]，p=0.0002。按跑前标准（≥53%且CI下界>50%）判定正向——缩短长局 rollout 步数反而显著变强约6.8点，且省约34.5%步数。与B-2（砍候选面变弱）机理对比自洽：B-3砍的是估值尾部（本就是payoff粗估）。是否改默认另行确认，默认路径当前仍逐字节等价保持80。详见 reports/v2-maxsteps-cap-1212.md。"
+    },
+    "v1-maxsteps-verify": {
+      "id": "v1-maxsteps-verify",
+      "flag": "GD_V1_MAXSTEPS",
+      "default": 0,
+      "on": 80,
+      "owner": "games/guandan/engines/v1/decision.js",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "v1-maxsteps-80",
+        "off": "v1-maxsteps-40"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": false,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "A 方案验证：共享 maxSteps 默认 80→40 后，确认 v1 是否同样受益。B-3 只测了 v2；本实验 v1 专属 env：默认未设走共享40（off臂），on臂设80复现旧行为。若 80 显著弱于 40（即 on 臂胜率<50%），说明 v1 也受益于新默认；若 80 更强则需为 v1 回退。",
+      "report": "reports/v1-maxsteps-verify-1213.md"
     }
   }
 }

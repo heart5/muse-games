@@ -178,6 +178,10 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
       brainTier, seedCfg, styleKnobs,
       // 能力层解耦：队友让权硬规则由引擎注入（v1 口径），MCTS 不再 reverse-import decision_base。
       policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner } };
+    // 2026-12-13 A 方案：共享默认 maxSteps 已由 80→40。v1 专属旋钮用于验证 v1 是否同样受益：
+    // 默认未设 → 不写 opts.maxSteps，走共享默认 40（零变化）；off 臂设 80 复现旧行为。
+    const v1Steps = Number(process.env.GD_V1_MAXSTEPS);
+    if (Number.isInteger(v1Steps) && v1Steps > 0) opts.maxSteps = v1Steps;
     // 残局且信念可用才切换采样源；否则沿用 MCTS 的均匀采样（无偏基线）
     if (beliefUsable) {
       const bw = makeBeliefWorld(belief.belief, game, seat);

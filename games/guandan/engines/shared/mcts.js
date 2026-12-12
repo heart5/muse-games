@@ -482,7 +482,7 @@ function cardPower(c, level) {
  */
 export function mctsRank(game, seat, cands, opts = {}) {
   const nWorlds = opts.worlds ?? 50;
-  const maxSteps = opts.maxSteps ?? 80;
+  const maxSteps = opts.maxSteps ?? 40;
   // 【L0 时钟修复 2026-12-06】时间预算 = 机器负载输入，同 seed 结果会随机器忙闲漂移。
   // 默认关闭（Infinity = 固定世界数）→ 完全可复现；需回退旧行为时显式设置
   // GD_MCTS_TIME_BUDGET=1（任何进程都生效，线上兜底用；离线工具/自检/对打台勿设）。
@@ -648,7 +648,7 @@ export function decideMCTS(game, seat, opts = {}) {
 function evalPass(game, seat, opts = {}) {
   const shouldYield = opts.policy?.shouldYield || null;
   const nWorlds = opts.worlds ?? 50;
-  const maxSteps = opts.maxSteps ?? 80;
+  const maxSteps = opts.maxSteps ?? 40;
   const budgetMs = resolveBudgetMs(opts.timeBudgetMs);
   const deadline = Date.now() + budgetMs;
   const rng = makeRng((opts.seed ?? 20261130) ^ 0x9e3779b9);
