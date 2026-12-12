@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T04:45:59.021Z",
+  "generatedAt": "2026-12-12T05:42:09.385Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -32,6 +32,7 @@
         "GD_FIX_YIELD_BOMB",
         "GD_FOLLOW_FLOOR",
         "GD_LEAD_OPENING",
+        "GD_MCTS_TIME_BUDGET",
         "GD_ROLLOUT_MULTI",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
@@ -44,12 +45,11 @@
         "GD_V2_EG2",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
-        "GD_V2_OWNBASE",
-        "GD_V2_OWNBASE_MCTS",
         "GD_V2_ROLE",
         "GD_V2_ROLE_NARROW",
         "GD_V2_TEMPO",
-        "GD_V2_TOPGUARD"
+        "GD_V2_TOPGUARD",
+        "GD_V2_WORLDS"
       ],
       "resultSchema": {
         "games": "number",
@@ -115,6 +115,7 @@
         "GD_FIX_YIELD_BOMB",
         "GD_FOLLOW_FLOOR",
         "GD_LEAD_OPENING",
+        "GD_MCTS_TIME_BUDGET",
         "GD_ROLLOUT_MULTI",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
@@ -127,12 +128,11 @@
         "GD_V2_EG2",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
-        "GD_V2_OWNBASE",
-        "GD_V2_OWNBASE_MCTS",
         "GD_V2_ROLE",
         "GD_V2_ROLE_NARROW",
         "GD_V2_TEMPO",
-        "GD_V2_TOPGUARD"
+        "GD_V2_TOPGUARD",
+        "GD_V2_WORLDS"
       ],
       "bundle": [
         "games/guandan",
@@ -202,6 +202,7 @@
         "GD_FIX_YIELD_BOMB",
         "GD_FOLLOW_FLOOR",
         "GD_LEAD_OPENING",
+        "GD_MCTS_TIME_BUDGET",
         "GD_ROLLOUT_MULTI",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
@@ -214,12 +215,11 @@
         "GD_V2_EG2",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
-        "GD_V2_OWNBASE",
-        "GD_V2_OWNBASE_MCTS",
         "GD_V2_ROLE",
         "GD_V2_ROLE_NARROW",
         "GD_V2_TEMPO",
-        "GD_V2_TOPGUARD"
+        "GD_V2_TOPGUARD",
+        "GD_V2_WORLDS"
       ],
       "bundle": [
         "games/guandan",
@@ -284,6 +284,7 @@
         "GD_EG_MAX4",
         "GD_EG_NODE_BUDGET",
         "GD_FIX_YIELD_BOMB",
+        "GD_MCTS_TIME_BUDGET",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
         "GD_V1_TRIBUTE",
@@ -295,12 +296,11 @@
         "GD_V2_EG2",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
-        "GD_V2_OWNBASE",
-        "GD_V2_OWNBASE_MCTS",
         "GD_V2_ROLE",
         "GD_V2_ROLE_NARROW",
         "GD_V2_TEMPO",
-        "GD_V2_TOPGUARD"
+        "GD_V2_TOPGUARD",
+        "GD_V2_WORLDS"
       ],
       "bundle": [
         "games/guandan",
@@ -632,6 +632,26 @@
           }
         }
       },
+      "mcts-time-budget": {
+        "flag": "GD_MCTS_TIME_BUDGET",
+        "default": "0",
+        "on": "2000",
+        "engine": "v1+v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": 4,
+        "arms": {
+          "on": "budget-2000ms",
+          "off": "budget-infinite"
+        },
+        "control": false,
+        "selfcheck": {
+          "minPairs": 0,
+          "complementBand": 0,
+          "probe": true,
+          "timeoutMs": 0
+        }
+      },
       "v2-tempo": {
         "flag": "GD_V2_TEMPO",
         "default": "0",
@@ -692,37 +712,17 @@
           "timeoutMs": 900000
         }
       },
-      "v2-ownbase": {
-        "flag": "GD_V2_OWNBASE",
+      "v2-worlds-cap": {
+        "flag": "GD_V2_WORLDS",
         "default": "0",
-        "on": "1",
+        "on": "12",
         "engine": "v2",
         "readTiming": "per-decision",
         "pairing": "mirror-seed",
         "tier": 4,
         "arms": {
-          "on": "v2-ownbase",
-          "off": "v1-fallback"
-        },
-        "control": false,
-        "selfcheck": {
-          "minPairs": 80,
-          "complementBand": 0.08,
-          "probe": true,
-          "timeoutMs": 900000
-        }
-      },
-      "v2-ownbase-mcts": {
-        "flag": "GD_V2_OWNBASE_MCTS",
-        "default": "0",
-        "on": "1",
-        "engine": "v2",
-        "readTiming": "per-decision",
-        "pairing": "mirror-seed",
-        "tier": 4,
-        "arms": {
-          "on": "v2-ownbase+mcts",
-          "off": "v2-ownbase-heuristic"
+          "on": "v2-worlds-12",
+          "off": "v2-worlds-25"
         },
         "control": false,
         "selfcheck": {
@@ -760,11 +760,6 @@
         "status": "active"
       },
       {
-        "id": "mcts-time-budget",
-        "flag": "GD_MCTS_TIME_BUDGET",
-        "status": "active"
-      },
-      {
         "id": "cluster-lan",
         "flag": "GD_CLUSTER_LAN",
         "status": "active"
@@ -788,11 +783,24 @@
         "flag": "GD_EG_MAX4",
         "report": "../reports/game-p1-engine.md",
         "conclusion": "中性：49.0%（392:408，z=-0.566，p=0.572，CI95=[45.5%,52.5%]）；触发率 4.54%→6.49% 未转化为整局收益"
+      },
+      {
+        "id": "v2-ownbase",
+        "flag": "GD_V2_OWNBASE",
+        "report": "../reports/v2-ownbase-1211.md",
+        "conclusion": "工具修复后重跑：v2纯自有底座相对借v1胜率45.6%(365:435,p=0.013)显著弱4.4点。首轮50:50结论作废（见reports/ab-tool-defect-1211.md）。"
+      },
+      {
+        "id": "v2-ownbase-mcts",
+        "flag": "GD_V2_OWNBASE_MCTS",
+        "report": "../reports/v2-ownbase-mcts-1211.md",
+        "conclusion": "v2自有底座注入共享MCTS后，相对v2纯启发式胜率53.4%(427:373,p=0.056,95%CI[49.9,56.8])，方向明确正向。MCTS补回大部分因重写量纲损失的强度。"
       }
     ],
     "activeFlags": [
       "GD_EG_NODE_BUDGET",
       "GD_FIX_YIELD_BOMB",
+      "GD_MCTS_TIME_BUDGET",
       "GD_SEED_TIER",
       "GD_V1_TRIBUTE",
       "GD_V2_C1",
@@ -803,17 +811,18 @@
       "GD_V2_EG2",
       "GD_V2_MLBEL",
       "GD_V2_MLBEL_PMIN",
-      "GD_V2_OWNBASE",
-      "GD_V2_OWNBASE_MCTS",
       "GD_V2_ROLE",
       "GD_V2_ROLE_NARROW",
       "GD_V2_TEMPO",
-      "GD_V2_TOPGUARD"
+      "GD_V2_TOPGUARD",
+      "GD_V2_WORLDS"
     ],
     "retiredFlags": [
       "GD_ROLLOUT_MULTI",
       "GD_BOMB_TIMING",
-      "GD_EG_MAX4"
+      "GD_EG_MAX4",
+      "GD_V2_OWNBASE",
+      "GD_V2_OWNBASE_MCTS"
     ]
   },
   "diff": {
@@ -835,23 +844,23 @@
       "GD_V2_OWNBASE_MCTS",
       "GD_V2_ROLE_NARROW",
       "GD_V2_TEMPO",
-      "GD_V2_TOPGUARD"
+      "GD_V2_TOPGUARD",
+      "GD_V2_WORLDS"
     ],
     "ledgerOnlyActive": [
       "GD_FIX_YIELD_BOMB",
+      "GD_MCTS_TIME_BUDGET",
       "GD_V1_TRIBUTE",
       "GD_V2_MLBEL_PMIN",
-      "GD_V2_OWNBASE",
-      "GD_V2_OWNBASE_MCTS",
       "GD_V2_ROLE_NARROW",
       "GD_V2_TEMPO",
-      "GD_V2_TOPGUARD"
+      "GD_V2_TOPGUARD",
+      "GD_V2_WORLDS"
     ],
     "ledgerOnlyDiagnostic": [
       "GD_CAPTURE_FILE",
       "GD_CAPTURE_STYLE",
       "GD_CLUSTER_LAN",
-      "GD_MCTS_TIME_BUDGET",
       "GD_SLOW_OP_MS",
       "GD_TRACE"
     ],

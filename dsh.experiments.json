@@ -881,7 +881,7 @@
       "status": "active",
       "category": "active-research",
       "purpose": "v2 专属 MCTS 世界数 25→12，提速约2×且不影响共用CFG的v1。验证棋力是否不掉（历史'少世界更强'证据来自带value model的旧配置，不可直接套用）。",
-      "conclusion": "待 A/B 结果",
+      "conclusion": "B-1 大样本（2026-12-12）：三批不一致但方向一致指向略弱且均不显著——本机24局45.8%、集群144局47.2%(p=0.56,95%CI[39.3,55.3])、集群192局47.4%(p=0.52,95%CI[40.5,54.4])。集群环境过载+工具缺陷(sh超时杀ssh/无revive)致400对未跑满即中止；revive已修(dsh-cluster d423894)。判定 inconclusive，不改默认、不推广25→12为正向。详见 reports/v2-worlds-cap-1211.md。",
       "report": "reports/v2-worlds-cap-1211.md"
     }
   }
