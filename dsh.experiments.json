@@ -965,7 +965,8 @@
       "status": "active",
       "category": "active-research",
       "purpose": "A 方案验证：共享 maxSteps 默认 80→40 后，确认 v1 是否同样受益。B-3 只测了 v2；本实验 v1 专属 env：默认未设走共享40（off臂），on臂设80复现旧行为。若 80 显著弱于 40（即 on 臂胜率<50%），说明 v1 也受益于新默认；若 80 更强则需为 v1 回退。",
-      "report": "reports/v1-maxsteps-verify-1213.md"
+      "report": "reports/v1-maxsteps-verify-1213.md",
+      "conclusion": "A方案验证 800局（满额，7节点，err=0，12分钟）：ON(旧默认80) 364 : OFF(新默认40) 436 = on胜率45.5%，95%CI[42.08,48.96]，p=0.0121。按跑前标准（on≤47%且CI上界<50%）判定新默认40对v1有利（反推40胜率54.5%）。与v2 B-3（40胜率56.8%，p=0.0002）方向一致，两引擎交叉印证 maxSteps=40 更强。A方案（共享默认80→40）完整验证通过。详见 reports/v1-maxsteps-verify-1213.md。"
     }
   }
 }
