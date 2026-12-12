@@ -176,7 +176,8 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
     // 行为与注入前逐字一致；v2 将来只需注入自己的启发式底座即可复用同一套 MCTS。
     const opts = { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919,
       brainTier, seedCfg, styleKnobs,
-      policy: { decide, decideWithCfg } };
+      // 能力层解耦：队友让权硬规则由引擎注入（v1 口径），MCTS 不再 reverse-import decision_base。
+      policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner } };
     // 残局且信念可用才切换采样源；否则沿用 MCTS 的均匀采样（无偏基线）
     if (beliefUsable) {
       const bw = makeBeliefWorld(belief.belief, game, seat);

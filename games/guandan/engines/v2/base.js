@@ -22,7 +22,7 @@
 import { power, enumeratePlays, estimateHands } from '../../foundation/enumeration.js';
 import { rnd } from '../../foundation/rng.js';
 import { isWild } from '../../rules.js';
-import { CFG, tierCfg, effectiveCfg, TYPE_HARDNESS, isBombType } from '../shared/decision_base.js';
+import { CFG, tierCfg, effectiveCfg, TYPE_HARDNESS, isBombType, shouldYieldToPartner } from '../shared/decision_base.js';
 // 共享 MCTS 积木（engines/shared/mcts.js，零 v1 依赖）：v2 注入自有策略即可复用搜索。
 import { decideMCTS } from '../shared/mcts.js';
 
@@ -182,8 +182,10 @@ export function decideWithMCTS(game, seat, cfg, tier = 4, styleKnobs) {
     timeBudgetMs: cfg?.mctsBudget ?? 80,
     seed: (game.seed || 0) + seat * 7919,
     brainTier, seedCfg, styleKnobs,
-    // 关键：注入 v2 自己的两个策略函数（而非 v1 的）
-    policy: { decide, decideWithCfg },
+    // 关键：注入 v2 自己的两个策略函数（策略来自 v2，零 v1 依赖）。
+    // 让权规则沿用原 shared/mcts.js 的 decision_base 口径（保持逐字节等价）；
+    // 能力层解耦后由引擎显式注入，将来 v2 可换成 shouldYieldToPartnerV2 单独做 A/B。
+    policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner },
   };
   const r = decideMCTS(game, seat, opts);
   if (r) return { action: r.action, cards: r.cards, reason: `v2-MCTS(${r.source || ''})` };

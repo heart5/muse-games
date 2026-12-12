@@ -14,34 +14,17 @@
 
 import { enumeratePlays, estimateHands } from '../../foundation/enumeration.js';
 import { setRng } from '../../foundation/rng.js';
-// 共享决策基座（2026-12-11）：队友让权与 CFG 上移，ai_mcts 不再从 decision 取这两个符号，
-// 为 v2 独立做准备（decision 仍 re-export 兼容其它消费者）。
-import { shouldYieldToPartner, CFG as AI_CFG } from './decision_base.js';
 import { buildDeck } from '../../rules.js';
 import { powerOf } from '../../evaluation.js';
 import { play as gamePlay, PHASE } from '../../game.js';
-import { loadValueModel, predictValue, recordFromGame } from '../../value_net.js';
-
-// 赢面预测器：模块顶层只加载一次。模型不存在时 VALUE_MODEL = null，
-// rollout 自动回退到原来的「打满 80 步 + payoff」路径（优雅降级）。
-const VALUE_MODEL = loadValueModel('data/value_model.json');
-export const HAS_VALUE_MODEL = !!VALUE_MODEL;
-// 混合权重：未分胜负 value 为主 0.6 / 原收益 0.4；12 步内打完以真实名次为主 0.2/0.8
-const VALUE_W_UNFINISHED = 0.6;
-const VALUE_W_FINISHED = 0.2;
+// 注：绝对估值网络（value model）路线已被 A/B 实测判死（67.5%→25%），
+// 模型文件已 disabled；本模块不再保留任何 value 估值分支，rollout 始终走满步数 + payoff。
 
 const BOMB = new Set(['bomb', 'four_kings', 'straight_flush']);
 
-/**
- * L1-4：取「该档的候选种子配置」—— 复制档位 CFG，并强制关掉 mcts。
- * 为什么必须关：候选种子走的是启发式打分，若把 mcts:true 原样带进去，
- * ai.js 会再进 MCTS 分支 → decideMCTS → 候选种子 → … 无限递归（实测栈溢出）。
- * 这样 tier4/5 能吃到本档的 noise/thrift/bombFloor/tieEps，但不再自搜。
- */
-export function seedCfgFor(tier) {
-  const t = Math.max(1, Math.min(5, Math.floor(Number(tier) || 3)));
-  return { ...(AI_CFG[t] || AI_CFG[3]), mcts: false, mctsWorlds: 0, mctsBudget: 0 };
-}
+// 注：原 seedCfgFor(tier) 从 decision_base 取 CFG，属能力层对引擎配置表的反向依赖；
+// 调用引擎已在 opts.seedCfg 显式传入本档配置（v1 decision.js / v2 base.js），
+// 该导出无外部消费者，已移除。决策配置归引擎层，能力层只消费注入值。
 // 候选种子专用入口：以显式 cfg 打分，并**在本地重放风格覆盖**。
 // 注意：decideWithCfg 收到的是已解析 cfg，不会再走 effectiveCfg，
 // 所以这里必须自己应用覆盖集，否则风格会在种子路径上被静默丢弃（L1-2 的效果回退）。
@@ -264,7 +247,9 @@ export function forkWorld(game, seat, world) {
 //   · tier3 单步 30ms（decomp 要为 48 个候选各算一次 estimateHands），rollout 里跑不动
 //   · greedy 太弱（只会在小对子/三张里挑），模拟出来的对手不像人
 //   · tier2 单步 0.35ms，且带 teamplay/bombGuard，是「够强又够快」的折中
-const ROLLOUT_POLICY = 'tier2';
+// rollout 策略由调用方注入（默认 tier2 = 历史等价行为）；能力层只提供插槽，
+// 具体「用哪档策略模拟世界」属引擎/风格层决策，不在此处写死。
+const DEFAULT_ROLLOUT_POLICY = 'tier2';
 
 
 // 领出时挑「一次甩最多张」的一手：让顺子/连对/钢板参与竞争。
@@ -283,11 +268,11 @@ function pickFastestLead(g, seat) {
   return best;
 }
 
-export function greedyMove(g, seat, policy) {
-  if (ROLLOUT_POLICY === 'tier2' || ROLLOUT_POLICY === 'tier3') {
+export function greedyMove(g, seat, policy, rolloutPolicy = DEFAULT_ROLLOUT_POLICY, shouldYield = null) {
+  if (rolloutPolicy === 'tier2' || rolloutPolicy === 'tier3') {
     // tier3 单步 30ms（decomp 要为 48 个候选各算一次 estimateHands），rollout 里太贵；
     // tier2 单步 0.35ms 且带 teamplay/bombGuard，是「够强又够快」的折中。
-    const mv = policy.decide(g, seat, ROLLOUT_POLICY === 'tier3' ? 3 : 2);
+    const mv = policy.decide(g, seat, rolloutPolicy === 'tier3' ? 3 : 2);
     if (!mv || mv.action === 'pass') return { action: 'pass' };
     // 方向 B：tier2 领出时只在小对子/三张里挑，会漏掉「一次甩 5~6 张」的机会。
     // 在它决定领出时，用全量候选里「出完剩手数最少」的那手替换。
@@ -298,11 +283,11 @@ export function greedyMove(g, seat, policy) {
     if (mv.cards) return { action: 'play', cards: mv.cards };
     return { action: 'pass' };
   }
-  return cheapMove(g, seat);
+  return cheapMove(g, seat, shouldYield);
 }
 
 // 原来的快速贪心（保留为兜底 / 对照）
-export function cheapMove(g, seat) {
+export function cheapMove(g, seat, shouldYield = null) {
   const hand = g.hands[seat] || [];
   if (!hand.length) return { action: 'pass' };
   const prev = g.lastPlay ? g.lastPlay.info : null;
@@ -316,8 +301,8 @@ export function cheapMove(g, seat) {
         (g.hands[(seat + 3) % 4] || []).length
       );
       const prevSeat = g.lastPlaySeat;
-      if (prevSeat === partner) {
-        const y = shouldYieldToPartner(g, seat, quick);
+      if (prevSeat === partner && shouldYield) {
+        const y = shouldYield(g, seat, quick);
         if (y.pass) return { action: 'pass' };
       }
       void oppLeft;
@@ -367,10 +352,10 @@ export function cheapMove(g, seat) {
   if (prev) {
     const prevSeat = g.lastPlaySeat;
     // 队友让权：统一判定（绝不炸队友 / 队友安全 / 快走完）
-    if (prevSeat === partner) {
+    if (prevSeat === partner && shouldYield) {
       // 传入首选候选的牌型，才能识别「会不会用炸弹压队友」
       const probe = pool.slice().sort((a, b) => sumP(a.cards) - sumP(b.cards))[0];
-      const y = shouldYieldToPartner(g, seat, probe ? probe.cards : null);
+      const y = shouldYield(g, seat, probe ? probe.cards : null);
       if (y.pass) return { action: 'pass' };
     }
     // 对手快走完 → 不惜代价压
@@ -458,15 +443,12 @@ export function payoff(g, seat) {
 /**
  * 在给定世界里从当前局面跑到结束（或步数上限），返回最终收益
  */
-export function rollout(g, seat, maxSteps = 80, policy = null) {
-  // 有模型：走短 rollout（默认 12 步），到步数上限仍未分胜负就用预测器估值收尾。
-  // 无模型：保持原行为，打满步数后走 payoff。
-  const stepsCap = VALUE_MODEL ? Math.min(maxSteps, 8) : maxSteps;
+export function rollout(g, seat, maxSteps = 80, policy = null, rolloutPolicy = DEFAULT_ROLLOUT_POLICY, shouldYield = null) {
+  // 绝对估值路线已判死：始终打满步数（未分胜负）后走 payoff，无 value 融合。
   let steps = 0;
-  let finishedEarly = false;
-  while (g.phase === PHASE.PLAYING && steps < stepsCap) {
+  while (g.phase === PHASE.PLAYING && steps < maxSteps) {
     const s = g.currentSeat;
-    const mv = greedyMove(g, s, policy);
+    const mv = greedyMove(g, s, policy, rolloutPolicy, shouldYield);
     let res = gamePlay(g, s, mv.action === 'pass' ? null : mv.cards, mv.action);
     if (!res.ok) {
       const opts = enumeratePlays(g.hands[s] || [], g.level, g.lastPlay ? g.lastPlay.info : null);
@@ -476,20 +458,10 @@ export function rollout(g, seat, maxSteps = 80, policy = null) {
       if (!res.ok) break;
     }
     steps++;
-    if (res.finished || Object.keys(g.finishRank || {}).length > 0) {
-      finishedEarly = true;
-      break;
-    }
+    if (res.finished || Object.keys(g.finishRank || {}).length > 0) break;
   }
 
-  const terminal = payoff(g, seat);
-  if (!VALUE_MODEL) return terminal;
-
-  // 预测器估值：value ∈ [0,1] 映射到 payoff 量纲 [-100,100]
-  const value = (predictValue(VALUE_MODEL, recordFromGame(g, seat)) - 0.5) * 200;
-  // 12 步内真打完 → 真实名次为主；否则以预测器估值为主
-  const w = finishedEarly ? VALUE_W_FINISHED : VALUE_W_UNFINISHED;
-  return w * value + (1 - w) * terminal;
+  return payoff(g, seat);
 }
 
 function cardPower(c, level) {
@@ -517,6 +489,7 @@ export function mctsRank(game, seat, cands, opts = {}) {
   const budgetMs = resolveBudgetMs(opts.timeBudgetMs);
   const deadline = Date.now() + budgetMs;
   const rng = makeRng(opts.seed ?? 20261130);
+  const shouldYield = opts.policy?.shouldYield || null;
 
   const result = cands.map((c) => ({ ...c, mctsScore: 0, mctsN: 0 }));
   let used = 0;
@@ -535,7 +508,7 @@ export function mctsRank(game, seat, cands, opts = {}) {
       if (r.finished) {
         sc = 100;                                   // 一手走完 = 最好
       } else {
-        sc = rollout(g, seat, maxSteps, opts.policy);            // 继续 rollout
+        sc = rollout(g, seat, maxSteps, opts.policy, opts.rolloutPolicy, shouldYield);   // 继续 rollout
       }
       c.mctsScore += sc;
       c.mctsN++;
@@ -552,6 +525,8 @@ export function mctsRank(game, seat, cands, opts = {}) {
  * @returns {{action:'play'|'pass', cards?:Array, source:string}}
  */
 export function decideMCTS(game, seat, opts = {}) {
+  // 队友让权硬规则由引擎层通过 policy 注入（能力层不 reverse-import 引擎的 decision_base）。
+  const shouldYield = opts.policy?.shouldYield || null;
   const hand = game.hands[seat] || [];
   if (!hand.length) return { action: 'pass', source: 'empty' };
   const prev = game.lastPlay ? game.lastPlay.info : null;
@@ -568,8 +543,8 @@ export function decideMCTS(game, seat, opts = {}) {
 
   // 硬规则 2（提前）：队友让权 —— 必须在「对手快走完必压」之前判定，
   // 否则对手剩 ≤3 张时会为了压对手而炸掉队友的牌（实测 14 次/40 局）。
-  if (prev && game.lastPlaySeat === partner) {
-    const y = shouldYieldToPartner(game, seat);
+  if (prev && game.lastPlaySeat === partner && shouldYield) {
+    const y = shouldYield(game, seat);
     if (y.pass) return { action: 'pass', source: 'let-partner', reason: y.reason };
   }
 
@@ -671,6 +646,7 @@ export function decideMCTS(game, seat, opts = {}) {
  * 评估「过牌」的收益：在同样的采样世界里，我过牌后继续 rollout
  */
 function evalPass(game, seat, opts = {}) {
+  const shouldYield = opts.policy?.shouldYield || null;
   const nWorlds = opts.worlds ?? 50;
   const maxSteps = opts.maxSteps ?? 80;
   const budgetMs = resolveBudgetMs(opts.timeBudgetMs);
@@ -683,7 +659,7 @@ function evalPass(game, seat, opts = {}) {
     const g = forkWorld(game, seat, world);
     const r = gamePlay(g, seat, null, 'pass');
     if (!r.ok) { sum += -1000; n++; continue; }
-    sum += rollout(g, seat, maxSteps, opts.policy);
+    sum += rollout(g, seat, maxSteps, opts.policy, opts.rolloutPolicy, shouldYield);
     n++;
   }
   return { score: n ? sum / n : -1000, n };
