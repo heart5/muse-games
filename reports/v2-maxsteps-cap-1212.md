@@ -1,4 +1,4 @@
-# GD_V2_MAXSTEPS rollout 步数上限 80→40 A/B（B-3，待跑）
+# GD_V2_MAXSTEPS rollout 步数上限 80→40 A/B（B-3，已定论：正向，采纳 40）
 
 ## 背景
 - A 阶段把 MCTS 抽成纯搜索积木（commit `b1c3ca1`，零行为变化）；B 阶段逐个调旋钮找棋力。
