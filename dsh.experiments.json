@@ -993,7 +993,7 @@
       "status": "active",
       "category": "active-research",
       "purpose": "B 补缺：原方案( seq 16371 ) topK 要 3/5/7 三档，B-2 用 GD_V2_TOPK 测了 5→3 负向，缺 7 档。topK=3 负向不推出 7 的走向(增候选可能变强)，必须实测。因 flag 全局唯一，本实验用独立 flag GD_V2_TOPK_UP。默认未设走共享 5，逐字节等价。",
-      "conclusion": "",
+      "conclusion": "inconclusive：400对/800局，开启方(topK=7) 49.5% (396:404)，95%CI [46.04,52.96]，p≈0.55，区间跨50%。按预注册标准不改默认，topK 保持 5。与 B-2(5→3 负向)合看，3/5/7 三档已实测，B 阶段 topK 项收口。见 reports/v2-topk-up-1213.md",
       "report": "reports/v2-topk-up-1213.md"
     }
   }
