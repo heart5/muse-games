@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T08:14:45.892Z",
+  "generatedAt": "2026-12-12T11:42:56.333Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -43,6 +43,7 @@
         "GD_V2_C4",
         "GD_V2_COMPO",
         "GD_V2_EG2",
+        "GD_V2_MAXSTEPS",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
         "GD_V2_ROLE",
@@ -127,6 +128,7 @@
         "GD_V2_C4",
         "GD_V2_COMPO",
         "GD_V2_EG2",
+        "GD_V2_MAXSTEPS",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
         "GD_V2_ROLE",
@@ -215,6 +217,7 @@
         "GD_V2_C4",
         "GD_V2_COMPO",
         "GD_V2_EG2",
+        "GD_V2_MAXSTEPS",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
         "GD_V2_ROLE",
@@ -297,6 +300,7 @@
         "GD_V2_C4",
         "GD_V2_COMPO",
         "GD_V2_EG2",
+        "GD_V2_MAXSTEPS",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
         "GD_V2_ROLE",
@@ -755,6 +759,26 @@
           "probe": true,
           "timeoutMs": 900000
         }
+      },
+      "v2-maxsteps-cap": {
+        "flag": "GD_V2_MAXSTEPS",
+        "default": 0,
+        "on": 40,
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": 4,
+        "arms": {
+          "on": "v2-maxsteps-40",
+          "off": "v2-maxsteps-80"
+        },
+        "control": false,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
       }
     },
     "diagnostic": [
@@ -833,6 +857,7 @@
       "GD_V2_C4",
       "GD_V2_COMPO",
       "GD_V2_EG2",
+      "GD_V2_MAXSTEPS",
       "GD_V2_MLBEL",
       "GD_V2_MLBEL_PMIN",
       "GD_V2_ROLE",
@@ -864,6 +889,7 @@
       "GD_SLOW_OP_MS",
       "GD_TRACE",
       "GD_V1_TRIBUTE",
+      "GD_V2_MAXSTEPS",
       "GD_V2_MLBEL_PMIN",
       "GD_V2_OWNBASE",
       "GD_V2_OWNBASE_MCTS",
@@ -877,6 +903,7 @@
       "GD_FIX_YIELD_BOMB",
       "GD_MCTS_TIME_BUDGET",
       "GD_V1_TRIBUTE",
+      "GD_V2_MAXSTEPS",
       "GD_V2_MLBEL_PMIN",
       "GD_V2_ROLE_NARROW",
       "GD_V2_TEMPO",

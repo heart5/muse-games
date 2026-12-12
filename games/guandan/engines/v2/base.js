@@ -191,6 +191,10 @@ export function decideWithMCTS(game, seat, cfg, tier = 4, styleKnobs) {
   // 仅 v2 生效，不影响共用 CFG 的 v1。设为正整数时缩小 MCTS 候选集（启发式种子 + 张数补位）。
   const topKOverride = Number(process.env.GD_V2_TOPK);
   if (Number.isInteger(topKOverride) && topKOverride > 0) opts.topK = topKOverride;
+  // GD_V2_MAXSTEPS：v2 专属 rollout 步数上限覆盖（默认未设 → 不写该 key，走共享默认 80，逐字节等价）。
+  // 仅 v2 生效，不影响共用 CFG 的 v1。mctsRank 与 evalPass 共用同一 opts，故两处口径一致。
+  const stepsOverride = Number(process.env.GD_V2_MAXSTEPS);
+  if (Number.isInteger(stepsOverride) && stepsOverride > 0) opts.maxSteps = stepsOverride;
   const r = decideMCTS(game, seat, opts);
   if (r) return { action: r.action, cards: r.cards, reason: `v2-MCTS(${r.source || ''})` };
   return decideWithCfg(game, seat, cfg, styleKnobs, tier);

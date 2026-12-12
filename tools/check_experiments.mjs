@@ -51,6 +51,8 @@ const AUTHORITATIVE_FLAGS = [
   'GD_V2_TEMPO', 'GD_V2_TOPGUARD',
   // 2026-12-12 B-2：MCTS 候选数 v2 专属旋钮（默认未设 → 共享默认 5）
   'GD_V2_TOPK',
+  // 2026-12-12 B-3：MCTS rollout 步数上限 v2 专属旋钮（默认未设 → 共享默认 80）
+  'GD_V2_MAXSTEPS',
 ];
 
 const statusEnum = new Set(reg.conventions?.statuses || ['active', 'retired', 'control-only']);
