@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T17:17:56.842Z",
+  "generatedAt": "2026-12-12T17:52:40.694Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -52,6 +52,7 @@
         "GD_V2_TEMPO",
         "GD_V2_TOPGUARD",
         "GD_V2_TOPK",
+        "GD_V2_TOPK_UP",
         "GD_V2_WORLDS"
       ],
       "resultSchema": {
@@ -138,6 +139,7 @@
         "GD_V2_TEMPO",
         "GD_V2_TOPGUARD",
         "GD_V2_TOPK",
+        "GD_V2_TOPK_UP",
         "GD_V2_WORLDS"
       ],
       "bundle": [
@@ -228,6 +230,7 @@
         "GD_V2_TEMPO",
         "GD_V2_TOPGUARD",
         "GD_V2_TOPK",
+        "GD_V2_TOPK_UP",
         "GD_V2_WORLDS"
       ],
       "bundle": [
@@ -312,6 +315,7 @@
         "GD_V2_TEMPO",
         "GD_V2_TOPGUARD",
         "GD_V2_TOPK",
+        "GD_V2_TOPK_UP",
         "GD_V2_WORLDS"
       ],
       "bundle": [
@@ -803,6 +807,26 @@
           "probe": true,
           "timeoutMs": 900000
         }
+      },
+      "v2-topk-up": {
+        "flag": "GD_V2_TOPK_UP",
+        "default": "0",
+        "on": "7",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": 4,
+        "arms": {
+          "on": "v2-topk-7",
+          "off": "v2-topk-5"
+        },
+        "control": false,
+        "selfcheck": {
+          "minPairs": 80,
+          "complementBand": 0.08,
+          "probe": true,
+          "timeoutMs": 900000
+        }
       }
     },
     "diagnostic": [
@@ -890,6 +914,7 @@
       "GD_V2_TEMPO",
       "GD_V2_TOPGUARD",
       "GD_V2_TOPK",
+      "GD_V2_TOPK_UP",
       "GD_V2_WORLDS"
     ],
     "retiredFlags": [
@@ -923,6 +948,7 @@
       "GD_V2_TEMPO",
       "GD_V2_TOPGUARD",
       "GD_V2_TOPK",
+      "GD_V2_TOPK_UP",
       "GD_V2_WORLDS"
     ],
     "ledgerOnlyActive": [
@@ -936,6 +962,7 @@
       "GD_V2_TEMPO",
       "GD_V2_TOPGUARD",
       "GD_V2_TOPK",
+      "GD_V2_TOPK_UP",
       "GD_V2_WORLDS"
     ],
     "ledgerOnlyDiagnostic": [

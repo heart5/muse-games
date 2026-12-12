@@ -239,10 +239,18 @@ for (let k = 0; k < PROCS; k++) {
 }
 
 const parts = await Promise.all(shards);
-const onWin = parts.reduce((a, p) => a + p.onWin, 0);
-const offWin = parts.reduce((a, p) => a + p.offWin, 0);
-const errs = parts.reduce((a, p) => a + p.errs, 0);
-const total = onWin + offWin;
+// 修复 2026-12-13：默认 --sub 走 ab_core.runMirrored（N1 口径），emitResult 输出
+// {games, lowWin, highWin, errs}；旧聚合读 onWin/offWin 全是 undefined → NaN 局。
+// 兼容 --onoff 旧口径：若片段带 onWin/offWin 则按其汇总，否则按 highWin/lowWin。
+const legacy = parts.some((p) => p.onWin != null && p.offWin != null);
+const onWin = legacy
+  ? parts.reduce((a, p) => a + (p.onWin || 0), 0)
+  : parts.reduce((a, p) => a + (p.highWin || 0), 0);
+const offWin = legacy
+  ? parts.reduce((a, p) => a + (p.offWin || 0), 0)
+  : parts.reduce((a, p) => a + (p.lowWin || 0), 0);
+const errs = parts.reduce((a, p) => a + (p.errs || 0), 0);
+const total = legacy ? (onWin + offWin) : parts.reduce((a, p) => a + (p.games || 0), 0);
 const rate = total ? (onWin / total * 100) : 0;
 
 console.log(`${FLAG}=${ON} 队 vs 关闭队 | tier${TIER} | ${total} 局 | ${PROCS}进程 | ${((Date.now() - t0) / 1000).toFixed(1)}s`);

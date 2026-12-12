@@ -967,6 +967,34 @@
       "purpose": "A 方案验证：共享 maxSteps 默认 80→40 后，确认 v1 是否同样受益。B-3 只测了 v2；本实验 v1 专属 env：默认未设走共享40（off臂），on臂设80复现旧行为。若 80 显著弱于 40（即 on 臂胜率<50%），说明 v1 也受益于新默认；若 80 更强则需为 v1 回退。",
       "report": "reports/v1-maxsteps-verify-1213.md",
       "conclusion": "A方案验证 800局（满额，7节点，err=0，12分钟）：ON(旧默认80) 364 : OFF(新默认40) 436 = on胜率45.5%，95%CI[42.08,48.96]，p=0.0121。按跑前标准（on≤47%且CI上界<50%）判定新默认40对v1有利（反推40胜率54.5%）。与v2 B-3（40胜率56.8%，p=0.0002）方向一致，两引擎交叉印证 maxSteps=40 更强。A方案（共享默认80→40）完整验证通过。详见 reports/v1-maxsteps-verify-1213.md。"
+    },
+    "v2-topk-up": {
+      "id": "v2-topk-up",
+      "flag": "GD_V2_TOPK_UP",
+      "default": "0",
+      "on": "7",
+      "owner": "games/guandan/engines/v2/base.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "v2-topk-7",
+        "off": "v2-topk-5"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": false,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "B 补缺：原方案( seq 16371 ) topK 要 3/5/7 三档，B-2 用 GD_V2_TOPK 测了 5→3 负向，缺 7 档。topK=3 负向不推出 7 的走向(增候选可能变强)，必须实测。因 flag 全局唯一，本实验用独立 flag GD_V2_TOPK_UP。默认未设走共享 5，逐字节等价。",
+      "conclusion": "",
+      "report": "reports/v2-topk-up-1213.md"
     }
   }
 }
