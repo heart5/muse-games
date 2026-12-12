@@ -49,6 +49,8 @@ const AUTHORITATIVE_FLAGS = [
   'GD_MCTS_TIME_BUDGET', 'GD_CLUSTER_LAN', 'GD_EG_MAX4',
   // 2026-12-10 v2 阶段二：领出层的两条独立机制（默认关，待 A/B）
   'GD_V2_TEMPO', 'GD_V2_TOPGUARD',
+  // 2026-12-12 B-2：MCTS 候选数 v2 专属旋钮（默认未设 → 共享默认 5）
+  'GD_V2_TOPK',
 ];
 
 const statusEnum = new Set(reg.conventions?.statuses || ['active', 'retired', 'control-only']);

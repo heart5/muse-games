@@ -187,6 +187,10 @@ export function decideWithMCTS(game, seat, cfg, tier = 4, styleKnobs) {
     // 能力层解耦后由引擎显式注入，将来 v2 可换成 shouldYieldToPartnerV2 单独做 A/B。
     policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner },
   };
+  // GD_V2_TOPK：v2 专属候选数覆盖（默认未设 → 不写该 key，走共享默认 5，逐字节等价）。
+  // 仅 v2 生效，不影响共用 CFG 的 v1。设为正整数时缩小 MCTS 候选集（启发式种子 + 张数补位）。
+  const topKOverride = Number(process.env.GD_V2_TOPK);
+  if (Number.isInteger(topKOverride) && topKOverride > 0) opts.topK = topKOverride;
   const r = decideMCTS(game, seat, opts);
   if (r) return { action: r.action, cards: r.cards, reason: `v2-MCTS(${r.source || ''})` };
   return decideWithCfg(game, seat, cfg, styleKnobs, tier);
