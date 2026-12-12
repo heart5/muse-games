@@ -14,6 +14,9 @@
 // 2026-12-07 上移为 L0；2026-12-11 再抽为能力积木 capabilities/tribute_strategy.js。
 // v2/trib.js 保留为转调 shim（证据链，不删）。
 import { naturalValue, cardValue } from './rules.js';
+// re-export（下方 :127）不会在模块作用域内创建绑定；decideTributeFor 直接调用
+// chooseTributeAction，必须显式 import，否则 v2 还贡抛 ReferenceError 静默卡死。
+import { chooseTributeAction } from './capabilities/tribute_strategy.js';
 
 const NV = (c) => naturalValue(c); // 2→2 ... A→14，小王 20 大王 21
 

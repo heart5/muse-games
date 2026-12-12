@@ -42,7 +42,7 @@
     "games/guandan/tribute.js": {
       "level": "P-2",
       "role": "L0 共享贡还规则（策略已抽到 capabilities/tribute_strategy.js 能力积木）",
-      "sha256": "d2d3cbce246d6f3d0870a5f66fb5dce594058d789a212ca87b9e1a01d4e542ad"
+      "sha256": "45f47314b195a71a94ebef2905fc911b0f76eaeb0f06b26783c3fa8aa822e722"
     },
     "tools/bc_runtime.mjs": {
       "level": "P-2",
