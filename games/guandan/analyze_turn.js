@@ -157,7 +157,9 @@ export function analyzeTurn(ctx) {
       addTag('E5_OVERPLAY', 'warn', '疑似铺张',
         `真人出 ${cardCount} 张，建议仅 ${sugCount} 张（多 ${cardCount - sugCount} 张）`);
     }
-    if (sugAction === 'play' && sugCount > 0 && action === 'pass') {
+    if (sugAction === 'play' && sugCount > 0 && action === 'pass' &&
+        !(prevSeat != null && partnerSeat != null && prevSeat === partnerSeat)) {
+      // 排除「上家是队友」：不压队友是正确的配合，不是「劣于建议」（与 E2 同口径）。
       // 建议牌必须全在出牌前手牌里找得到才判；找不到则保守当作炸弹跳过。
       const sugCards = sugIds.map((id) => handBefore.find((x) => x && x.id === id)).filter(Boolean);
       const sugIsBomb = sugCards.length === sugCount ? isBombInfo(identify(sugCards, level)) : true;

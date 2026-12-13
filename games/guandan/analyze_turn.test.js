@@ -213,6 +213,20 @@ test('口径修正：同花顺炸弹别名（straight_flush）空放命中 E1（
   assert.ok(codes(analyzeTurn(ctx)).includes('E1_EMPTY_BOMB'), `tags=${codes(analyzeTurn(ctx))}`);
 });
 
+test('口径修正：上家是队友时真人 pass 不报 E4（不压队友是正确配合）', () => {
+  // 线上 seq90：真人手中只剩大王+♥A，上家是队友出单张，pass 不压却曾被 E4 误判。
+  const bigCard = big();
+  const ctx = baseCtx({
+    action: 'pass', kind: 'pass', info: null, isLead: false,
+    prevInfo: { type: 'single', power: 13, label: '单张' }, prevSeat: 2, // seat=0 → partner=2
+    handBefore: [bigCard, card('♥', 'A')],
+    handsLeft: [2, 7, 0, 8],
+    isHuman: true, suggestion: { action: 'play', cardIds: [bigCard.id] },
+  });
+  assert.ok(!codes(analyzeTurn(ctx)).includes('E4_WORSE_THAN_SUGGESTION'),
+    `tags=${codes(analyzeTurn(ctx))}`);
+});
+
 test('纯函数：不修改传入 ctx、cards、handBefore', () => {
   const c = card('♠', 'A');
   const cards = [c];
