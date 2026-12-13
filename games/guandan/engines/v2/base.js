@@ -200,11 +200,6 @@ export function decideWithMCTS(game, seat, cfg, tier = 4, styleKnobs) {
   // 注：共享默认于 2026-12-13 A 方案由 80→40；本 env 设为 80 可复现改前行为（见 v1-maxsteps-verify）。
   const stepsOverride = Number(process.env.GD_V2_MAXSTEPS);
   if (Number.isInteger(stepsOverride) && stepsOverride > 0) opts.maxSteps = stepsOverride;
-  // C 阶段受控实验（治理 §七 中立性放宽）：仅当 GD_STYLE_ROLLOUT=1 且本次风格覆盖非空时，
-  // 让 rollout 的模拟策略也吃到风格。默认 env 未设 → 不写 rolloutStyle → 逐字节等价。
-  if (process.env.GD_STYLE_ROLLOUT === '1' && styleKnobs && Object.keys(styleKnobs).length > 0) {
-    opts.rolloutStyle = styleKnobs;
-  }
   const r = decideMCTS(game, seat, opts);
   if (r) return { action: r.action, cards: r.cards, reason: `v2-MCTS(${r.source || ''})` };
   return decideWithCfg(game, seat, cfg, styleKnobs, tier);

@@ -282,15 +282,11 @@ function pickFastestLead(g, seat) {
   return best;
 }
 
-export function greedyMove(g, seat, policy, rolloutPolicy = DEFAULT_ROLLOUT_POLICY, shouldYield = null, rolloutStyle = null) {
+export function greedyMove(g, seat, policy, rolloutPolicy = DEFAULT_ROLLOUT_POLICY, shouldYield = null) {
   if (rolloutPolicy === 'tier2' || rolloutPolicy === 'tier3') {
     // tier3 单步 30ms（decomp 要为 48 个候选各算一次 estimateHands），rollout 里太贵；
     // tier2 单步 0.35ms 且带 teamplay/bombGuard，是「够强又够快」的折中。
-    // C 阶段受控实验（GD_STYLE_ROLLOUT=1）：rolloutStyle 非 null 时把风格覆盖作为第 4 参
-    // 注入模拟策略；默认 null → 不传第 4 参 → 与改前逐字节等价（治理 §七 中立性默认保持）。
-    const mv = rolloutStyle
-      ? policy.decide(g, seat, rolloutPolicy === 'tier3' ? 3 : 2, rolloutStyle)
-      : policy.decide(g, seat, rolloutPolicy === 'tier3' ? 3 : 2);
+    const mv = policy.decide(g, seat, rolloutPolicy === 'tier3' ? 3 : 2);
     if (!mv || mv.action === 'pass') return { action: 'pass' };
     // 方向 B：tier2 领出时只在小对子/三张里挑，会漏掉「一次甩 5~6 张」的机会。
     // 在它决定领出时，用全量候选里「出完剩手数最少」的那手替换。
@@ -461,12 +457,12 @@ export function payoff(g, seat) {
 /**
  * 在给定世界里从当前局面跑到结束（或步数上限），返回最终收益
  */
-export function rollout(g, seat, maxSteps = 80, policy = null, rolloutPolicy = DEFAULT_ROLLOUT_POLICY, shouldYield = null, rolloutStyle = null) {
+export function rollout(g, seat, maxSteps = 80, policy = null, rolloutPolicy = DEFAULT_ROLLOUT_POLICY, shouldYield = null) {
   // 绝对估值路线已判死：始终打满步数（未分胜负）后走 payoff，无 value 融合。
   let steps = 0;
   while (g.phase === PHASE.PLAYING && steps < maxSteps) {
     const s = g.currentSeat;
-    const mv = greedyMove(g, s, policy, rolloutPolicy, shouldYield, rolloutStyle);
+    const mv = greedyMove(g, s, policy, rolloutPolicy, shouldYield);
     let res = gamePlay(g, s, mv.action === 'pass' ? null : mv.cards, mv.action);
     if (!res.ok) {
       const opts = enumeratePlays(g.hands[s] || [], g.level, g.lastPlay ? g.lastPlay.info : null);
@@ -526,7 +522,7 @@ export function mctsRank(game, seat, cands, opts = {}) {
       if (r.finished) {
         sc = 100;                                   // 一手走完 = 最好
       } else {
-        sc = rollout(g, seat, maxSteps, opts.policy, opts.rolloutPolicy, shouldYield, opts.rolloutStyle);   // 继续 rollout
+        sc = rollout(g, seat, maxSteps, opts.policy, opts.rolloutPolicy, shouldYield);   // 继续 rollout
       }
       c.mctsScore += sc;
       c.mctsN++;
@@ -677,7 +673,7 @@ function evalPass(game, seat, opts = {}) {
     const g = forkWorld(game, seat, world);
     const r = gamePlay(g, seat, null, 'pass');
     if (!r.ok) { sum += -1000; n++; continue; }
-    sum += rollout(g, seat, maxSteps, opts.policy, opts.rolloutPolicy, shouldYield, opts.rolloutStyle);
+    sum += rollout(g, seat, maxSteps, opts.policy, opts.rolloutPolicy, shouldYield);
     n++;
   }
   return { score: n ? sum / n : -1000, n };

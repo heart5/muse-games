@@ -341,6 +341,7 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | **已退役（2026-12-09 A4）** | `GD_ROLLOUT_MULTI` | — | 已删（c2acea3） | 中性 50.0%/400 对；三清理完成，见 `dsh.experiments.json` |
 | | `GD_BOMB_TIMING` | — | 已删（c2acea3） | 负收益 45.4%/240 局；三清理完成（工具默认名/透传已清），见 `dsh.experiments.json` |
 | | `GD_EG_MAX4` | — | 已回退（P1-stageC，无 commit） | 中性 49.0%（392:408，p=0.572）；三清理完成，见 `dsh.experiments.json` |
+| | `GD_STYLE_ROLLOUT` | — | 已删（回退至 `1e87ea3`） | C 阶段中性 49.4%（395:405，CI[45.9,52.8]）；2026-12-14 三清理完成（引擎逐字节回退 + 账本 retired + flag 移出透传），见 `reports/cstyle-styled-rollout-1213.md` §7 |
 | **活跃研究** | `GD_SEED_TIER` | 无（读 `'3'` 回退） | `ai.js:442` | 种子档位覆盖，A/B 配对基线 |
 | | `GD_V1_TRIBUTE` | `'0'` | `tribute.js` / `engines/v1.js:52` | 还贡策略配对验证 |
 | | `GD_V2_COMPO` | `'0'` | `engines/v2.js:37` | v2 B 线第三层总开关 |

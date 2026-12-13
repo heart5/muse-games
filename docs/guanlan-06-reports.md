@@ -14,7 +14,7 @@
 | `reports/game-platform-and-delivery.md` | L2 平台层 + L3 交付物 | 状态生命周期/体验修复、卡顿瓶颈结论、v4 引擎否决、证据链保留原则 |
 | `reports/game-p1-engine.md` | P1 引擎重塑与开关实验 | 各开关判定（follow-floor 负收益/lead-opening 正收益/eg-max4 中性退役）、集群切换 |
 | `reports/game-experiment-governance.md` | 实验声明治理 + A 阶段模块化 | 23 条账本、--strict 门禁、逐决策读 env、ab_core 内核、退役自动化、F1~F11 |
-| `reports/cstyle-styled-rollout-1213.md` | C 阶段风格进 rollout 受控接线 | 总控拍板方案二；`GD_STYLE_ROLLOUT` 默认关、逐字节等价、逐决策读；闸门活性已证，A/B 待集群 |
+| `reports/cstyle-styled-rollout-1213.md` | C 阶段风格进 rollout 受控接线 + 集群 A/B + 退役 | 总控拍板方案二→集群 400 对 49.4%(395:405) CI[45.9,52.8] 跨 50% ⇒ 中性/inconclusive，不放宽治理§七；2026-12-14 按§11.2 三清理退役（引擎回退至 1e87ea3 逐字节一致），C 阶段关闭 |
 
 ### 集群（dsh-cluster）
 

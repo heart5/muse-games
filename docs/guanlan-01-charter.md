@@ -83,3 +83,4 @@ flowchart TD
 - 权威基线 45.7%±5，40 局常测 47.5%
 - 风格：conservative 已填 `{bombFloor:0.8, noise:0.16}`，aggressive 仍空
 - 下一步：观察真实对局，决定 aggressive 是否填值
+- 后续（2026-12-14）：C 阶段「风格进 rollout」集群 A/B 中性（49.4%）→ 开关退役、C 关闭；见 `reports/cstyle-styled-rollout-1213.md` §7 与 `guanlan-03-axes.md` §六。现状权威仍以 `L1-HANDOFF.md` 为准。

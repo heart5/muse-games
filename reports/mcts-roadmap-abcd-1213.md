@@ -69,7 +69,9 @@ flowchart LR
 
 ---
 
-## 四、C 阶段：风格层正交（未开始）
+## 四、C 阶段：风格层正交（已完成→关闭，2026-12-14）
+
+> **收口结论（2026-12-14）**：C 阶段按本节方案接线（`GD_STYLE_ROLLOUT` 受控开关）+ 集群 400 对 A/B，结果 **49.4%（395:405）95%CI[45.9,52.8] 跨 50% → inconclusive/中性**，未证出棋力收益，不放宽治理 §七中立性红线。2026-12-14 按 §11.2 完成三清理退役：引擎代码回退至改前基线 `1e87ea3` 逐字节一致、账本标 retired、flag 移出集群透传。**C 阶段关闭**。详见 `reports/cstyle-styled-rollout-1213.md` §7。下方为历史方案记录（当时未开始）。
 
 **问题**：风格 6 旋钮（`capabilities.js:30`：bombFloor / blockAt / teamplay / thrift / noise / topNext）目前只走到候选种子打分（`mcts.js:594-596`），rollout 固定 tier2 中立世界（`DEFAULT_ROLLOUT_POLICY='tier2'` :252，`greedyMove` :271，`rollout` :446）。
 

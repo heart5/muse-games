@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T17:52:40.694Z",
+  "generatedAt": "2026-12-13T16:25:39.111Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -891,6 +891,12 @@
         "flag": "GD_V2_OWNBASE_MCTS",
         "report": "../reports/v2-ownbase-mcts-1211.md",
         "conclusion": "v2自有底座注入共享MCTS后，相对v2纯启发式胜率53.4%(427:373,p=0.056,95%CI[49.9,56.8])，方向明确正向。MCTS补回大部分因重写量纲损失的强度。"
+      },
+      {
+        "id": "style-rollout",
+        "flag": "GD_STYLE_ROLLOUT",
+        "report": "reports/cstyle-styled-rollout-1213.md",
+        "conclusion": "inconclusive/中性：集群400对/800局(7节点,err=0)，开启方(styled-rollout)49.4%(395:405)，95%CI[45.9,52.8]跨50%，预注册阈值(≥53%下界>50% / ≤47%上界<50%)均未达。rollout吃风格未证出棋力收益，保持默认中立rollout，不放宽治理§七。见 reports/cstyle-styled-rollout-1213.md §7。"
       }
     ],
     "activeFlags": [
@@ -922,7 +928,8 @@
       "GD_BOMB_TIMING",
       "GD_EG_MAX4",
       "GD_V2_OWNBASE",
-      "GD_V2_OWNBASE_MCTS"
+      "GD_V2_OWNBASE_MCTS",
+      "GD_STYLE_ROLLOUT"
     ]
   },
   "diff": {
@@ -937,6 +944,7 @@
       "GD_FIX_YIELD_BOMB",
       "GD_MCTS_TIME_BUDGET",
       "GD_SLOW_OP_MS",
+      "GD_STYLE_ROLLOUT",
       "GD_TRACE",
       "GD_V1_MAXSTEPS",
       "GD_V1_TRIBUTE",

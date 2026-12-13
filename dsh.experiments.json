@@ -1017,12 +1017,14 @@
       "default": "0",
       "on": "1",
       "owner": "games/guandan/engines/v1/decision.js、games/guandan/engines/v2/base.js（消费在 shared/mcts.js greedyMove）",
-      "engine": "v1+v2",
+      "engine": "v1,v2",
       "readTiming": "per-decision",
       "arms": {
         "on": "styled-rollout",
         "off": "neutral-rollout"
       },
+      "style": "conservative",
+      "styleOff": "balanced",
       "pairing": "mirror-seed",
       "tier": 4,
       "metric": "win-rate",
@@ -1033,11 +1035,41 @@
         "timeoutMs": 900000
       },
       "control": true,
-      "status": "active",
+      "status": "retired",
       "report": "reports/cstyle-styled-rollout-1213.md",
       "category": "active-research",
       "purpose": "C 阶段受控实验：仅当 GD_STYLE_ROLLOUT=1 且本次风格覆盖非空时，让 MCTS rollout 的模拟策略也吃到 styleKnobs，验证治理 §七 rollout 中立性放宽是否能提升棋力。默认关闭→逐字节等价。aggressive 空占位不参与本轮，只在 conservative（真人 362 条校准）上做 A/B。",
-      "note": "治理前置：总控 2026-12-13 拍板方案二（受控实验放宽），aggressive 空占位不参与本轮。技术：opts.rolloutStyle 经 greedyMove 第6参传给 policy.decide 第4参；env 未设→不写 opts.rolloutStyle→默认零变化（轨迹哈希 9ed4578b 改前后一致、确定性 12/12）。接线验证 /tmp/verify-cstage.mjs PASS。A/B 尚未跑，status 保持 active 待集群结论。"
+      "note": "治理前置：总控2026-12-13拍板方案二。A/B口径：两臂候选种子风格恒定为conservative，唯一差异是GD_STYLE_ROLLOUT（ON臂额外注入rollout），experiment_worker按spec.style注入styleTeam。A/B已跑完=中性(49.4%,CI跨50%)，2026-12-14按§11.2完成三清理退役：引擎回退至1e87ea3逐字节一致、账本标retired、flag移出env透传；三引擎文件P-3不在契约内无需改hash。",
+      "decisionRule": "预注册(2026-12-13)：ON(styled-rollout)胜率≥53% 且 95%CI下界>50% ⇒ 正向，再议放宽治理§七；≤47% 且 CI上界<50% ⇒ 负向，按§11.2退役；否则 inconclusive，保持默认中立 rollout。样本≥400对镜像，空对照50%门禁须过。",
+      "conclusion": "inconclusive/中性：集群400对/800局(7节点,err=0)，开启方(styled-rollout)49.4%(395:405)，95%CI[45.9,52.8]跨50%，预注册阈值(≥53%下界>50% / ≤47%上界<50%)均未达。rollout吃风格未证出棋力收益，保持默认中立rollout，不放宽治理§七。见 reports/cstyle-styled-rollout-1213.md §7。",
+      "result": {
+        "games": 800,
+        "pairs": 400,
+        "high": 395,
+        "low": 405,
+        "errs": 0,
+        "rate": 0.494,
+        "ci": [
+          0.459,
+          0.528
+        ],
+        "nodes": 7,
+        "codeHash": "5702ecd09c29",
+        "durationSec": 658.9
+      },
+      "retiredAt": "2026-12-14T00:20:00+08:00",
+      "retireReason": "中性(49.4%,CI跨50%),§11.2要求一个迭代内退役",
+      "cleanup": {
+        "code": "已删 v1/decision.js、v2/base.js 的 GD_STYLE_ROLLOUT env 分支与 shared/mcts.js 的 rolloutStyle 第6参链路；三文件经 cmp 验证与改前基线 1e87ea3 逐字节一致",
+        "tooling": "experiment_worker/ab_core 的 styleTeam 注入未进生产代码；C A/B 临时工具改动留在备份 .bak-cab-20261213-231056/",
+        "ledger": "本条标 retired；dsh.cluster.json 重生成后 GD_STYLE_ROLLOUT 不再进 env 透传",
+        "contract": "三引擎文件均不在 L0_CONTRACT.json 的 14 项保护清单内(P-3)，无需更新契约哈希"
+      },
+      "evidence": {
+        "report": "reports/cstyle-styled-rollout-1213.md",
+        "result": "集群400对/800局 49.4%(395:405) CI[45.9,52.8] err=0 7节点 code=5702ecd09c29",
+        "verdict": "inconclusive/中性 → §11.2退役"
+      }
     }
   }
 }

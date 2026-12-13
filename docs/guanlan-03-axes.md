@@ -108,3 +108,7 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
 - **引擎轴（2026-12-11 已完成）**：v2 自有底座+共享 MCTS 已上线，无遗留删除项。
   可选优化：缓存 v2 底座的 `estimateHands` 缩小约 4.7× 速度差（未做，待立项）。
 - **风格轴**：若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B。
+- **风格进 rollout（C 阶段，2026-12-14 关闭）**：受控 A/B（`GD_STYLE_ROLLOUT`）集群 400 对
+  49.4%（395:405）CI[45.9,52.8] 跨 50% → 中性/inconclusive，未证收益、不放宽治理 §七；
+  开关已按 §11.2 退役（引擎回退至 `1e87ea3` 逐字节一致）。详见 `reports/cstyle-styled-rollout-1213.md` §7。
+  rollout 中立性红线**维持**。

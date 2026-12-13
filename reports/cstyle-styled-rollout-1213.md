@@ -109,3 +109,52 @@
 ---
 
 CSTYLE_WIRED_PENDING_AB
+
+---
+
+## 7. C 阶段集群 A/B 开跑记录（2026-12-13 23:31 CST）
+
+### 工具缺口修复（开跑前）
+预检发现 `experiment_worker → ab_core.runMirrored` 只按座位切 env、不注入 styleKnobs，
+而 C 闸门仅在 `decide(..., styleKnobs)` 非空时生效 → 原样跑会得到两臂相同的假 50%。
+已修（改动 4 文件，备份 `.bak-cab-20261213-231056/`）：
+- `tools/ab_core.mjs`：`runMirrored` 新增 `styleTeamFromArm`/`styleLog`（默认 null→零行为变化）。
+- `tools/experiment_worker.mjs`：按 spec.style 注入 styleTeam；**两臂候选种子风格恒定为 conservative**，
+  唯一差异是 `GD_STYLE_ROLLOUT` env（ON 臂额外注入 rollout），与 `/tmp/probe-cstyle-ab.mjs` 口径一致；
+  归属自检增加「风格探针」（两臂两座位均须拿到 conservative 覆盖集）。
+- `dsh.experiments.json`：style-rollout 的 `engine` 由 `v1+v2` 修为 `v1,v2`（集群引擎门禁用逗号分隔，
+  原 `+` 会被拒），新增 `style`/`styleOff`/`decisionRule`（预注册判定）；账本 gate 34 条自洽。
+- `dsh.cluster.json`：重生成（新增 GD_STYLE_ROLLOUT 透传 + style-rollout active 条目）。
+
+### 本机门禁（全绿）
+默认轨迹哈希 `2e8deb7e64ee6aa0` 改前=改后（逐字节等价）；账本 gate 通过；
+归属自检 tier2 12 对 / tier4 6 对均 ✅（互补和 100%、env 探针随座位翻转、风格探针恒注入 ✅）；
+空对照 tier2 N=60 = 51.7%（band ±8）✅；风格注入轨迹 DIFF 实测 tier2 3/4、tier4 4/4 不同（闸门活）。
+
+### 集群 A/B 参数
+- 命令：`DSH_CLUSTER_LAN=0 node /root/workspace/dsh-cluster/bin/cluster.mjs --root <muse-games> --task experiment --spec style-rollout --engine v1 --games 400 --tier 4 --no-selfcheck --shard-timeout 7200000`
+- 规模：400 对镜像（800 局），7 节点在线，代码 hash `5702ecd09c29`。
+- 预注册判据：ON(styled-rollout) 胜率 ≥53% 且 CI 下界>50% ⇒ 正向再议放宽治理；≤47% 且 CI 上界<50% ⇒ 负向按 §11.2 退役；否则 inconclusive 保持默认中立 rollout。
+- 日志：`/tmp/style-rollout-ab-1213.log`、`/tmp/style-rollout-ab-1213.jsonl`
+- 状态：**DONE** — 集群已跑满，结论见下。
+
+### 集群 A/B 最终结果（2026-12-13 23:42 CST）
+
+| 项 | 值 |
+|---|---|
+| 规模 | 50 shards × 8 对 = **400/400 对（800 局）**，err=0，7 节点全在线 |
+| 耗时 | 658.9s（约 11 分钟） |
+| 开启方(styled-rollout) 胜率 | **49.4%（395:405）** |
+| 95%CI | **[45.9%, 52.8%]**（跨 50%） |
+| 代码 hash | `5702ecd09c29` |
+
+**判定：INCONCLUSIVE / 中性。** 预注册阈值（≥53% 且 CI 下界>50% 正向 / ≤47% 且 CI 上界<50% 负向）均未达成，CI 跨 50%；按 §11.2「中性 = 落在基线 ±3.5 带内」，49.4% 属中性带。**结论：rollout 吃风格未证出棋力收益，保持默认中立 rollout（GD_STYLE_ROLLOUT 默认关），不放宽治理 §七中立性红线。**
+
+### §11.2 退役（2026-12-14 完成，用户确认）
+中性结论触发退役，三清理已执行：
+1. **代码**：删 `v1/decision.js`、`v2/base.js` 的 `GD_STYLE_ROLLOUT` env 分支与 `shared/mcts.js` 的 `rolloutStyle` 第 6 参链路（reverse patch `82c8e33`）；三文件经 `cmp` 验证与改前基线 `1e87ea3` **逐字节一致**。
+2. **账本/配置**：`dsh.experiments.json` 的 style-rollout 标 `status=retired` + evidence；重生成 `dsh.cluster.json`，flag 移出所有 task 的 env 透传、条目移入 retired 清单。
+3. **契约**：三引擎文件均为 P-3、不在 `L0_CONTRACT.json` 的 14 项保护清单内 → 无需改契约 hash；`check_experiments`/`check_contract` 14/14/`check_l0_modules` 16/16 全绿。
+4. **工具层**：C A/B 临时注入（ab_core/experiment_worker 的 styleTeam）未进生产代码，备份 `.bak-cab-20261213-231056/`。
+- 生产未重启；默认引擎行为与 C 阶段前逐字节相同（引擎代码即改前基线）。
+- 状态：**C 阶段关闭（INCONCLUSIVE → 退役）**。路线图下一步 D 阶段另开会话。

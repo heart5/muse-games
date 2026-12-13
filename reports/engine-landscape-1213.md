@@ -3,6 +3,7 @@
 - **性质**：跨会话交接报告 —— 新会话从这里接，不继承旧会话历史。
 - **来源**：`reports/mcts-roadmap-abcd-1213.md`（ABCD 路线图权威总览）、`reports/v2-capability-gap-1210.md`（逐模块能力盘点）、`reports/v2-base-eval-1211.md`（v2 底座评估）、`reports/v2-{worlds,topk,maxsteps,topk-up}-*.md`（B 阶段 A/B）、`docs/L1-HANDOFF.md`（L0/L1 收官）、`dsh.experiments.json`（开关账本）。
 - **范围**：只读盘点，未改任何代码 / 数据 / 开关 / 生产配置。行号与结论以当前工作树 `94bfe82`（2026-12-13）为准。
+- **后续更新（2026-12-14）**：C 阶段已按本报告的推荐路径执行——总控拍板「受控实验放宽」→ 受控接线 + 集群 400 对 A/B → **49.4%（395:405）CI[45.9,52.8] 跨 50% = 中性/inconclusive** → 按 §11.2 退役、C 阶段关闭，治理 §七中立性红线维持。下方正文为交接当时快照（C 未开始），结论以 `reports/cstyle-styled-rollout-1213.md` §7 为准。
 
 ---
 
