@@ -1114,6 +1114,7 @@ function setButtons(mode, opts = {}) {
 
   // 每次进入任何模式都先复位文本，避免进贡阶段改过的「确定还贡」残留到出牌阶段
   play.textContent = '出牌';
+  pass.textContent = '不要';
   // 任何一次界面重绘都视为「上一手已落地」，解开出牌按钮的 pending 锁。
   // 这是出牌成功的主释放点（room 广播触发重绘）。失败走 error 分支解锁，
   // 服务端静默丢弃走 15 秒超时兜底 —— 三条路径保证按钮永不卡死。
@@ -1175,7 +1176,10 @@ function setButtons(mode, opts = {}) {
     hint.style.display = '';
     if (next) next.style.display = 'none';
     play.disabled = !opts.isMyTurn;
-    pass.disabled = !(opts.isMyTurn && opts.hasLastPlay);
+    // 领出回合「不要」可点但不能真发 pass（内核规定领出方不能过）：点了给明确提示，
+    // 避免禁用按钮点了毫无反应、玩家误以为卡死（2026-12-13 实测反馈）。
+    pass.disabled = !opts.isMyTurn;
+    pass.textContent = opts.isMyTurn && !opts.hasLastPlay ? '不能不要' : '不要';
     hint.disabled = !opts.isMyTurn;
   }
 }
@@ -1891,6 +1895,12 @@ $('#btn-play').onclick = () => {
 
 $('#btn-pass').onclick = () => {
   if (!roomState) return;
+  // 领出方不能过（game.js:195 内核铁律）：按钮此时可点但点了只给提示，不发 pass。
+  // 以前按钮是 disabled，点了毫无反应、玩家以为卡死；现在明确告知「不出将托管出牌」。
+  if (roomState.currentSeat === roomState.mySeat && !roomState.lastPlay) {
+    toast('你是领出方，不能不要；请出牌，不出将按建议自动出牌', 3200);
+    return;
+  }
   sendAction({ type: 'pass', roomId: roomState.id });
   clearSelection();
   closeAnalysis();
