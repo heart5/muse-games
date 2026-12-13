@@ -20,7 +20,8 @@ process.env.WS_MAX_MSG_PER_SEC = '30';
 
 const auth = await import('./auth.js');
 const db = (await import('./db.js')).default;
-const { attachWebSocket, getRoomWatchers } = await import('./ws.js');
+const { attachWebSocket, getRoomWatchers, lobby } = await import('./ws.js');
+const { unpackDecisionContext } = await import('../games/guandan/decision_context.js');
 
 const server = http.createServer();
 const wss = attachWebSocket(server);
@@ -158,6 +159,44 @@ test('WS play_cards / pass 成功 → action_ack(ok:true) 单播', async () => {
     }
   }
   assert.equal(passed, true, '应能在后续回合成功 pass');
+  ws.close();
+});
+
+test('真人直接出牌 → capture 的建议快照非空（cancel 前取值，修采样缺失）', async () => {
+  const { ws, c, rid, room, sug } = await startToMyTurn(makeUser('u_sugcap_ok'), 20261210);
+  const hand = new Map((room.myHand || []).map((card) => [card.id, card]));
+  const cards = sug.cards.map((id) => hand.get(id)).filter(Boolean);
+  assert.equal(cards.length, sug.cards.length, '建议牌应都在自己手牌里');
+  // 不先发 select_cards（那会经 turnTouch 清掉 turnSuggestion），直接出牌：
+  // 这在修复前会因 cancelTurnTimer 先清而让 capture 拿到 null suggestion。
+  const seqBefore = lobby.get(rid).game.history.length;
+  c.send({ type: 'play_cards', roomId: rid, cards, seq: 201 });
+  await c.until(() => c.log.some((m) => m.type === 'action_ack' && m.seq === 201), 5000, 'play ack');
+  const roomAfter = lobby.get(rid);
+  const packed = roomAfter && roomAfter._decisionContexts && roomAfter._decisionContexts[seqBefore];
+  assert.ok(packed, '应落下该 seq 的决策快照');
+  const ctx = unpackDecisionContext(packed);
+  assert.equal(ctx.isHuman, true);
+  assert.ok(ctx.suggestion && ctx.suggestion.cardIds.length > 0,
+    `真人直接出牌的 suggestion 不应为 null（实际=${JSON.stringify(ctx.suggestion)}）`);
+  assert.deepEqual(ctx.suggestion.cardIds, sug.cards, '落库建议应等于当回合下发给真人的牌');
+  ws.close();
+});
+
+test('真人点牌接管后再出牌 → suggestion 为 null（语义正确，不变量不碰）', async () => {
+  const { ws, c, rid, room, sug } = await startToMyTurn(makeUser('u_sugcap_touch'), 20261210);
+  const hand = new Map((room.myHand || []).map((card) => [card.id, card]));
+  const cards = sug.cards.map((id) => hand.get(id)).filter(Boolean);
+  // 先点牌（turnTouch 清掉 turnSuggestion，玩家已手动接管）
+  c.send({ type: 'select_cards', roomId: rid, cards: [cards[0]] });
+  await sleep(50);
+  const seqBefore = lobby.get(rid).game.history.length;
+  c.send({ type: 'play_cards', roomId: rid, cards, seq: 202 });
+  await c.until(() => c.log.some((m) => m.type === 'action_ack' && m.seq === 202), 5000, 'play ack');
+  const packed = lobby.get(rid)?._decisionContexts?.[seqBefore];
+  assert.ok(packed, '应落下该 seq 的决策快照');
+  assert.equal(unpackDecisionContext(packed).suggestion, null,
+    '点牌接管的真人出牌无建议，符合语义');
   ws.close();
 });
 

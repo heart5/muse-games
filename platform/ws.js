@@ -525,8 +525,12 @@ function handleMessage(ws, msg) {
           ackAction(ws, msg, 'play', false, '你不在桌上');
           return send(ws, { type: 'error', message: '你不在桌上' });
         }
-        cancelTurnTimer(room, seat);   // 手动出牌，取消本回合托管
+        // 先在 cancel 前取当回合建议快照：cancelTurnTimer 会把 turnSuggestion 清成 null，
+        // 若在之后读，captureDecision 的 suggestion 永远为 null（真人的 E4/E5 判据据此失效）。
+        // 只挪取值时序，不改托管/出牌逻辑；点牌接管后 turnSuggestion 已被 turnTouch 清空，
+        // 此时本快照自然为 null——玩家已手动接管，语义正确。
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
+        cancelTurnTimer(room, seat);   // 手动出牌，取消本回合托管
         captureDecision(room, seat, {
           action: 'play', cards: msg.cards,
           info: identify(msg.cards, room.game.level),
@@ -562,8 +566,9 @@ function handleMessage(ws, msg) {
           ackAction(ws, msg, 'pass', false, '你不在桌上');
           return send(ws, { type: 'error', message: '你不在桌上' });
         }
-        cancelTurnTimer(room, seat);   // 手动不要，取消本回合托管
+        // 同 play 分支：cancel 前取建议快照，避免 captureDecision 拿到 null。
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
+        cancelTurnTimer(room, seat);   // 手动不要，取消本回合托管
         captureDecision(room, seat, { action: 'pass', cards: [], info: null, suggestion: servedSug, isHuman: true });
         const res = play(room.game, seat, null, 'pass');
         if (!res.ok) {
