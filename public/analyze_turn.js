@@ -16,9 +16,21 @@ function isWild(c, level) {
 function isBombInfo(info) {
   return !!info && (info.type === 'bomb' || info.type === 'four_kings');
 }
+// 轻量牌型识别：只用于判断「建议那一手是不是炸弹」，够保守即可（识别不了返回单张）。
+function identifyLite(cards, level) {
+  if (!Array.isArray(cards) || !cards.length) return null;
+  if (cards.length === 4 && cards.every((c) => c && !c.isJoker && c.rank === cards[0].rank))
+    return { type: 'bomb', bombLevel: 3 };
+  if (cards.some((c) => c && c.isJoker && c.isBig) && cards.some((c) => c && c.isJoker && !c.isBig) &&
+      cards.length === 4 && cards.filter((c) => c.isJoker).length === 4)
+    return { type: 'four_kings', bombLevel: 7 };
+  return { type: 'single' };
+}
+// 与 evaluation.cardPower 同量纲（权威口径）：级牌 800 / 大王 1000 / 小王 900，
+// 普通牌按 RANKS 索引+2（2→2 … A→14）。浏览器轻量判断只用大小关系，不参与计分。
 function rk(c, level) {
-  if (c.isJoker) return c.isBig ? 16 : 15;
-  if (isWild(c, level)) return 14;                       // 级牌=百搭，按最大普通牌算
+  if (c.isJoker) return c.isBig ? 1000 : 900;
+  if (isWild(c, level)) return 800;
   const i = RANK_ORDER.indexOf(String(c.rank));
   return i >= 0 ? i + 2 : 0;
 }
@@ -42,11 +54,8 @@ function hasBeat(cards, level, prev) {
   }
   const prevType = prev.type || 'single';
   const prevPower = prev.power || 0;
-  // 炸弹必压非王炸
-  const bombs = [];
-  for (const arr of groups.values()) if (arr.length >= 4) bombs.push(arr);
+  // 权威 E2 排除炸弹：手里只有炸弹能压时 pass 是保炸弹，不算不顶。
   if (prevType === 'four_kings') return false;
-  if (bombs.length && prevType !== 'four_kings') return true;
   if (prevType === 'bomb') return false;
   const need = prevType === 'pair' ? 2 : prevType === 'triple' ? 3 : 1;
   for (const arr of groups.values()) {
@@ -55,6 +64,46 @@ function hasBeat(cards, level, prev) {
     if (p > prevPower || (p === prevPower && arr.length > need)) return true;
   }
   return false;
+}
+
+// 不用炸弹也能压的替代解数量（E1 用；领出时 prevInfo=null，任何非炸弹牌都算）。
+function nonBombBeat(cards, level, prev) {
+  if (!Array.isArray(cards)) return 0;
+  if (!prev) return cards.filter((c) => c && !c.isJoker).length;
+  if (prev.type === 'bomb' || prev.type === 'four_kings') return 0;
+  const groups = new Map();
+  for (const c of cards) {
+    if (!c || c.isJoker) continue;
+    const k = isWild(c, level) ? 'W' : String(c.rank);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(c);
+  }
+  const need = prev.type === 'pair' ? 2 : prev.type === 'triple' ? 3 : 1;
+  let n = 0;
+  for (const arr of groups.values()) {
+    if (arr.length < need || arr.length >= 4) continue; // 4 张按炸弹算，不算替代
+    const p = rk(arr[0], level);
+    if (p > (prev.power || 0)) n++;
+  }
+  return n;
+}
+
+// 手上有没有非单张、非炸弹的牌型（E2a 领出送单张用）。
+function hasHarder(cards, level) {
+  if (!Array.isArray(cards)) return 0;
+  const groups = new Map();
+  for (const c of cards) {
+    if (!c || c.isJoker) continue;
+    const k = isWild(c, level) ? 'W' : String(c.rank);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(c);
+  }
+  let n = 0;
+  for (const arr of groups.values()) {
+    if (arr.length === 2 || arr.length === 3) n++;    // 对子/三同
+    else if (arr.length >= 5) n++;                    // 长牌型（含顺子近似）
+  }
+  return n;
 }
 
 /**
@@ -81,30 +130,47 @@ export function analyzeTurn(ctx) {
   const notes = [];
   const add = (code, severity, label, reason) => tags.push({ code, severity, label, reason });
 
-  if (action === 'play' && cardCount > 0 && isBomb &&
-      (prevInfo == null || (partnerSeat != null && prevSeat === partnerSeat)) &&
-      cardCount < handBefore.length) {
-    add('E1_EMPTY_BOMB', 'warn', '疑似空放炸弹',
-      `${prevInfo == null ? '上家为空（领出即炸）' : '上家是队友（压自己人）'}，且本手后仍有牌`);
+  // E1 空放炸弹：与内核同口径——上家非炸弹 + 有不用炸弹也能压的替代解。
+  const prevIsBomb = !!(prevInfo && /bomb/i.test(prevInfo.type || ''));
+  if (action === 'play' && cardCount > 0 && isBomb && !prevIsBomb) {
+    const alts = nonBombBeat(handBefore, level, prevInfo);
+    if (alts > 0 && cardCount < handBefore.length)
+      add('E1_EMPTY_BOMB', 'warn', '疑似空放炸弹',
+        `有 ${alts} 种不用炸弹也能压的出法，仍出炸弹且手里还剩牌`);
   }
 
-  if (action === 'pass' && prevInfo && prevSeat != null && partnerSeat != null &&
-      prevSeat !== partnerSeat && handBefore.length > 0 && handBefore.length <= 8 &&
-      hasBeat(handBefore, level, prevInfo)) {
-    add('E2_ENDGAME_NO_BLOCK', 'warn', '疑似残局不顶牌',
-      `手牌仅 ${handBefore.length} 张，上家是对手且手里有能压的牌却 pass`);
+  // E2 残局不顶牌：核心是对手临门（handsLeft 对手 ≤3），不是自己牌少。
+  const handsLeft = Array.isArray(c.handsLeft) ? c.handsLeft : [99, 99, 99, 99];
+  const opp = seat == null ? [] : [(seat + 1) % 4, (seat + 3) % 4];
+  const oppRemain = opp.length ? Math.min(...opp.map((s) => Number(handsLeft[s]) || 99)) : 99;
+  if (oppRemain <= 3 && prevSeat != null && partnerSeat != null && prevSeat !== partnerSeat) {
+    const beat = hasBeat(handBefore, level, prevInfo);
+    if (action === 'pass' && beat)
+      add('E2_ENDGAME_NO_BLOCK', 'warn', '疑似残局不顶牌',
+        `对手仅剩 ${oppRemain} 张，上家是对手且手里有能压的牌却 pass`);
+    else if (action === 'play' && prevInfo && !isBomb && info && info.type !== prevInfo.type && beat)
+      add('E2_ENDGAME_NO_BLOCK', 'warn', '疑似残局不顶牌',
+        `对手仅剩 ${oppRemain} 张，跟牌出更小且有能压的牌`);
+  }
+  // E2a 残局送单张：对手临门 + 领出单张且手里另有更难接的牌型（走人除外）。
+  if (oppRemain <= 3 && action === 'play' && isLead && info && info.type === 'single' && handBefore.length > 1) {
+    const harder = hasHarder(handBefore, level);
+    if (harder > 0) add('E2_LEAD_WEAK', 'warn', '疑似残局送单张',
+      `对手仅剩 ${oppRemain} 张却领出单张，手里另有 ${harder} 种更难被接的牌型`);
   }
 
-  if (action === 'play' && cardCount > 0) {
+  // E3 拆结构：仅单张（报告口径），同点数仍剩 ≥2。
+  if (action === 'play' && cardCount === 1 && info && info.type === 'single') {
     const inHand = rankCounts(handBefore, level);
     const played = rankCounts(cards, level);
-    let worst = null;
     for (const [rank, used] of played) {
       const remain = (inHand.get(rank) || 0) - used;
-      if (remain >= 2 && (!worst || remain > worst.remain)) worst = { rank, remain };
+      if (remain >= 2) {
+        add('E3_SPLIT_STRUCTURE', 'info', '疑似拆结构',
+          `出单张 ${rank}，同点数仍剩 ${remain} 张`);
+        break;
+      }
     }
-    if (worst) add('E3_SPLIT_STRUCTURE', 'info', '疑似拆结构',
-      `出牌含 ${worst.rank}，同点数仍剩 ${worst.remain} 张`);
   }
 
   const sug = c.suggestion && typeof c.suggestion === 'object' ? c.suggestion : null;
@@ -112,25 +178,23 @@ export function analyzeTurn(ctx) {
     const sugIds = Array.isArray(sug.cardIds) ? sug.cardIds : [];
     const sugCount = sugIds.length;
     const sugAction = sug.action ?? (sugCount ? 'play' : 'pass');
-    const reasons = [];
     if (sugAction === 'play' && action === 'play' && cardCount >= sugCount + 2 && cardCount >= 3)
-      reasons.push(`真人出 ${cardCount} 张，建议仅 ${sugCount} 张`);
-    if (sugAction === 'play' && sugCount > 0 && action === 'pass')
-      reasons.push(`真人 pass，但建议出 ${sugCount} 张非炸弹牌`);
-    if (reasons.length) add('E4_WORSE_THAN_SUGGESTION', 'warn', '疑似劣于建议', reasons.join('；'));
+      add('E5_OVERPLAY', 'warn', '疑似铺张', `真人出 ${cardCount} 张，建议仅 ${sugCount} 张`);
+    if (sugAction === 'play' && sugCount > 0 && action === 'pass') {
+      const sugCards = sugIds.map((id) => handBefore.find((x) => x && x.id === id)).filter(Boolean);
+      const sugIsBomb = sugCards.length === sugCount ? isBombInfo(identifyLite(sugCards, level)) : true;
+      if (!sugIsBomb) {
+        const sev = oppRemain <= 3 ? 'warn' : 'info';
+        add('E4_WORSE_THAN_SUGGESTION', sev, '疑似劣于建议',
+          `真人 pass，但建议出 ${sugCount} 张非炸弹牌${sev === 'warn' ? '（对手临门）' : ''}`);
+      }
+    }
   }
 
-  if (isBomb && seat != null && Array.isArray(c.handsLeft) && c.handsLeft.length === 4) {
-    const opp = [(seat + 1) % 4, (seat + 3) % 4].map((s) => Number(c.handsLeft[s])).filter(Number.isFinite);
-    if (opp.some((n) => n <= 8))
-      add('GOOD_BOMB_TIMING', 'good', '炸弹时机好', `对手出牌前仅剩 ${opp.join(' / ')} 张`);
-  }
-
-  if (action === 'play' && isLead && cardCount === 1 && handBefore.length === 1) {
-    const t = info?.type;
-    if (!t || t === 'single')
-      add('BAD_TEMPO_ONE_CARD_LEAD', 'info', '疑似节奏问题', '只剩 1 张却用单张领出，易被下家接走');
-  }
+  const hasE1 = tags.some((t) => t.code === 'E1_EMPTY_BOMB');
+  if (isBomb && !hasE1 && seat != null && oppRemain <= 3 &&
+      (prevInfo == null || prevSeat === null || prevSeat !== partnerSeat))
+    add('GOOD_BOMB_TIMING', 'good', '炸弹时机好', `出炸弹压对手，对手出牌前仅剩 ${oppRemain} 张`);
 
   const seen = new Set();
   for (const cd of cards) {

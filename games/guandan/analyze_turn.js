@@ -55,82 +55,110 @@ export function analyzeTurn(ctx) {
   const tags = [];
   const addTag = (code, severity, label, reason) => tags.push({ code, severity, label, reason });
 
-  // ── E1 疑似空放炸弹 ──────────────────────────────────────────────
-  // 出炸弹 + 上家为空或上家是队友，且不是靠这手炸弹把全部手牌打完走人。
-  if (action === 'play' && cardCount > 0 && isBomb &&
-      (prevInfo == null || (partnerSeat != null && prevSeat === partnerSeat)) &&
-      cardCount < handBefore.length) {
-    const why = prevInfo == null ? '上家为空（领出即炸）' : '上家是队友（压自己人）';
-    addTag('E1_EMPTY_BOMB', 'warn', '疑似空放炸弹',
-      `${why}，且本手后手里仍有牌（${handBefore.length - cardCount} 张）`);
-  }
-
-  // ── E2 疑似残局不顶牌 ────────────────────────────────────────────
-  // pass + 出牌前手牌 ≤8 + 上家是对手 + 手里确有能压过 prevInfo 的出法。
-  // 用 enumeratePlays（纯枚举）判定，避免只枚举单张/对子造成的能力面窄化。
-  if (action === 'pass' && prevInfo && prevSeat != null && partnerSeat != null &&
-      prevSeat !== partnerSeat && handBefore.length > 0 && handBefore.length <= 8) {
-    let beat = false;
-    try { beat = enumeratePlays(handBefore, level, prevInfo).length > 0; } catch { beat = false; }
-    if (beat) {
-      addTag('E2_ENDGAME_NO_BLOCK', 'warn', '疑似残局不顶牌',
-        `手牌仅 ${handBefore.length} 张，上家（座位 ${prevSeat}）为对手且手里有能压的牌却 pass`);
+  // ── E1 疑似空放炸弹（与 tools/v2_mistake_repro.mjs:87 同口径）───
+  // 权威口径：出炸弹 + 上家不是炸弹（对轰必须跟）+ 手里存在「不用炸弹也能压」的替代出法。
+  // 只有炸弹能压、或靠这手炸弹走人，都是合法，不报。
+  const prevIsBomb = !!(prevInfo && /bomb/i.test(prevInfo.type || ''));
+  if (action === 'play' && cardCount > 0 && isBomb && !prevIsBomb) {
+    let alts = [];
+    try {
+      alts = enumeratePlays(handBefore, level, prevInfo)
+        .filter((p) => !isBombInfo(p.info))
+        .filter((p) => canBeat(p.info, prevInfo));
+    } catch { alts = []; }
+    if (alts.length > 0 && cardCount < handBefore.length) {
+      addTag('E1_EMPTY_BOMB', 'warn', '疑似空放炸弹',
+        `有 ${alts.length} 种不用炸弹也能压的出法，仍出炸弹且手里还剩牌`);
     }
   }
 
-  // ── E3 疑似拆结构 ────────────────────────────────────────────────
-  // 出的牌里有某点数，且 handBefore 里同点数扣除本手用掉的之后仍剩 ≥2（拆对/拆三）。
-  if (action === 'play' && cardCount > 0) {
+  // ── E2 疑似残局不顶牌（与 tools/v2_mistake_repro.mjs:115 同口径）──
+  // 核心是「对手临门」（handsLeft 里对手 ≤3），不是自己牌少：
+  //   E2b 跟牌放过/出更小：对手临门 + 上家非队友 + 能压却 pass/出更小；
+  //   E2a 领出单张送牌：对手临门 + 领出单张且手里另有更难接的牌型（走人那张除外）。
+  const handsLeft = Array.isArray(c.handsLeft) ? c.handsLeft : [99, 99, 99, 99];
+  const oppSeats = seat == null ? [] : [(seat + 1) % 4, (seat + 3) % 4];
+  const oppRemain = oppSeats.length ? Math.min(...oppSeats.map((s) => Number(handsLeft[s]) || 99)) : 99;
+  const TOPTHREAT = 3;
+  let beat = [];
+  if (oppRemain <= TOPTHREAT && prevSeat != null && partnerSeat != null && prevSeat !== partnerSeat) {
+    // 权威口径排除炸弹：手里只有炸弹能压时 pass 是保炸弹，不算不顶。
+    try {
+      beat = enumeratePlays(handBefore, level, prevInfo)
+        .filter((p) => !isBombInfo(p.info))
+        .filter((p) => canBeat(p.info, prevInfo));
+    } catch { beat = []; }
+    if (action === 'pass' && beat.length > 0) {
+      addTag('E2_ENDGAME_NO_BLOCK', 'warn', '疑似残局不顶牌',
+        `对手仅剩 ${oppRemain} 张，上家是对手且手里有能压的牌却 pass`);
+    } else if (action === 'play' && prevInfo && !isBomb && info && !canBeat(info, prevInfo) && beat.length > 0) {
+      addTag('E2_ENDGAME_NO_BLOCK', 'warn', '疑似残局不顶牌',
+        `对手仅剩 ${oppRemain} 张，跟牌出更小且有能压的牌`);
+    }
+  }
+  if (oppRemain <= TOPTHREAT && action === 'play' && isLead && info && info.type === 'single' &&
+      handBefore.length > 1) {
+    let harder = [];
+    try {
+      harder = enumeratePlays(handBefore, level, null)
+        .filter((p) => p.info.type !== 'single' && !isBombInfo(p.info));
+    } catch { harder = []; }
+    if (harder.length > 0) {
+      addTag('E2_LEAD_WEAK', 'warn', '疑似残局送单张',
+        `对手仅剩 ${oppRemain} 张却领出单张，手里另有 ${harder.length} 种更难被接的牌型`);
+    }
+  }
+
+  // ── E3 疑似拆结构（报告口径：出单张但同点数仍剩 ≥2，排除百搭）──
+  if (action === 'play' && cardCount === 1 && info && info.type === 'single') {
     const inHand = naturalRankCounts(handBefore, level);
     const played = naturalRankCounts(cards, level);
-    let worst = null;
     for (const [rank, used] of played) {
       const remain = (inHand.get(rank) || 0) - used;
-      if (remain >= 2 && (!worst || remain > worst.remain)) worst = { rank, remain };
-    }
-    if (worst) {
-      addTag('E3_SPLIT_STRUCTURE', 'info', '疑似拆结构',
-        `出牌含 ${worst.rank}，出牌前手里同点数共 ${inHand.get(worst.rank) || 0} 张，仍剩 ${worst.remain} 张（拆对/拆三）`);
+      if (remain >= 2) {
+        addTag('E3_SPLIT_STRUCTURE', 'info', '疑似拆结构',
+          `出单张 ${rank}，同点数仍剩 ${remain} 张（拆对/拆三）`);
+        break;
+      }
     }
   }
 
-  // ── E4 疑似劣于建议 ──────────────────────────────────────────────
-  // 仅对真人 + suggestion 存在生效；两种保守口径共用同一 code：
-  //   (a) 真人出牌张数 ≥ 建议张数+2 且 ≥3（报告 E5：铺张）；
-  //   (b) 真人 pass，建议出牌且建议不是炸弹（报告 E4 反向）。
+  // ── E4 / E5 与建议对照（报告分两类，不合并，便于分别计数）────────
+  // E5 铺张：真人出牌张数 ≥ 建议+2 且 ≥3（报告 E5 ≈2.2%）。
+  // E4 反向：真人 pass 但建议出非炸弹牌；刻意保守——pass 可能是正确保牌，
+  //   仅在「对手临门」时才升为 warn，否则只标 info 待复核。
   const sug = c.suggestion && typeof c.suggestion === 'object' ? c.suggestion : null;
   if (c.isHuman === true && sug) {
     const sugIds = Array.isArray(sug.cardIds) ? sug.cardIds : [];
     const sugCount = sugIds.length;
     const sugAction = sug.action ?? (sugCount ? 'play' : 'pass');
-    const reasons = [];
     if (sugAction === 'play' && action === 'play' &&
         cardCount >= sugCount + 2 && cardCount >= 3) {
-      reasons.push(`真人出 ${cardCount} 张，建议仅 ${sugCount} 张（多 ${cardCount - sugCount} 张）`);
+      addTag('E5_OVERPLAY', 'warn', '疑似铺张',
+        `真人出 ${cardCount} 张，建议仅 ${sugCount} 张（多 ${cardCount - sugCount} 张）`);
     }
     if (sugAction === 'play' && sugCount > 0 && action === 'pass') {
       // 建议牌必须全在出牌前手牌里找得到才判；找不到则保守当作炸弹跳过。
       const sugCards = sugIds.map((id) => handBefore.find((x) => x && x.id === id)).filter(Boolean);
       const sugIsBomb = sugCards.length === sugCount ? isBombInfo(identify(sugCards, level)) : true;
-      if (!sugIsBomb) reasons.push(`真人 pass，但建议出 ${sugCount} 张非炸弹牌`);
-    }
-    if (reasons.length) {
-      addTag('E4_WORSE_THAN_SUGGESTION', 'warn', '疑似劣于建议', reasons.join('；'));
+      if (!sugIsBomb) {
+        const oppSeats2 = seat == null ? [] : [(seat + 1) % 4, (seat + 3) % 4];
+        const oppRemain2 = oppSeats2.length
+          ? Math.min(...oppSeats2.map((s) => Number(handsLeft[s]) || 99)) : 99;
+        const sev = oppRemain2 <= 3 ? 'warn' : 'info';
+        addTag('E4_WORSE_THAN_SUGGESTION', sev, '疑似劣于建议',
+          `真人 pass，但建议出 ${sugCount} 张非炸弹牌${sev === 'warn' ? '（对手临门）' : ''}`);
+      }
     }
   }
 
-  // ── GOOD_BOMB_TIMING 炸弹时机好（info/good，非 warn）───────────────
-  // 出炸弹压对手（跟牌时上家必须是对手；领出则视为压潜在对手），
-  // 且对手（座位 +1 / +3）出牌前手牌 ≤8 张。
-  if (isBomb && seat != null && Array.isArray(c.handsLeft) && c.handsLeft.length === 4) {
-    const beatsOpp = prevInfo == null || prevSeat === null || prevSeat !== partnerSeat;
-    const oppCounts = [(seat + 1) % 4, (seat + 3) % 4]
-      .map((s) => Number(c.handsLeft[s]))
-      .filter((n) => Number.isFinite(n));
-    if (beatsOpp && oppCounts.some((n) => n <= 8)) {
-      addTag('GOOD_BOMB_TIMING', 'good', '炸弹时机好',
-        `出炸弹压对手，对手出牌前仅剩 ${oppCounts.join(' / ')} 张，及时逼停`);
-    }
+  // ── GOOD_BOMB_TIMING 炸弹时机好（good，与 E1 互斥避免自相矛盾）────
+  // 仅当「不是空放炸弹」且对手临门（≤3，与 E2 顶牌阈值一致）时标正面。
+  const hasE1 = tags.some((t) => t.code === 'E1_EMPTY_BOMB');
+  if (isBomb && !hasE1 && seat != null && oppRemain <= 3 &&
+      (prevInfo == null || prevSeat === null || prevSeat !== partnerSeat)) {
+    addTag('GOOD_BOMB_TIMING', 'good', '炸弹时机好',
+      `出炸弹压对手，对手出牌前仅剩 ${oppRemain} 张，及时逼停`);
   }
 
   // ── PASS_LEAD 领出却 pass（规则上非法），标 info 便于复核 ──────────

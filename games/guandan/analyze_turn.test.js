@@ -74,6 +74,8 @@ test('残局不顶牌：pass、手牌少、上家对手、手里有能压的牌 
     prevInfo: { type: 'single', power: 3, label: '单张' }, prevSeat: 1,
     isLead: false,
     handBefore: [card('♠', 'A'), card('♥', 'K'), card('♣', '5')],
+    // 权威口径：对手临门（座位 +1/+3 最小剩牌 ≤3），不是自己牌少。
+    handsLeft: [8, 2, 6, 9],
   });
   const r = analyzeTurn(ctx);
   assert.ok(codes(r).includes('E2_ENDGAME_NO_BLOCK'), `tags=${codes(r)}`);
@@ -81,7 +83,7 @@ test('残局不顶牌：pass、手牌少、上家对手、手里有能压的牌 
   assert.match(r.summary, /pass/);
 });
 
-test('劣于建议：真人出 5 张、建议 3 张 → 命中 E4_WORSE_THAN_SUGGESTION', () => {
+test('铺张：真人出 5 张、建议 3 张 → 命中 E5_OVERPLAY（与 E4 反向分开）', () => {
   const five = [card('♠', '4'), card('♥', '5'), card('♣', '6'), card('♦', '7'), card('♠', '8')];
   const three = [card('♣', '9'), card('♦', '9'), card('♠', '9')];
   const ctx = baseCtx({
@@ -92,7 +94,7 @@ test('劣于建议：真人出 5 张、建议 3 张 → 命中 E4_WORSE_THAN_SUG
     suggestion: { action: 'play', cardIds: three.map((x) => x.id), source: 'test' },
   });
   const r = analyzeTurn(ctx);
-  assert.ok(codes(r).includes('E4_WORSE_THAN_SUGGESTION'), `tags=${codes(r)}`);
+  assert.ok(codes(r).includes('E5_OVERPLAY'), `tags=${codes(r)}`);
 });
 
 test('红桃级牌 wildCount 正确', () => {
@@ -137,19 +139,56 @@ test('E3 疑似拆结构：出单张 A，手里同点数还剩 2 张 → 命中 
   assert.equal(t.severity, 'info');
 });
 
-test('GOOD_BOMB_TIMING：炸弹压对手且对手 ≤8 张 → 命中 good', () => {
+test('GOOD_BOMB_TIMING：炸弹压对手且对手临门（≤3）→ 命中 good，且与 E1 互斥', () => {
   const bombs = [card('♠', '8'), card('♥', '8'), card('♣', '8'), card('♦', '8')];
   const ctx = baseCtx({
     cards: bombs, cardIds: bombs.map((x) => x.id),
     info: { type: 'bomb', power: 8, bombLevel: 3, size: 4, label: '4张炸弹' },
-    handBefore: bombs,
+    handBefore: bombs,   // 全手炸弹走人，不触发 E1
     prevInfo: { type: 'single', power: 3, label: '单张' }, prevSeat: 1,
-    isLead: false, handsLeft: [4, 6, 10, 10],
+    isLead: false, handsLeft: [4, 2, 10, 10],
   });
   const r = analyzeTurn(ctx);
   const t = r.tags.find((x) => x.code === 'GOOD_BOMB_TIMING');
   assert.ok(t, `tags=${r.tags.map((x) => x.code)}`);
   assert.equal(t.severity, 'good');
+});
+
+test('口径收紧：只有炸弹能压时出炸弹不报 E1（避免误伤合法炸弹）', () => {
+  // 手里除炸弹外只有一张小单张，且 prev 是更大的单张 → 非炸弹牌压不住。
+  const bombs = [card('♠', '8'), card('♥', '8'), card('♣', '8'), card('♦', '8')];
+  const small = card('♦', '3');
+  const ctx = baseCtx({
+    cards: bombs, cardIds: bombs.map((x) => x.id),
+    info: { type: 'bomb', power: 8, bombLevel: 3, size: 4, label: '4张炸弹' },
+    handBefore: [...bombs, small],
+    prevInfo: { type: 'single', power: 14, label: '单张' }, prevSeat: 1, isLead: false,
+  });
+  assert.ok(!codes(analyzeTurn(ctx)).includes('E1_EMPTY_BOMB'));
+});
+
+test('口径收紧：对手未临门时 pass 不报 E2（自家牌少不算残局）', () => {
+  const ctx = baseCtx({
+    action: 'pass', kind: 'pass', info: null, isLead: false,
+    prevInfo: { type: 'single', power: 3, label: '单张' }, prevSeat: 1,
+    handBefore: [card('♠', 'A'), card('♥', 'K'), card('♣', '5')],
+    handsLeft: [20, 12, 20, 20],   // 对手还远
+  });
+  assert.ok(!codes(analyzeTurn(ctx)).includes('E2_ENDGAME_NO_BLOCK'));
+});
+
+test('E4 反向：建议非炸弹、对手临门时真人 pass → 命中 warn', () => {
+  const sug = card('♠', 'A');
+  const ctx = baseCtx({
+    action: 'pass', kind: 'pass', info: null, isLead: false,
+    prevInfo: { type: 'single', power: 3, label: '单张' }, prevSeat: 1,
+    handBefore: [sug, card('♥', 'K')],
+    handsLeft: [8, 2, 6, 9],
+    isHuman: true, suggestion: { action: 'play', cardIds: [sug.id] },
+  });
+  const t = analyzeTurn(ctx).tags.find((x) => x.code === 'E4_WORSE_THAN_SUGGESTION');
+  assert.ok(t, '应命中 E4 反向');
+  assert.equal(t.severity, 'warn');
 });
 
 test('纯函数：不修改传入 ctx、cards、handBefore', () => {
