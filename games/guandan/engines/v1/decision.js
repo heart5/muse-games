@@ -178,6 +178,11 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
       brainTier, seedCfg, styleKnobs,
       // 能力层解耦：队友让权硬规则由引擎注入（v1 口径），MCTS 不再 reverse-import decision_base。
       policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner } };
+    // C 阶段受控实验（治理 §七 中立性放宽）：仅当 GD_STYLE_ROLLOUT=1 且本次风格覆盖非空时，
+    // 让 rollout 的模拟策略也吃到风格。默认 env 未设 → 不写 rolloutStyle → 逐字节等价。
+    if (process.env.GD_STYLE_ROLLOUT === '1' && styleKnobs && Object.keys(styleKnobs).length > 0) {
+      opts.rolloutStyle = styleKnobs;
+    }
     // 2026-12-13 A 方案：共享默认 maxSteps 已由 80→40。v1 专属旋钮用于验证 v1 是否同样受益：
     // 默认未设 → 不写 opts.maxSteps，走共享默认 40（零变化）；off 臂设 80 复现旧行为。
     const v1Steps = Number(process.env.GD_V1_MAXSTEPS);
