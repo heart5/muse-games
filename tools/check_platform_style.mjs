@@ -109,13 +109,13 @@ for (const m of plainCalls) {
   ck('G', `decideWith 调用点 :${line} 不带 style（顶层实参 ${argc} 个，应 4）`,
     argc === 4, stmt.trim());
 }
-ck('G', '真人建议「开关关」分支 = decideWith(room.engine, g, seat, 5)（逐字节等价 L1-3b）',
-  /: decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(wsSrc));
-ck('G', 'analyzeFor = decideWith(engineId, game, seat, Number(tier) || 5)（算牌恒中立，不受托管开关影响）',
-  /const suggestion = decideWith\(engineId, game, seat, Number\(tier\) \|\| 5\);/.test(wsSrc));
+ck('G', '真人建议「开关关」分支 = decideWith(room.engine, g, seat, 3)（P1-A 档位 5→3）',
+  /: decideWith\(room\.engine \|\| 'v1', g, seat, 3\);/.test(wsSrc));
+ck('G', 'analyzeFor = decideWith(engineId, game, seat, Number(tier) || 3)（默认档 3，算牌恒中立）',
+  /const suggestion = decideWith\(engineId, game, seat, Number\(tier\) \|\| 3\);/.test(wsSrc));
 ck('G', '两处建议调用点都写了理由注释（中立情形 + 开关开的例外，旧「建议始终中立」表述已删除）',
   /L1-3 决定：\*\*刻意保留 decideWith（不带 style）\*\*/.test(wsSrc)          // analyzeFor：恒中立
-  && /L1-3 的理由仍然成立/.test(wsSrc)                                          // 建议「开关关」分支：中立
+  && /L1-3 的中立理由仍成立/.test(wsSrc)                                        // 建议「开关关」分支：中立
   && !/建议始终中立/.test(wsSrc)                                               // 旧表述已删
   && /开关开时不再成立/.test(wsSrc));                                          // 设计变更已写明
 
@@ -132,8 +132,8 @@ ck('G2', '托管定时器内不再出现 room.aiStyleOnTimeout / decideWith（�
 })());
 ck('G2', '建议开关开时的风格经 normalizeStyle 归一（脏值不抛错），兜底引用 DEFAULT_ROOM_STYLE',
   /normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)/.test(wsCode));
-ck('G2', '真人建议「开关关」分支仍是 4 参 decideWith，turnSuggestion 不带 style',
-  /: decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(wsSrc)
+ck('G2', '真人建议「开关关」分支仍是 4 参 decideWith（档位 3），turnSuggestion 不带 style',
+  /: decideWith\(room\.engine \|\| 'v1', g, seat, 3\);/.test(wsSrc)
   && !/turnSuggestion = \{[^}]*style/.test(wsCode));
 ck('G2', '开关默认关（构造器参数 false + 按布尔归约）',
   /aiStyleOnTimeout = false/.test(lobbySrc) && /this\.aiStyleOnTimeout = !!aiStyleOnTimeout/.test(lobbySrc));
@@ -439,11 +439,11 @@ if (E2E) {
   const sugBody = sugStart >= 0 && sugEnd > sugStart ? wsCode.slice(sugStart, sugEnd) : '';
   ck('K1', 'scheduleAITurn 内先按 room.aiStyleOnTimeout 选路（const styleOn = !!room.aiStyleOnTimeout）',
     /const styleOn = !!room\.aiStyleOnTimeout;/.test(sugBody), `body=${sugBody.length}B`);
-  ck('K1', '开分支：styleOn ? decideWithAxes(room.engine || \'v1\', g, seat, 5, normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))',
-    /const mv = styleOn\s*\?\s*decideWithAxes\(room\.engine \|\| 'v1', g, seat, 5,\s*\n\s*normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)\)\s*\n\s*: decideWith\s*\(room\.engine \|\| 'v1', g, seat, 5\)/.test(sugBody),
+  ck('K1', '开分支：styleOn ? decideWithAxes(room.engine || \'v1\', g, seat, 3, normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))（P1-A 档位 3）',
+    /const mv = styleOn\s*\?\s*decideWithAxes\(room\.engine \|\| 'v1', g, seat, 3,\s*\n\s*normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)\)\s*\n\s*: decideWith\s*\(room\.engine \|\| 'v1', g, seat, 3\)/.test(sugBody),
     `styleOn? =${/const styleOn\s*=\s*!!room\.aiStyleOnTimeout;/.test(sugBody)}`);
-  ck('K1', '关分支：: decideWith(room.engine || \'v1\', g, seat, 5)（4 参，逐字节等价 L1-3b）',
-    /: decideWith\(room\.engine \|\| 'v1', g, seat, 5\);/.test(sugBody));
+  ck('K1', '关分支：: decideWith(room.engine || \'v1\', g, seat, 3)（4 参，P1-A 档位 3）',
+    /: decideWith\(room\.engine \|\| 'v1', g, seat, 3\);/.test(sugBody));
   ck('K1', 'turnSuggestion 由这条 mv 生成（开/关共用同一个落点，界面与出牌同源）',
     /room\.turnSuggestion = \{ seat, action, cards: suggestion \};/.test(sugBody));
   ck('K1', '旧表述「建议始终中立」已删除，并写明了开关开的例外',
@@ -623,8 +623,8 @@ if (E2E) {
     // ③ 对照：同一局对象 + 同一随机源重放一次 → 两次调用之间引擎无全局状态漂移
     probeSeenK5.length = 0;
     v1mod.setRng(seededRng(seed));
-    const refOff = dw('l13c_k5_probe_inline', T.g, T.seat, 5);
-    const refOn = dwa('l13c_k5_probe_inline', T.g, T.seat, 5, normalizeStyle(T.room.aiStyle));
+    const refOff = dw('l13c_k5_probe_inline', T.g, T.seat, 3);
+    const refOn = dwa('l13c_k5_probe_inline', T.g, T.seat, 3, normalizeStyle(T.room.aiStyle));
     v1mod.setRng(null);   // 还原默认随机源，别把种子带出本组
     return { T, sug, knobsSeen, refOff, refOn };
   };
@@ -640,7 +640,7 @@ if (E2E) {
       decide(g, seat, tier, knobs) { inlineCalls++; return baseV1.decide(g, seat, tier, knobs); },
     });
     const A = await runScheduleTurn(false, 'aggressive');
-    ck('K5', '开关关：turnSuggestion 与 decideWith(engine, g, seat, 5)（同局、同随机源）的 action/cards 完全一致',
+    ck('K5', '开关关：turnSuggestion 与 decideWith(engine, g, seat, 3)（P1-A 档位，同局同随机源）完全一致',
       !!A.sug && sugFmt(A.sug) === fmt(A.refOff), `sug=${sugFmt(A.sug)} ref=${fmt(A.refOff)}`);
     ck('K5', '开关关：走的是 4 参路径（探针收到的第 5 参是 undefined）',
       A.knobsSeen.length > 0 && A.knobsSeen.every((k) => k === undefined),
@@ -650,7 +650,7 @@ if (E2E) {
 
     // ② 开关开：建议 = decideWithAxes(..., aiStyle) 直接算的那一手；且探针收到的是对象（覆盖集）
     const B = await runScheduleTurn(true, 'aggressive');
-    ck('K5', '开关开：turnSuggestion 与 decideWithAxes(engine, g, seat, 5, normalizeStyle(aiStyle))（同局、同随机源）完全一致',
+    ck('K5', '开关开：turnSuggestion 与 decideWithAxes(engine, g, seat, 3, normalizeStyle(aiStyle))（P1-A 档位，同局同随机源）完全一致',
       !!B.sug && sugFmt(B.sug) === fmt(B.refOn), `sug=${sugFmt(B.sug)} ref=${fmt(B.refOn)}`);
     ck('K5', '开关开：确实走了 axes 那条路径（探针收到第 5 参且是对象，不是 undefined）',
       B.knobsSeen.length > 0 && B.knobsSeen.every((k) => k !== undefined && typeof k === 'object'),

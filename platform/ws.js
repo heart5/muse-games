@@ -606,7 +606,7 @@ function handleMessage(ws, msg) {
         if (room.game.phase !== PHASE.PLAYING) {
           return send(ws, { type: 'error', message: '牌局未在进行中' });
         }
-        send(ws, { type: 'analysis', data: analyzeFor(room.game, seat, msg.tier || 5, room.engine || 'v1') });
+        send(ws, { type: 'analysis', data: analyzeFor(room.game, seat, msg.tier || 3, room.engine || 'v1') });
         break;
       }
 
@@ -697,7 +697,7 @@ function afterAction(room, res) {
   });
 }
 
-// 真人回合超时托管：20 秒按 5 档建议自动出牌。
+// 真人回合超时托管：20 秒按 3 档建议自动出牌（P1-A：原 5 档同步 MCTS 卡顿，降为 3 档）。
 // 15 秒时前端会「模拟人工选中」建议牌（可反悔），20 秒服务端真正执行。
 const HUMAN_TURN_MS = 20000;
 
@@ -712,24 +712,25 @@ function scheduleAITurn(room) {
   // 清掉上一回合残留的托管（含静默重进窗口）
   clearTurnTimers(room);
 
-  // 按 5 档算建议，供前端显示 + 15 秒模拟选中 + 20 秒托管执行。
+  // 按 3 档算建议（P1-A 提速：tier5 同步 MCTS 6~7s 卡住 afterAction，tier3 仅 1~11ms），
+  // 供前端显示 + 15 秒模拟选中 + 20 秒托管执行。
   // 不变量（L1-3c 起）：**界面亮着的牌 === 托管真正打出的牌**（turnSuggestion 就是那一手，
   // 下方 _turnTimer 直接照它出牌，绝不重算）。
   // 取值规则：
-  //   · 开关关（默认）→ 建议中立：decideWith(engine, g, seat, 5)，不带 style。
-  //     L1-3 的理由仍然成立：这里的建议是「给这位玩家的最佳参考」，不是某个 AI 的行棋；
-  //     若把房间 AI 风格接进来，AI 的偏好会污染给真人的建议（玩家会误以为那是自己该走的最优手）。
-  //     此分支与 L1-3b 逐字节等价（同一函数、同一实参），不得改动。
+  //   · 开关关（默认）→ 建议中立：decideWith(engine, g, seat, 3)，不带 style。
+  //     L1-3 的中立理由仍成立：建议不是某个 AI 的行棋；若把房间 AI 风格接进来，
+  //     AI 的偏好会污染给真人的建议（玩家会误以为那是自己该走的最优手）。
+  //     此分支与 L1-3b 同构（同一函数、同一档位口径），仅档位由 5→3（P1-A）。
   //   · 开关开（房主显式开启 aiStyleOnTimeout）→ 建议本身就按房间风格给：
-  //     decideWithAxes(..., 5, normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))。
+  //     decideWithAxes(..., 3, normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))。
   //     这是 L1-3c 的**设计变更**（用户裁决）：「建议中立」在开关开时不再成立——此时托管是
   //     「房间 AI 替玩家落子」，风格必须生效，而界面又必须与出牌一致，所以建议跟着风格走。
   //     注意 L1-3 的另一条决定不受影响：analyzeFor（算牌）仍恒中立，见下方注释。
   const styleOn = !!room.aiStyleOnTimeout;
   const mv = styleOn
-    ? decideWithAxes(room.engine || 'v1', g, seat, 5,
+    ? decideWithAxes(room.engine || 'v1', g, seat, 3,
         normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))
-    : decideWith(room.engine || 'v1', g, seat, 5);
+    : decideWith(room.engine || 'v1', g, seat, 3);
   const suggestion = (mv.cards || []).map((c) => c.id);
   const action = mv.action === 'play' ? 'play' : 'pass';
   room.turnDeadline = Date.now() + HUMAN_TURN_MS;
@@ -890,14 +891,14 @@ function scheduleAI(room) {
 }
 
 // 给指定座位生成建议
-export function analyzeFor(game, seat, tier = 5, engineId = 'v1') {
+export function analyzeFor(game, seat, tier = 3, engineId = 'v1') {
   const hand = game.hands[seat];
   const prev = game.lastPlay ? game.lastPlay.info : null;
-  // 建议始终用最高档计算，给玩家最好的参考
+  // P1-A：默认档 3（原 5）；显式传 tier 仍生效。与真人回合建议同档，口径一致。
   // L1-3 决定：**刻意保留 decideWith（不带 style）**，理由同 suggestFor：analyzeFor 服务的是
-  // 真人玩家的「最佳参考 / 算牌」请求，不是 AI 行棋；房间风格不应改变玩家看到的建议。
+  // 真人玩家的「算牌」请求，不是 AI 行棋；房间风格不应改变玩家看到的建议。
   // （若要讨论「建议也受房间风格影响」，属产品决策，见 L1-3 报告「待总控决策」。）
-  const suggestion = decideWith(engineId, game, seat, Number(tier) || 5);
+  const suggestion = decideWith(engineId, game, seat, Number(tier) || 3);
   const counts = [0, 1, 2, 3].map((s) => game.hands[s].length);
   return {
     seat,
