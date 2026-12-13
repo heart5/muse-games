@@ -64,5 +64,21 @@ if (prev && oppMin <= blockAt) { ... }
   ⇒ 负向按 §11.2 退役；否则 inconclusive 保持默认 3。
 - 结论落纸（回填 `conclusion`/`status`），按 §11.2 处理；本轮不涉及生产部署/重启。
 
-## 6. 提交记录
-（待双端同 hash 提交后回填）
+## 6. 双端同 hash 提交记录（2026-12-14 00:56 CST）
+
+按 `docs/L1-HANDOFF.md` §3 的 `commit-tree` 成对提交流程，两端同 hash：
+
+| 项 | 值 |
+|---|---|
+| 功能提交 HEAD（两端一致） | `f27e1e81dd4b58196a4482b51ac6d6f244320870` |
+| TREE（两端一致） | `c6d41781230e8a7b7593e42429ceee042d39b681` |
+| BASE（改前 HEAD） | `51f436f59663979b6623dfe3930a5b4ce94fd25b` |
+| 提交说明 | D阶段第一积木：MCTS硬规则阈值参数化为GD_MCTS_BLOCK_AT(默认3逐字节等价,逐决策读env)+账本登记+报告 |
+| 作者/日期 | L0-canonical / 2026-12-14T00:56:00+08:00 |
+| 核对 | 两端 HEAD/TREE 逐字节一致、工作树 0 changes；生产未重启 |
+
+说明：本段记录的是功能提交 `f27e1e81`。补记本段本身产生的"文档更新提交"不再回写本报告，避免提交 hash 无限递归。
+
+---
+
+DSTAGE_WIRED_PENDING_AB
