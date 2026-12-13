@@ -141,6 +141,18 @@ try {
   console.error('[db] 牌局归因字段迁移失败', e.message);
 }
 
+// 迁移：逐手决策前上下文（供多角度复盘分析）。老库无此列时补 NULL，
+// 老对局回放时前端走 seed 重建路径，不依赖这一列。
+try {
+  const cols = db.prepare('PRAGMA table_info(match_actions)').all();
+  if (!cols.some((c) => c.name === 'decision_context')) {
+    db.exec('ALTER TABLE match_actions ADD COLUMN decision_context TEXT');
+    console.log('[db] 已为 match_actions 添加 decision_context 列');
+  }
+} catch (e) {
+  console.error('[db] decision_context 迁移失败', e.message);
+}
+
 
 /**
  * 兼容层：把 better-sqlite3 风格的 API 映射到 node:sqlite

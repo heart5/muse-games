@@ -11,6 +11,70 @@ const LAYOUT = [
 ];
 const expandedSeats = new Set(); // 记住哪些座位处于展开态（render 重建 DOM 后恢复）
 
+// 逐手多维分析（浏览器版纯函数）：openReplay 动态加载后挂到这里。
+let analyzeTurn = null;
+export function setAnalyzer(fn) { analyzeTurn = typeof fn === 'function' ? fn : null; }
+
+// 用初始手牌重建牌 id→对象 索引（复盘树里每一步手牌都来自同一副重建牌堆）。
+function buildById(board) {
+  const m = new Map();
+  for (const s of board.seats || []) {
+    const first = s.hands?.[0] || [];
+    for (const c of first) m.set(c.id, c);
+  }
+  return m;
+}
+
+// 把落库的 decision_context 还原成 analyzeTurn 需要的 ctx。
+// 老对局没有该字段 → 返回 null（此步不显示分析卡，回放本身不受影响）。
+function buildTurnCtx(action, index, byId, board) {
+  const raw = action.decision_context;
+  if (!raw) return null;
+  let packed;
+  try { packed = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { return null; }
+  if (!packed || packed.seq === undefined || packed.seat === undefined) return null;
+  const get = (id) => byId.get(id) || { id };
+  return {
+    seq: packed.seq, seat: packed.seat, action: packed.action,
+    cardIds: packed.cardIds || [],
+    cards: (packed.cardIds || []).map(get),
+    info: packed.info || null,
+    prevInfo: packed.prevInfo || null,
+    prevSeat: packed.prevSeat ?? null,
+    isLead: !!packed.isLead,
+    handBefore: (packed.handIds || []).map(get),
+    handsLeft: packed.handsLeft || [0, 0, 0, 0],
+    level: packed.level ?? board.level,
+    partnerSeat: packed.partnerSeat ?? ((packed.seat + 2) % 4),
+    isHuman: !!packed.isHuman,
+    suggestion: packed.suggestion || null,
+    phase: packed.phase || 'playing',
+    meta: packed.meta || {},
+    at: packed.at || null,
+  };
+}
+
+// 渲染第 step 步的分析卡（仅 play/pass 且 analyzer 已加载且有上下文时）。
+function analysisHtml(step, board, byId) {
+  if (!analyzeTurn || !board || !Array.isArray(board.seats)) return '';
+  const action = (window.__replayBridge?.getState?.().actions || [])[step - 1];
+  if (!action || (action.action !== 'play' && action.action !== 'pass')) return '';
+  const ctx = buildTurnCtx(action, step - 1, byId, board);
+  if (!ctx) return '';
+  let res;
+  try { res = analyzeTurn(ctx); } catch { return ''; }
+  if (!res) return '';
+  const tone = (s) => (s === 'warn' ? 'aw' : s === 'good' ? 'ag' : 'ai');
+  const tagHtml = (res.tags || []).map((t) =>
+    `<span class="atag ${tone(t.severity)}" title="${(t.reason || '').replace(/"/g, '&quot;')}">${t.label}</span>`
+  ).join('');
+  const sug = ctx.suggestion
+    ? `<span class="asug">建议：${ctx.suggestion.action === 'pass' ? '不要' : (ctx.suggestion.cardIds || []).join(' ')}</span>`
+    : '';
+  const notes = (res.notes || []).map((n) => `<span class="anote">${n}</span>`).join('');
+  return `<div class="rb-analysis"><span class="asum">${res.summary}</span>${sug}${tagHtml}${notes}</div>`;
+}
+
 function mini(card, level) {
   if (card.isJoker) {
     const big = card.isBig ? 'big' : 'small';
@@ -94,6 +158,7 @@ export function initReplayBoard() {
     }
     parts.push('</div>');
     parts.push(`<div class="rb-meta">级牌：${level} · 首出：${board.seats[board.dealer]?.name || '玩家' + board.dealer} · 第 ${step}/${board.total} 步${playing ? ' · 播放中' : ''}</div>`);
+    parts.push(analysisHtml(step, board, buildById(board)));
 
     root.innerHTML = parts.join('');
   };
@@ -115,6 +180,8 @@ export function initReplayBoard() {
 
 // app.js 构建好 __replayBoard 后调用此钩子重新初始化（模块脚本在页面加载时只执行一次）
 window.replayBoardInit = initReplayBoard;
+// app.js 动态加载浏览器版分析器后注入（失败不影响回放）
+window.replayBoardSetAnalyzer = setAnalyzer;
 
 // 脚本位于 body 末尾，DOM 已就绪；兼容 DOMContentLoaded 之前被解析的情况
 if (document.readyState === 'loading') {

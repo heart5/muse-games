@@ -2103,6 +2103,13 @@ async function openReplay(matchId) {
         players: replayData.players,
         actions: replayData.actions,
       });
+      // 逐手多维分析（浏览器纯函数）：加载失败不影响回放本身。
+      try {
+        const az = await import(`/analyze_turn.js${v ? '?v=' + v : ''}`);
+        window.replayBoardSetAnalyzer?.(az.analyzeTurn);
+      } catch (e) {
+        console.warn('分析器加载失败，复盘继续', e);
+      }
       if (window.__replayBoard.error) {
         toast(window.__replayBoard.error);
         replayStep = replayData.actions.length || 0;

@@ -3,8 +3,9 @@ import { WebSocketServer } from 'ws';
 import { verifyToken } from './auth.js';
 import { Lobby, DEFAULT_ROOM_STYLE } from './lobby.js';
 import { avatarChar } from './account.js';
-import { play, PHASE, submitTribute, aiTributeCard, decideWith, decideWithAxes, getEngine, normalizeStyle } from '../games/guandan/index.js';
+import { play, PHASE, submitTribute, aiTributeCard, decideWith, decideWithAxes, getEngine, normalizeStyle, identify } from '../games/guandan/index.js';
 import { captureSuggestion, captureHumanAction, cancelCapture } from './style_capture.js';
+import { snapshotDecisionContext, packDecisionContext } from '../games/guandan/decision_context.js';
 import { performance } from 'node:perf_hooks';
 import db from './db.js';
 
@@ -416,6 +417,7 @@ function handleMessage(ws, msg) {
         }
         const res = room.start(msg.seed);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        room._decisionContexts = {};   // 新局：清空逐手决策上下文
         recordMatchStart(room);   // 开局即落「进行中」记录，重启/崩溃也不丢局
         saveRoom(room);
         broadcast(room, { type: 'game_started' });
@@ -458,6 +460,7 @@ function handleMessage(ws, msg) {
         }
         const res = room.restartMatch(msg.seed);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        room._decisionContexts = {};   // 新的一场：清空逐手决策上下文
         room.matchId = null;      // 新的一场：丢弃上一局记录句柄
         recordMatchStart(room);   // 开局即落库
         saveRoom(room);
@@ -477,6 +480,7 @@ function handleMessage(ws, msg) {
         }
         const res = room.nextRound(msg.seed);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        room._decisionContexts = {};   // 新一局：清空逐手决策上下文
         room.matchId = null;      // 新一局：丢弃上局句柄
         recordMatchStart(room);   // 开局即落库
         saveRoom(room);
@@ -523,6 +527,11 @@ function handleMessage(ws, msg) {
         }
         cancelTurnTimer(room, seat);   // 手动出牌，取消本回合托管
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
+        captureDecision(room, seat, {
+          action: 'play', cards: msg.cards,
+          info: identify(msg.cards, room.game.level),
+          suggestion: servedSug, isHuman: true,
+        });
         const res = play(room.game, seat, msg.cards, 'play');
         if (!res.ok) {
           logSlowOp('play_cards.reject', __t0, { roomId: msg.roomId, seat, err: res.error });
@@ -555,6 +564,7 @@ function handleMessage(ws, msg) {
         }
         cancelTurnTimer(room, seat);   // 手动不要，取消本回合托管
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
+        captureDecision(room, seat, { action: 'pass', cards: [], info: null, suggestion: servedSug, isHuman: true });
         const res = play(room.game, seat, null, 'pass');
         if (!res.ok) {
           logSlowOp('pass.reject', __t0, { roomId: msg.roomId, seat, err: res.error });
@@ -771,6 +781,10 @@ function runTurnTimer(room, seat) {
       ? ids.map((id) => hand.find((c) => c.id === id)).filter(Boolean)
       : null;
     if (action === 'play' && (!cards || !cards.length)) return;   // 牌已不在手（理论不发生），放弃本轮
+    captureDecision(room, seat, {
+      action, cards: cards || [], info: action === 'play' ? identify(cards, room.game.level) : null,
+      suggestion: sug, isHuman: false,   // 托管落子按真人建议执行，但非真人主动选择
+    });
     const res = play(room.game, seat, cards, action);
     room.turnDeadline = null;
     cancelCapture(room.id, seat);   // 托管落子不是真人选择，丢弃待对齐快照
@@ -856,6 +870,11 @@ function scheduleAI(room) {
       // 当前 aggressive/conservative 是空占位 → 传 style 与不传逐字节等价（零行为变化）。
       const style = normalizeStyle(p.style ?? room.aiStyle ?? DEFAULT_ROOM_STYLE);
       const mv = decideWithAxes(room.engine || 'v1', room.game, seat, p.aiTier ?? room.aiTier ?? 2, style);
+      captureDecision(room, seat, {
+        action: mv.action, cards: mv.cards || [],
+        info: mv.action === 'play' ? identify(mv.cards, room.game.level) : null,
+        suggestion: null, isHuman: false,
+      });
       const res = play(room.game, seat, mv.cards, mv.action);
       if (res.ok) afterAction(room, res);
     }, 600 + Math.random() * 600);
@@ -896,6 +915,30 @@ function levelToNum(level) {
   if (LEVEL_NUM[s]) return LEVEL_NUM[s];
   const n = Number(s);
   return Number.isFinite(n) && n >= 2 ? n : 2;
+}
+
+/**
+ * 逐手决策前上下文采集：在 play() 之前调用，冻结「出牌前局面 + 当时给真人的建议」。
+ * 绝不调用任何决策函数；只读取 game 并写入 room._decisionContexts[seq]。
+ * key = history.length（即本手 seq），与 recordMatch 写库时的 seq 对齐。
+ */
+function captureDecision(room, seat, { action, cards, info, suggestion, isHuman }) {
+  try {
+    const g = room.game;
+    if (!g) return;
+    const seq = g.history?.length ?? 0;
+    room._decisionContexts = room._decisionContexts || {};
+    room._decisionContexts[seq] = packDecisionContext(snapshotDecisionContext(g, seat, {
+      step: seq, action, cards: cards || [], info: info || null,
+      suggestion: suggestion || null, isHuman: !!isHuman,
+      meta: {
+        roomId: room.id, engine: room.engine || 'v1', aiTier: room.aiTier ?? null,
+        isAI: !!room.seats?.[seat]?.isAI, userId: room.seats?.[seat]?.userId ?? null,
+      },
+    }));
+  } catch (e) {
+    console.error('[captureDecision error]', e.message);
+  }
 }
 
 /**
@@ -969,13 +1012,16 @@ export function recordMatch(room) {
     insPlayer.run(matchId, seatIdx, N(p.userId), N(p.style), N(p.aiTier), N(p.name) || '未知', rank === 1 ? 1 : 0, N(rank));
   }
   const insAction = db.prepare(
-    'INSERT INTO match_actions (match_id, seq, seat, action, payload) VALUES (?,?,?,?,?)'
+    'INSERT INTO match_actions (match_id, seq, seat, action, payload, decision_context) VALUES (?,?,?,?,?,?)'
   );
   let seq = 0;
   g.history.forEach((h) => {
+    const hseq = N(h.seq ?? seq++);
+    // 逐手决策前上下文：与 history.seq 对齐；老局/无采集的路径为 null。
+    const ctx = room._decisionContexts?.[hseq] ?? null;
     insAction.run(
       matchId,
-      N(h.seq ?? seq++),
+      hseq,
       N(h.seat),
       N(h.action) || 'unknown',
       JSON.stringify({
@@ -985,7 +1031,8 @@ export function recordMatch(room) {
         from: h.from ?? null,
         to: h.to ?? null,
         seats: h.seats ?? null,
-      })
+      }),
+      ctx ? JSON.stringify(ctx) : null
     );
   });
 

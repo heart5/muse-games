@@ -9,7 +9,7 @@
 const BASE = (process.argv[2] || 'https://muse.xilong9.com').replace(/\/$/, '');
 import { readFileSync } from 'node:fs';
 
-const ASSETS = ['style.css', 'table.css', 'app.js', 'account-ui.js', 'email-ui.js', 'replay-core.js', 'replay-board.js'];
+const ASSETS = ['style.css', 'table.css', 'app.js', 'account-ui.js', 'email-ui.js', 'replay-core.js', 'replay-board.js', 'analyze_turn.js'];
 const results = [];
 function check(name, ok, detail = '') {
   results.push({ name, ok, detail });
@@ -26,8 +26,10 @@ try {
   const refs = [...html.matchAll(/(?:src|href)="\/([^"?]+)\?v=([0-9]+)"/g)];
   const versions = [...new Set(refs.map(m => m[2]))];
   version = versions[0] || '';
-  // replay-core.js 由 app.js 动态 import，不在 HTML 里带 ?v= 引用，故 HTML 引用数 = ASSETS - 1
-  const htmlAssets = ASSETS.filter(a => a !== 'replay-core.js');
+  // replay-core.js / analyze_turn.js 由 app.js 动态 import，不在 HTML 里带 ?v= 引用，
+  // 故 HTML 引用数 = ASSETS - 2
+  const DYNAMIC = ['replay-core.js', 'analyze_turn.js'];
+  const htmlAssets = ASSETS.filter(a => !DYNAMIC.includes(a));
   check(`HTML 内 ${htmlAssets.length} 处资源版本号一致`, refs.length === htmlAssets.length && versions.length === 1, `${refs.length} refs / ${versions.length} versions / v=${version}`);
   const names = refs.map(m => m[1]).sort().join(',');
   check(`${htmlAssets.length} 个静态资源引用齐全`, names === [...htmlAssets].sort().join(','), names);

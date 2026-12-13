@@ -582,6 +582,20 @@ button.danger {
   margin-top: 6px; font-size: 12px; color: #caa85e; text-align: center;
   text-shadow: 0 1px 2px rgba(0,0,0,.5);
 }
+/* 逐手多维分析卡：跟在轮次条下，窄屏可换行、不撑高牌桌 */
+.rb-analysis {
+  margin-top: 6px; padding: 6px 8px; border-radius: 8px;
+  background: rgba(0,0,0,.28); border: 1px solid rgba(212,175,90,.28);
+  font-size: 11px; line-height: 1.7; color: #f0dfbb;
+  display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center;
+}
+.rb-analysis .asum { color: #ffe6a8; font-weight: 600; }
+.rb-analysis .asug { color: #9fd4ff; }
+.rb-analysis .atag { padding: 1px 5px; border-radius: 5px; border: 1px solid transparent; cursor: help; }
+.rb-analysis .atag.aw { color: #ffb4a8; border-color: rgba(255,120,100,.5); background: rgba(180,50,40,.18); }
+.rb-analysis .atag.ag { color: #b6e7b0; border-color: rgba(120,210,120,.5); background: rgba(40,150,60,.18); }
+.rb-analysis .atag.ai { color: #d8c9a6; border-color: rgba(212,175,90,.4); }
+.rb-analysis .anote { color: #b9a7e0; }
 .replay-controls { flex-wrap: wrap; gap: 8px; }
 .replay-controls select {
   background: rgba(0,0,0,.3); color: #f4e2b8;
