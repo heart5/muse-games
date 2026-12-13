@@ -261,7 +261,7 @@
         "off": "solveEndgame"
       },
       "pairing": "mirror-seed",
-      "tier": null,
+      "tier": 3,
       "metric": "win-rate",
       "selfcheck": {
         "minPairs": 80,
@@ -270,11 +270,47 @@
         "timeoutMs": 900000
       },
       "control": true,
-      "status": "active",
-      "report": "../reports/game-p1-engine.md",
-      "category": "active-research",
+      "status": "retired",
+      "retiredAt": "2026-12-14T02:45:00+08:00",
+      "report": "reports/eg2-adversarial-recheck-1214.md",
+      "category": "negative-retained",
       "purpose": "双方对抗残局解（互斥替代单方解）",
-      "note": "历史 engine-versions.md:1817 曾判负一次；治理 §11.3 仍列活跃研究，状态维持 active 待正式复验"
+      "conclusion": "负向坐实：38.8%（310:490）/ 400 对镜像 800 局 tier3，95%CI[35.4,42.1] 上界<50%；与历史 §27 的 38.5% 复现一致",
+      "result": {
+        "games": 800,
+        "pairs": 400,
+        "tier": 3,
+        "high": 310,
+        "low": 490,
+        "errs": 0,
+        "rate": 0.3875,
+        "ci": [0.3537, 0.4213],
+        "nodes": 6,
+        "durationSec": 60.7,
+        "codeHash": "8672064a40ae"
+      },
+      "preRegistered": {
+        "at": "2026-12-14T02:30:00+08:00",
+        "games": 800,
+        "pairs": 400,
+        "tier": 3,
+        "positive": "p>=0.53 且 CI下界>0.50",
+        "negative": "p<=0.47 且 CI上界<0.50",
+        "else": "中性/不确定→维持封存并按§11.2退役",
+        "ci": "p ± 1.96*sqrt(p(1-p)/n), n=800"
+      },
+      "cleanup": {
+        "code": "v2.js 删 GD_V2_EG2 分支与 solveEndgame2 import，固定走 solveEndgame；endgame.js 删 solveEndgame2/duelRec/slowestOpponentReply/EG2_STATS/__resetEG2Stats（P-1）；删 tools/_eg2_bench.mjs",
+        "contract": "endgame.js 为 P-1 在契约 14 项内，已更新 L0_CONTRACT.json sha256 至 ad7e6c53…",
+        "passthrough": "重生成 dsh.cluster.json，GD_V2_EG2 移出 env 透传/activeFlags，仅留 retired 归档",
+        "gates": "契约14/14、模块16/16、确定性12/12、账本自洽，全绿；默认轨迹 SHA eadf12d7… 与改前逐字节一致"
+      },
+      "evidence": {
+        "report": "reports/eg2-adversarial-recheck-1214.md §6-§8",
+        "selfcheck": "WSL 80 对：探针双向 100% 正确、空对照 50.0%(40:40) 工具无偏；互补和 81.3% 系强负效应下两组 ON 均减益所致（非工具失效）",
+        "verdict": "负向判据命中（p<=0.47 且 CI上界<0.50），按 §11.2 退役"
+      },
+      "note": "历史 engine-versions.md §27（2026-12-05）tier3/400局判负 38.5%；本轮 2026-12-14 正式复验 38.8% 复现判负，用户拍板连 P-1 本体一起删并更新契约哈希，已降级 retired"
     },
     "v2-c1": {
       "id": "v2-c1",

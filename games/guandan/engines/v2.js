@@ -17,7 +17,7 @@ import { decide as ownBaseDecide, decideWithMCTS as ownBaseMCTS } from './v2/bas
 import { CFG } from './shared/decision_base.js';
 import { setRng } from '../foundation/rng.js';
 import { enumeratePlays } from '../foundation/enumeration.js';
-import { solveEndgame, solveEndgame2 } from '../foundation/endgame.js';
+import { solveEndgame } from '../foundation/endgame.js';
 import { PHASE, aiTributeCard } from '../game.js';
 // P1-2：贡还上移 L0，统一经 decideTributeFor；v2/trib.js 仅保留 shim 供旧 import 兼容。
 import { decideTributeFor } from '../tribute.js';
@@ -99,15 +99,14 @@ export function decide(game, seat, tier = 2, styleKnobs) {
   }
 
   // 2) 出牌阶段：残局求解短路（≤8 张，解分 ≥2 才采用，与 v1 同阈值）
-  // §27 C1：GD_V2_EG2=1 时用双方对抗解 solveEndgame2「互斥替代」单方解；
-  // 默认（未设/0）完全走原 solveEndgame，与生产干净底座一致。两路不叠加。
+  // 双方对抗解 GD_V2_EG2 已按 §11.2 退役（2026-12-14 复验负向 38.8%）：
+  // 互斥替代分支删除，固定走单方解 solveEndgame，与生产干净底座一致。
   if (game.phase === PHASE.PLAYING) {
     const hand = game.hands[seat] || [];
     if (hand.length > 0 && hand.length <= 8) {
-      const useEG2 = process.env.GD_V2_EG2 === '1';
       let eg = null;
       try {
-        eg = useEG2 ? solveEndgame2(game, seat, game.level) : solveEndgame(game, seat, game.level);
+        eg = solveEndgame(game, seat, game.level);
       } catch { /* 求解失败走回落 */ }
       if (eg && eg.score >= 2) {
         // 残局解的空放闸门（GD_V2_TEMPO=1 才启用）。
@@ -132,7 +131,7 @@ export function decide(game, seat, tier = 2, styleKnobs) {
             }
           }
         }
-        return { action: eg.action, cards: eg.cards, reason: useEG2 ? '残局对抗求解(EG2)' : '残局精确求解' };
+        return { action: eg.action, cards: eg.cards, reason: '残局精确求解' };
       }
     }
 

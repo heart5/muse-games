@@ -342,6 +342,7 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | | `GD_BOMB_TIMING` | — | 已删（c2acea3） | 负收益 45.4%/240 局；三清理完成（工具默认名/透传已清），见 `dsh.experiments.json` |
 | | `GD_EG_MAX4` | — | 已回退（P1-stageC，无 commit） | 中性 49.0%（392:408，p=0.572）；三清理完成，见 `dsh.experiments.json` |
 | | `GD_STYLE_ROLLOUT` | — | 已删（回退至 `1e87ea3`） | C 阶段中性 49.4%（395:405，CI[45.9,52.8]）；2026-12-14 三清理完成（引擎逐字节回退 + 账本 retired + flag 移出透传），见 `reports/cstyle-styled-rollout-1213.md` §7 |
+| | `GD_V2_EG2` | — | 已删（P-1 `endgame.js` 本体同删） | 2026-12-14 复验负向坐实 38.8%（310:490，CI[35.4,42.1]，与历史 §27 38.5% 复现）；用户拍板连 P-1 本体一起删 + 契约哈希更新至 `ad7e6c53`；三清理完成，见 `reports/eg2-adversarial-recheck-1214.md` |
 | **活跃研究** | `GD_SEED_TIER` | 无（读 `'3'` 回退） | `ai.js:442` | 种子档位覆盖，A/B 配对基线 |
 | | `GD_V1_TRIBUTE` | `'0'` | `tribute.js` / `engines/v1.js:52` | 还贡策略配对验证 |
 | | `GD_V2_COMPO` | `'0'` | `engines/v2.js:37` | v2 B 线第三层总开关 |
@@ -349,7 +350,6 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | | `GD_V2_MLBEL` | `'0'` | `engines/v2/mlbel.js:62` | v2 B 线第五层 ML 信念跟牌 |
 | | `GD_V2_MLBEL_PMIN` | `0.3` | `engines/v2/mlbel.js:65` | ML 信念阈值参数 |
 | | `GD_V2_ROLE_NARROW` | `'0'` | `engines/v2/role.js:60` | R1narrow 收窄实验 |
-| | `GD_V2_EG2` | `'0'` | `engines/v2.js:83` | 双方对抗残局解 |
 | | `GD_V2_C1`–`GD_V2_C4` | 全开（`!== '0'`） | `engines/v2/compo.js:17–20` | 心法四条逐条消融 |
 | **诊断兜底** | `GD_STYLE_DEBUG` | `'0'` | `ai.js:63` | 风格调试日志 |
 | | `GD_EG_NODE_BUDGET` | `6000` | `endgame.js:27` | 残局节点预算覆盖（测试调参） |

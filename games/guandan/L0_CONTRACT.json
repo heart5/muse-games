@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "date": "2026-12-10",
+  "date": "2026-12-14",
   "note": "受保护模块与共享服务的 SHA-256 契约；引擎解耦重构后 14 项——只锁基础设施（原底座 10 + foundation 客观能力 4）。v1/v2 引擎文件全部移出契约，由引擎自有 A/B 门禁负责。见 docs/guandan-l0-governance.md。",
   "files": {
     "games/guandan/evaluation.js": {
@@ -69,8 +69,8 @@
     "games/guandan/foundation/endgame.js": {
       "level": "P-1",
       "role": "L0 共享残局求解（目标函数纯事实）",
-      "sha256": "c6d64e4608c96781fed6bdf619c542da8770ce61d4afd143486233623c4abb1f",
-      "note": "2026-12-10 引擎解耦重构：从 games/guandan/endgame.js 迁入，仅 import 改指 ./enumeration.js。"
+      "sha256": "ad7e6c53af50629e5bf253f229e60cc037d551b25168d4bef1beed3b1426191a",
+      "note": "2026-12-14 §11.2 退役 GD_V2_EG2：删双方对抗解 solveEndgame2/duelRec/EG2_STATS 及配套 bench，仅保留单方 solveEndgame（默认轨迹与改前逐字节等价）。"
     },
     "games/guandan/foundation/belief.js": {
       "level": "P-1",

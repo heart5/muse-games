@@ -15,7 +15,8 @@
 | `reports/game-p1-engine.md` | P1 引擎重塑与开关实验 | 各开关判定（follow-floor 负收益/lead-opening 正收益/eg-max4 中性退役）、集群切换 |
 | `reports/game-experiment-governance.md` | 实验声明治理 + A 阶段模块化 | 23 条账本、--strict 门禁、逐决策读 env、ab_core 内核、退役自动化、F1~F11 |
 | `reports/cstyle-styled-rollout-1213.md` | C 阶段风格进 rollout 受控接线 + 集群 A/B + 退役 | 总控拍板方案二→集群 400 对 49.4%(395:405) CI[45.9,52.8] 跨 50% ⇒ 中性/inconclusive，不放宽治理§七；2026-12-14 按§11.2 三清理退役（引擎回退至 1e87ea3 逐字节一致），C 阶段关闭 |
-| `reports/dstage-hardrule-1214.md` | D 阶段第一积木：MCTS 硬规则阈值参数化 | `GD_MCTS_BLOCK_AT` 默认未设→3 逐字节等价、逐决策读 env；本机轻量验证全绿（默认轨迹 SHA 改前=改后、env=4 DIFF 活），棋力结论待集群 A/B |
+| `reports/dstage-hardrule-1214.md` | D 阶段第一积木：MCTS 硬规则阈值参数化 | `GD_MCTS_BLOCK_AT` 默认未设→3 逐字节等价、逐决策读 env；集群 400 对 49.6%(397:403) CI[46.2,53.1] 跨 50% ⇒ 中性，2026-12-14 按§11.2 三清理退役、引擎回退 `51f436f5` 逐字节一致 |
+| `reports/eg2-adversarial-recheck-1214.md` | GD_V2_EG2 残局对抗解复验 | 历史 §27 负向 38.5%；本轮 tier3 同档复验 38.8%(310:490) CI[35.4,42.1] 负向坐实、复现历史；用户拍板连 P-1 `endgame.js` 本体一起删 + 契约哈希更新至 `ad7e6c53`，§11.2 三清理退役，默认轨迹 SHA `eadf12d7` 逐字节等价 |
 
 ### 集群（dsh-cluster）
 

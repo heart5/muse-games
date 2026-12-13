@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T17:58:10.745Z",
+  "generatedAt": "2026-12-13T18:44:07.951Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -525,26 +525,6 @@
           "timeoutMs": 900000
         }
       },
-      "v2-eg2": {
-        "flag": "GD_V2_EG2",
-        "default": "0",
-        "on": "1",
-        "engine": "v2",
-        "readTiming": "per-decision",
-        "pairing": "mirror-seed",
-        "tier": null,
-        "arms": {
-          "on": "solveEndgame2",
-          "off": "solveEndgame"
-        },
-        "control": true,
-        "selfcheck": {
-          "minPairs": 80,
-          "complementBand": 0.08,
-          "probe": true,
-          "timeoutMs": 900000
-        }
-      },
       "v2-c1": {
         "flag": "GD_V2_C1",
         "default": "",
@@ -869,6 +849,12 @@
         "conclusion": "中性：50.0% / 400 对（同档碰撞）"
       },
       {
+        "id": "v2-eg2",
+        "flag": "GD_V2_EG2",
+        "report": "../reports/eg2-adversarial-recheck-1214.md",
+        "conclusion": "负向坐实：38.8%（310:490）/ 400 对镜像 800 局 tier3，95%CI[35.4,42.1] 上界<50%；与历史 §27 的 38.5% 复现一致"
+      },
+      {
         "id": "bomb-timing",
         "flag": "GD_BOMB_TIMING",
         "report": "../reports/game-p1-engine.md",
@@ -917,7 +903,6 @@
       "GD_V2_C3",
       "GD_V2_C4",
       "GD_V2_COMPO",
-      "GD_V2_EG2",
       "GD_V2_MAXSTEPS",
       "GD_V2_MLBEL",
       "GD_V2_MLBEL_PMIN",
@@ -931,6 +916,7 @@
     ],
     "retiredFlags": [
       "GD_ROLLOUT_MULTI",
+      "GD_V2_EG2",
       "GD_BOMB_TIMING",
       "GD_EG_MAX4",
       "GD_V2_OWNBASE",
@@ -990,21 +976,25 @@
     ],
     "retiredInWhitelist": {
       "bench": [
+        "GD_V2_EG2",
         "GD_BOMB_TIMING",
         "GD_ROLLOUT_MULTI",
         "GD_EG_MAX4"
       ],
       "ab": [
+        "GD_V2_EG2",
         "GD_BOMB_TIMING",
         "GD_ROLLOUT_MULTI",
         "GD_EG_MAX4"
       ],
       "experiment": [
+        "GD_V2_EG2",
         "GD_BOMB_TIMING",
         "GD_ROLLOUT_MULTI",
         "GD_EG_MAX4"
       ],
       "egbench": [
+        "GD_V2_EG2",
         "GD_EG_MAX4"
       ]
     }
