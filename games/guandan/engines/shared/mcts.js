@@ -562,8 +562,15 @@ export function decideMCTS(game, seat, opts = {}) {
     if (y.pass) return { action: 'pass', source: 'let-partner', reason: y.reason };
   }
 
-  // 硬规则 3：对手剩 ≤3 张且能压 → 必压（选最便宜的能压牌）
-  if (prev && oppMin <= 3) {
+  // 硬规则 3：对手剩 ≤N 张且能压 → 必压（选最便宜的能压牌）
+  // D 阶段（2026-12-14）：阈值参数化为受控实验开关 GD_MCTS_BLOCK_AT。
+  //   · 默认未设 → 阈值 3 = 改前硬编码，逐字节等价（生产零变化）。
+  //   · 逐决策动态读 process.env（治理 §11.1(c)）：arena/cluster 逐局切 env 生效。
+  //   · 仅影响「MCTS 硬规则 3」这一条；v1/v2 决策层各自的 cfg.blockAt（decision.js:231 /
+  //     base.js:109）是不同层，互不干扰。
+  const blockAtOverride = Number(process.env.GD_MCTS_BLOCK_AT);
+  const blockAt = Number.isInteger(blockAtOverride) && blockAtOverride > 0 ? blockAtOverride : 3;
+  if (prev && oppMin <= blockAt) {
     const plain = opts2.filter((o) => !BOMB.has(o.info.type));
     const pool = plain.length ? plain : opts2;
     const sumP = (cards) => cards.reduce((a, c) => a + cardPower(c, game.level), 0);

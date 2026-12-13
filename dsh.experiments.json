@@ -1070,6 +1070,35 @@
         "result": "集群400对/800局 49.4%(395:405) CI[45.9,52.8] err=0 7节点 code=5702ecd09c29",
         "verdict": "inconclusive/中性 → §11.2退役"
       }
+    },
+    "mcts-block-at": {
+      "id": "mcts-block-at",
+      "flag": "GD_MCTS_BLOCK_AT",
+      "default": "0",
+      "on": "4",
+      "owner": "games/guandan/engines/shared/mcts.js (decideMCTS 硬规则3)",
+      "engine": "v1,v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "blockAt=4",
+        "off": "blockAt=3 (改前硬编码)"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "report": "reports/dstage-hardrule-1214.md",
+      "category": "active-research",
+      "purpose": "D 阶段第一积木：把 shared/mcts.js decideMCTS 的硬规则3阈值（对手剩≤3必压）参数化为受控开关，验证放宽到≤4是否提升棋力。默认未设→阈值3=改前硬编码逐字节等价。",
+      "note": "治理 §11.1 三项：报告登记见 reports/dstage-hardrule-1214.md；默认零变化（env 未设→3）；逐决策读 process.env。仅 MCTS 硬规则3，与 v1/v2 决策层各自的 cfg.blockAt（decision.js:231/base.js:109）是不同层、互不干扰。本机轻量验证：默认轨迹 SHA 改前=改后、env=4 轨迹 DIFF 活性。全量 A/B（≥400对镜像）换集群。",
+      "decisionRule": "预注册：ON(blockAt=4)胜率≥53% 且 95%CI下界>50% ⇒ 正向，再议默认放宽；≤47% 且 CI上界<50% ⇒ 负向，按§11.2退役；否则 inconclusive，保持默认3。样本≥400对镜像，空对照≈50%门禁须过。"
     }
   }
 }
