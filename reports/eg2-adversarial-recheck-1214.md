@@ -95,6 +95,10 @@
 | env 透传 | 重生成 `dsh.cluster.json`：GD_V2_EG2 移出 activeFlags / experiments.active，进 retiredFlags 归档。共享白名单 `dsh-cluster/config/tasks.json` 的历史残留与 `GD_BOMB_TIMING`/`GD_ROLLOUT_MULTI` 同属跨项目存量，按惯例不单独清理 |
 | 门禁复核 | 契约 14/14、模块 16/16、确定性 12/12、账本自洽，全绿；默认轨迹 SHA `eadf12d7…` 与改前逐字节一致 |
 
-## 8. 双端提交与落纸（待填）
-- commit-tree hash / TREE / 日期：____
-- Joplin 笔记：____
+## 8. 双端提交与落纸
+- 主提交（commit-tree，L0-canonical / 2026-12-14T02:50:00+08:00）：
+  BASE `d6c7c9fb2b536c1742c69ecfb0b8dccf41413aa7` → HEAD `6a665fc7379fa116dac635e34a9696352b51b493`，
+  TREE `4fd0efb814a5521540ccb4535b0fc9fb99d90855`，两端一致、0 changes。11 文件变更
+  （含新增本报告、删 `tools/_eg2_bench.mjs`、P-1 `endgame.js` 本体删除与契约哈希更新）。
+- 备份：`.bak-eg2-retire-20261214-023625/`（删除前完整工作树）。
+- Joplin 笔记：《GD_V2_EG2残局对抗解复验收尾(1214)》→ notebook `programer`，发布后 `ssh tc "joplin sync"`。
