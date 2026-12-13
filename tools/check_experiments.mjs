@@ -57,6 +57,8 @@ const AUTHORITATIVE_FLAGS = [
   'GD_V2_MAXSTEPS',
   // 2026-12-13 A 方案：v1 专属步数旋钮（默认未设 → 共享新默认 40）
   'GD_V1_MAXSTEPS',
+  // 2026-12-14 D 阶段：残局信念 ESS 阈值参数化开关
+  'GD_BELIEF_ESS',
 ];
 
 const statusEnum = new Set(reg.conventions?.statuses || ['active', 'retired', 'control-only']);

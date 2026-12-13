@@ -284,7 +284,10 @@
         "low": 490,
         "errs": 0,
         "rate": 0.3875,
-        "ci": [0.3537, 0.4213],
+        "ci": [
+          0.3537,
+          0.4213
+        ],
         "nodes": 6,
         "durationSec": 60.7,
         "codeHash": "8672064a40ae"
@@ -1143,7 +1146,10 @@
         "low": 403,
         "errs": 0,
         "rate": 0.496,
-        "ci": [0.462, 0.531],
+        "ci": [
+          0.462,
+          0.531
+        ],
         "nodes": 6,
         "codeHash": "72e1d3554a7a",
         "durationSec": 895.0
@@ -1161,6 +1167,61 @@
         "result": "集群400对/800局 49.6%(397:403) CI[46.2,53.1] err=0 6节点 code=72e1d3554a7a 895s",
         "selfcheck": "WSL 80对 selfcheck 通过：探针偶/奇座归属✅ 互补和93.8%",
         "verdict": "inconclusive/中性 → §11.2退役"
+      }
+    },
+    "belief-ess": {
+      "id": "belief-ess",
+      "flag": "GD_BELIEF_ESS",
+      "default": "0.25",
+      "on": "0.5",
+      "owner": "games/guandan/foundation/belief.js（P-1，v1 tier5 残局信念）",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "ess-0.5",
+        "off": "ess-0.25-default"
+      },
+      "pairing": "mirror-seed",
+      "tier": 5,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "probe": true,
+        "result40": "互补和92.5%(55.0%+37.5%)通过,探针1981/2074双向100%,SELFCHECK ✅",
+        "nullControl": "47.5%(38:42)通过 tol=0.08",
+        "note": "N=10互补和90%系小样本抖动,N=40收敛回band"
+      },
+      "control": true,
+      "status": "retired",
+      "report": "reports/belief-ess-1214.md",
+      "category": "active-research",
+      "purpose": "提高残局信念重采样 ESS 阈值 0.25→0.5，验证更频繁刷新粒子是否改善 tier5 残局世界采样精度与胜率",
+      "note": "治理 §11.2 三清理：信念代码逐字节回退至 b8a7baeb（process.env 分支随回退消失）、契约哈希还原 b8a7baeb、账本 retired、配置重生成移出 activeFlags；中性结论默认保持 0.25。事前声明+备份 .bak-belief-ess-20261214-025320。",
+      "retiredAt": "2026-12-14T03:35:00+08:00",
+      "conclusion": "中性/inconclusive：ESS=0.5 胜率51.4%(411:389,800局,tier5,v1,7节点,704.3s,err=0) 95%CI[47.91,54.84]跨50%，未命中预注册正/负向判据；默认保持0.25",
+      "result": {
+        "games": 800,
+        "pairs": 400,
+        "tier": 5,
+        "engine": "v1",
+        "nodes": 7,
+        "durationSec": 704.3,
+        "high": 411,
+        "low": 389,
+        "errs": 0,
+        "rate": 0.5138,
+        "ci": [
+          0.4791,
+          0.5484
+        ],
+        "on": "0.5",
+        "off": "0.25-default",
+        "codeHash": "c9abb48e17a7"
+      },
+      "evidence": {
+        "report": "reports/belief-ess-1214.md",
+        "nullControl": "47.5% 38:42",
+        "nodeCount": 7
       }
     }
   }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T18:44:07.951Z",
+  "generatedAt": "2026-12-13T19:31:31.476Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -851,7 +851,7 @@
       {
         "id": "v2-eg2",
         "flag": "GD_V2_EG2",
-        "report": "../reports/eg2-adversarial-recheck-1214.md",
+        "report": "reports/eg2-adversarial-recheck-1214.md",
         "conclusion": "负向坐实：38.8%（310:490）/ 400 对镜像 800 局 tier3，95%CI[35.4,42.1] 上界<50%；与历史 §27 的 38.5% 复现一致"
       },
       {
@@ -889,6 +889,12 @@
         "flag": "GD_MCTS_BLOCK_AT",
         "report": "reports/dstage-hardrule-1214.md",
         "conclusion": "inconclusive/中性：集群400对/800局(6节点,err=0)，开启方(blockAt=4)49.6%(397:403)，95%CI[46.2,53.1]跨50%，预注册阈值(≥53%下界>50% / ≤47%上界<50%)均未达。放宽必压触发面未证出棋力收益，保持默认硬编码阈值3。归属自检(WSL 80对)通过：探针ON恒偶→偶座/ON恒奇→奇座均✅、互补和93.8%。见 reports/dstage-hardrule-1214.md §5/§7。"
+      },
+      {
+        "id": "belief-ess",
+        "flag": "GD_BELIEF_ESS",
+        "report": "reports/belief-ess-1214.md",
+        "conclusion": "中性/inconclusive：ESS=0.5 胜率51.4%(411:389,800局,tier5,v1,7节点,704.3s,err=0) 95%CI[47.91,54.84]跨50%，未命中预注册正/负向判据；默认保持0.25"
       }
     ],
     "activeFlags": [
@@ -922,7 +928,8 @@
       "GD_V2_OWNBASE",
       "GD_V2_OWNBASE_MCTS",
       "GD_STYLE_ROLLOUT",
-      "GD_MCTS_BLOCK_AT"
+      "GD_MCTS_BLOCK_AT",
+      "GD_BELIEF_ESS"
     ]
   },
   "diff": {
@@ -931,6 +938,7 @@
       "GD_LEAD_OPENING"
     ],
     "ledgerOnly": [
+      "GD_BELIEF_ESS",
       "GD_CAPTURE_FILE",
       "GD_CAPTURE_STYLE",
       "GD_CLUSTER_LAN",
