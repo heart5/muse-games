@@ -152,11 +152,14 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 - **「建议中立」的边界见 `docs/guandan-l0-governance.md` §九**（四种情形 + 两条不变量 + 两个默认值必须不同）。速记：
   - 建议（托管关）= `decideWith` 四参，不带风格；建议（托管开）= `decideWithAxes` 带风格
   - `analyzeFor` 恒中立；AI 座位自己行棋带座位风格
-  - 界面亮着的牌 === 托管打出的牌（`runTurnTimer` 绝不二次计算）
+  - 界面亮着的牌 === 托管打出的牌（`runTurnTimer` 只照 `turnSuggestion` 落子，绝不二次计算）
+  - P1-A 真人建议默认档 5→3（消同步 MCTS 卡顿）；P1-C 起建议计算**异步化**：`scheduleAITurn` 只置
+    代次 `_turnGen` + `setTimeout(0)`，算牌在 `publishTurnSuggestion`（异常回落 pass 兜底），
+    20s deadline 从发布时刻起算；出牌/接管 `++_turnGen` 作废在途建议。详见 `reports/p1c-async-suggestion-1213.md`。
 - 默认风格两个常量**刻意不同**：内核 `DEFAULT_STYLE='balanced'`（脏值清洗目标）、
   平台 `DEFAULT_ROOM_STYLE='aggressive'`（房间业务默认）。J3 断言守护，别"统一"。
 - 前端默认值同源：`publicState` 四分支下发 `defaultStyle`，前端不硬编码。
-- 自检：`check_style_axes.mjs` 29/29、`check_platform_style.mjs` 79/79（静态+E2E）。
+- 自检：`check_style_axes.mjs` 29/29、`check_platform_style.mjs` 87/87（静态+E2E；P1-C 后含 K5 12/12）。
 - v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
   实际跑 tier2 启发式 + 残局求解 + 贡还策略。env `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层做消融。
 - v2 阶段二新增两层（2026-12-10，均**默认关**，待 A/B 校准）：

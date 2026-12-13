@@ -73,7 +73,10 @@
 | AI 座位自己行棋 | `decideWithAxes` 带座位风格 | 是 |
 
 **两条不变量**：
-1. 界面亮着的牌 === 托管打出的牌（`runTurnTimer` 绝不二次计算）。
+1. 界面亮着的牌 === 托管打出的牌（`runTurnTimer` 只照 `turnSuggestion` 落子，绝不二次计算）。
+   P1-A（2026-12-13）真人建议档位 5→3；P1-C 起建议计算**异步化**：
+   `scheduleAITurn` 只置代次 `_turnGen` 并 `setTimeout(0)`，真正算牌在 `publishTurnSuggestion` 内完成，
+   20s deadline 从建议**发布时刻**起算；玩家出牌/手动接管会 `++_turnGen` 作废在途建议，防旧建议复活。
 2. 默认路径中立：托管开关默认 false，关时全链路不读风格。
 
 **两个默认值刻意不同**：内核 `DEFAULT_STYLE='balanced'`（脏值清洗目标，必须中立）

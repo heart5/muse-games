@@ -89,7 +89,7 @@ curl localhost:7002/api/health
 ## 七、前端资源版本号（红线）
 
 改了 `public/` 必须执行 `tools/bump-assets.sh`，否则手机端缓存导致「部署了但效果没出来」。
-当前 `?v=` 值见 `public/index.html`（L1-3c 后为 `1796549406645`）。
+当前 `?v=` 值见 `public/index.html`（2026-12-13 P1-A/B/C/D 均为纯服务端/文档改动、未动 `public/`，版本仍为 `1797144650995`）。
 管理后台被 Apache WAF 拦 PATCH 的坑已通过开发模式处理。
 
 ## 八、验证工具箱
