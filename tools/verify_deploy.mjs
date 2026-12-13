@@ -8,6 +8,7 @@
  */
 const BASE = (process.argv[2] || 'https://muse.xilong9.com').replace(/\/$/, '');
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 const ASSETS = ['style.css', 'table.css', 'app.js', 'account-ui.js', 'email-ui.js', 'replay-core.js', 'replay-board.js', 'analyze_turn.js'];
 const results = [];
@@ -57,12 +58,27 @@ for (const a of ASSETS) {
   }
 }
 
+let health = null;
 try {
   const res = await fetch(`${BASE}/api/health`);
-  const j = await res.json();
-  check('健康接口 ok', res.status === 200 && j.ok === true, JSON.stringify(j));
+  health = await res.json();
+  check('健康接口 ok', res.status === 200 && health.ok === true, JSON.stringify(health));
 } catch (e) {
   check('健康接口可达', false, String(e));
+}
+
+// 部署 restart 校验：线上进程启动时间必须晚于本地 HEAD 的提交时间。
+// 防「只 merge 未 restart」——磁盘代码更新了但进程仍跑旧内存模块（tribute 残留事故）。
+// 本地 HEAD 应与生产一致（deploy.sh ff-only pull）；若不一致属部署流程异常，照样报 FAIL。
+try {
+  const headTime = execFileSync('git', ['log', '-1', '--format=%cI'], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8' }).trim();
+  const startedAt = health?.startedAt && Date.parse(health.startedAt);
+  const commitMs = Date.parse(headTime);
+  check('服务已重启（启动晚于代码提交）',
+    Number.isFinite(startedAt) && Number.isFinite(commitMs) && startedAt >= commitMs,
+    `startedAt=${health?.startedAt || '<缺失>'} headCommit=${headTime}`);
+} catch (e) {
+  check('服务已重启（启动晚于代码提交）', false, String(e));
 }
 
 const failed = results.filter(r => !r.ok).length;

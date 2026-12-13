@@ -17,6 +17,9 @@ assertProdSecret();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 7001;
+// 进程启动时刻（部署校验用）：verify_deploy 据此断言「代码更新后服务确已重启」，
+// 防止只 merge 未 restart 时进程仍跑旧内存模块（2026-12-12 tribute 残留事故）。
+const STARTED_AT = new Date().toISOString();
 
 app.use(express.json({ limit: '256kb' }));
 
@@ -35,6 +38,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     service: 'muse-games',
+    startedAt: STARTED_AT,  // 进程启动时刻（部署 restart 校验）
     time: new Date().toISOString(),
     roomsActive: lobby.rooms.size,        // 当前内存中的活跃房间数
     suspendedRooms: suspended,            // 待恢复的封盘房数
