@@ -432,10 +432,10 @@ if (E2E) {
 
 // ══ K) L1-3c：开关打开时「界面亮着的牌 === 实际出的牌」 + 前端默认值去硬编码 ══════
 {
-  // ── K1：建议计算有开/关两个分支（源码正则，按锚点定位，不依赖行号）────────────
-  const sugStart = wsCode.indexOf('function scheduleAITurn(room) {');
+  // ── K1：建议计算有开/关两个分支（P1-C 起计算体在 publishTurnSuggestion 内）────
+  const sugStart = wsCode.indexOf('function publishTurnSuggestion(room, seat, gen) {');
   // 终点用 stripComments 后仍存在的代码锚点（中文行注释会被剥掉，不能当锚点）
-  const sugEnd = wsCode.indexOf('function cancelTurnTimer(room, seat)', sugStart);
+  const sugEnd = wsCode.indexOf('function runTurnTimer(room, seat)', sugStart);
   const sugBody = sugStart >= 0 && sugEnd > sugStart ? wsCode.slice(sugStart, sugEnd) : '';
   ck('K1', 'scheduleAITurn 内先按 room.aiStyleOnTimeout 选路（const styleOn = !!room.aiStyleOnTimeout）',
     /const styleOn = !!room\.aiStyleOnTimeout;/.test(sugBody), `body=${sugBody.length}B`);
@@ -449,6 +449,24 @@ if (E2E) {
   ck('K1', '旧表述「建议始终中立」已删除，并写明了开关开的例外',
     !/建议始终中立/.test(wsSrc) && /开关开时不再成立/.test(wsSrc));
 
+  // ── P1-C：建议计算异步化────────────────────────────────────────────────────
+  const schedIdx = wsCode.indexOf('function scheduleAITurn(room) {');
+  const pubIdx = wsCode.indexOf('function publishTurnSuggestion(room, seat, gen) {');
+  const schedBody = schedIdx >= 0 && pubIdx > schedIdx ? wsCode.slice(schedIdx, pubIdx) : '';
+  ck('K1', 'P1-C：scheduleAITurn 只调度异步计算（setTimeout 0），不在同步栈算牌',
+    /setTimeout\(\(\) => publishTurnSuggestion\(room, seat, gen\), 0\)/.test(schedBody)
+    && !/decideWith/.test(schedBody), `sched=${schedBody.length}B`);
+  ck('K1', 'P1-C：代次令牌 _turnGen 在 scheduleAITurn / cancelTurnTimer / turnTouch 三处作废过期建议',
+    /room\._turnGen = \(room\._turnGen \|\| 0\) \+ 1;/.test(schedBody)
+    && (wsCode.match(/room\._turnGen = \(room\._turnGen \|\| 0\) \+ 1;/g) || []).length >= 4);
+  ck('K1', 'P1-C：publishTurnSuggestion 入口按 gen !== _turnGen 丢弃过期结果',
+    /if \(gen !== room\._turnGen\) return;/.test(sugBody));
+  ck('K1', 'P1-C：决策异常回落 pass 兜底，不让回合卡死',
+    /catch \(err\)/.test(sugBody) && /action = 'pass'/.test(sugBody));
+  ck('K1', 'P1-C：20s deadline 从建议发布时刻起算',
+    /room\.turnDeadline = Date\.now\(\) \+ HUMAN_TURN_MS;.*从发布时刻起算/s.test(wsSrc)
+    || /room\.turnDeadline = Date\.now\(\) \+ HUMAN_TURN_MS;/.test(sugBody));
+
   // ── K2：托管分支不再第二次 decideWithAxes（复用 turnSuggestion）────────────
   // L1-3c 把内联回调提成命名函数 runTurnTimer（行为逐字不变，只为让 K5 能直接调），
   // 所以这里按函数体定位：从 `function runTurnTimer(` 到下一个顶层 `function`。
@@ -459,6 +477,8 @@ if (E2E) {
     timerBlock.length > 0
     && /room\._turnTimer = setTimeout\(\(\) => runTurnTimer\(room, seat\), HUMAN_TURN_MS\);/.test(wsCode),
     `block=${timerBlock.length}B`);
+  ck('K2', 'P1-C：_turnTimer 从 publishTurnSuggestion（而非同步 scheduleAITurn）调度',
+    /room\._turnTimer = setTimeout\(\(\) => runTurnTimer\(room, seat\), HUMAN_TURN_MS\);/.test(sugBody));
   ck('K2', 'runTurnTimer 里没有任何 decideWithAxes（托管不再二次计算）', !/decideWithAxes/.test(timerBlock));
   ck('K2', 'runTurnTimer 里没有任何 decideWith 调用（含 4 参版本，也不再读 aiStyleOnTimeout）',
     !/decideWith/.test(timerBlock) && !/aiStyleOnTimeout/.test(timerBlock));
@@ -558,9 +578,11 @@ if (E2E) {
   const { decideWith: dw, decideWithAxes: dwa } = idx;
   const { __l13cInternals } = await import('../platform/ws.js');
   const scheduleAITurn = __l13cInternals && __l13cInternals.scheduleAITurn;
-  const rawFns = __l13cInternals;   // { scheduleAITurn, runTurnTimer, fns: { play } }
-  ck('K5', 'ws.js 导出 __l13cInternals（scheduleAITurn / scheduleAI 自检钩子，生产不调用）',
-    typeof scheduleAITurn === 'function' && typeof rawFns === 'object' && !!rawFns);
+  const publishTurnSuggestion = __l13cInternals && __l13cInternals.publishTurnSuggestion;
+  const rawFns = __l13cInternals;   // { scheduleAITurn, publishTurnSuggestion, runTurnTimer, fns: { play } }
+  ck('K5', 'ws.js 导出 __l13cInternals（scheduleAITurn / publishTurnSuggestion / runTurnTimer 自检钩子，生产不调用）',
+    typeof scheduleAITurn === 'function' && typeof publishTurnSuggestion === 'function'
+    && typeof rawFns === 'object' && !!rawFns);
   const probeSeenK5 = [];
   const baseV1 = idx.getEngine('v1');
   // 关键：v1 决策的默认随机源是 Math.random()（prod 对局本就如此，不是 bug）。
@@ -667,6 +689,7 @@ if (E2E) {
       const C = mk(true, 'aggressive');
       probeSeenK5.length = 0;
       if (typeof scheduleAITurn === 'function') scheduleAITurn(C.room);
+      await waitSug();   // P1-C：建议改为异步发布，等一个事件循环 tick
       const sug = C.room.turnSuggestion ? JSON.parse(JSON.stringify(C.room.turnSuggestion)) : null;
       clearTimeout(C.room._turnLockTimer);
       clearTimeout(C.room._turnTimer);
@@ -691,6 +714,25 @@ if (E2E) {
     } else {
       ck('K5', '托管执行 == 建议（需要 ws.js 导出 __l13cInternals.runTurnTimer）', false, '缺 runTurnTimer');
     }
+
+    // ③b P1-C 过期建议防护：schedule 后、发布 tick 前手动出牌/接管（++_turnGen），
+    //    异步发布体必须丢弃结果，不能把旧建议复活。
+    const S = mk(true, 'aggressive');
+    scheduleAITurn(S.room);
+    S.room._turnGen = (S.room._turnGen || 0) + 1;   // 模拟玩家接管，代次作废
+    clearTimeout(S.room._turnSuggestTimer);
+    await waitSug();
+    ck('K5', 'P1-C：代次作废后异步建议不复活（turnSuggestion 保持 null）',
+      S.room.turnSuggestion === null, `sug=${JSON.stringify(S.room.turnSuggestion)}`);
+    for (const k of ['_turnTimer', '_turnLockTimer', '_turnIdleTimer', '_turnSuggestTimer']) {
+      clearTimeout(S.room[k]); S.room[k] = null;
+    }
+    // 决策中途作废：直接以过期 gen 调发布体，入口必须拒绝（不写 turnSuggestion）
+    const S2 = mk(true, 'aggressive');
+    publishTurnSuggestion(S2.room, S2.seat, (S2.room._turnGen || 0) - 1);
+    ck('K5', 'P1-C：过期 gen 直调发布体被拒（决策中途作废也不落地）',
+      S2.room.turnSuggestion === null && S2.room._turnTimer == null,
+      `sug=${JSON.stringify(S2.room.turnSuggestion)}`);
 
     // ④ 兜底：turnSuggestion 为 null → 放弃本轮（不崩）
     const D = mk(true, 'aggressive');

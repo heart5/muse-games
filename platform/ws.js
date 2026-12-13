@@ -699,6 +699,7 @@ function afterAction(room, res) {
 
 // 真人回合超时托管：20 秒按 3 档建议自动出牌（P1-A：原 5 档同步 MCTS 卡顿，降为 3 档）。
 // 15 秒时前端会「模拟人工选中」建议牌（可反悔），20 秒服务端真正执行。
+// P1-C：建议计算异步化——决策从 WS/afterAction 调用栈挪到 setTimeout(0)，不阻塞广播。
 const HUMAN_TURN_MS = 20000;
 
 function scheduleAITurn(room) {
@@ -709,8 +710,27 @@ function scheduleAITurn(room) {
   const p = room.seats[seat];
   if (!p || p.isAI) return;   // 只管真人回合
 
-  // 清掉上一回合残留的托管（含静默重进窗口）
+  // 清掉上一回合残留的托管（含静默重进窗口）+ 作废旧代次，杜绝过期建议复活
   clearTurnTimers(room);
+  room._turnGen = (room._turnGen || 0) + 1;
+  const gen = room._turnGen;
+  clearTimeout(room._turnSuggestTimer);
+  // 异步计算：setTimeout(0) 让出调用栈；计算体在 publishTurnSuggestion 内。
+  // 用箭头闭包捕获 seat/gen；房间对象本身可变，回调内再核对代次与回合。
+  room._turnSuggestTimer = setTimeout(() => publishTurnSuggestion(room, seat, gen), 0);
+  room._turnSuggestTimer.unref?.();
+}
+
+// P1-C：真正算建议并发布。只有代次仍有效、仍是同一回合、仍是真人回合时才发布；
+// 任何玩家出牌 / 手动接管 / 新回合都会 ++_turnGen 使这里失效。
+function publishTurnSuggestion(room, seat, gen) {
+  if (gen !== room._turnGen) return;
+  if (!room.game || room.game.phase !== PHASE.PLAYING) return;
+  if (room.status === 'paused') return;
+  if (room.game.currentSeat !== seat) return;
+  const p = room.seats[seat];
+  if (!p || p.isAI) return;
+  const g = room.game;
 
   // 按 3 档算建议（P1-A 提速：tier5 同步 MCTS 6~7s 卡住 afterAction，tier3 仅 1~11ms），
   // 供前端显示 + 15 秒模拟选中 + 20 秒托管执行。
@@ -726,14 +746,24 @@ function scheduleAITurn(room) {
   //     这是 L1-3c 的**设计变更**（用户裁决）：「建议中立」在开关开时不再成立——此时托管是
   //     「房间 AI 替玩家落子」，风格必须生效，而界面又必须与出牌一致，所以建议跟着风格走。
   //     注意 L1-3 的另一条决定不受影响：analyzeFor（算牌）仍恒中立，见下方注释。
-  const styleOn = !!room.aiStyleOnTimeout;
-  const mv = styleOn
-    ? decideWithAxes(room.engine || 'v1', g, seat, 3,
-        normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))
-    : decideWith(room.engine || 'v1', g, seat, 3);
-  const suggestion = (mv.cards || []).map((c) => c.id);
-  const action = mv.action === 'play' ? 'play' : 'pass';
-  room.turnDeadline = Date.now() + HUMAN_TURN_MS;
+  let suggestion, action;
+  try {
+    const styleOn = !!room.aiStyleOnTimeout;
+    const mv = styleOn
+      ? decideWithAxes(room.engine || 'v1', g, seat, 3,
+          normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))
+      : decideWith(room.engine || 'v1', g, seat, 3);
+    suggestion = (mv.cards || []).map((c) => c.id);
+    action = mv.action === 'play' ? 'play' : 'pass';
+  } catch (err) {
+    // P1-C 兜底：决策异常不能让回合卡死（20s 无托管）；退化为过牌建议，
+    // 仍走同一发布路径，界面与托管依然同源（亮过牌、出过牌）。
+    console.error('[turn-suggest] 决策失败，回落 pass', err);
+    suggestion = [];
+    action = 'pass';
+  }
+  if (gen !== room._turnGen) return;   // 决策期间被作废（玩家出牌/接管/换回合）
+  room.turnDeadline = Date.now() + HUMAN_TURN_MS;   // P1-C：从发布时刻起算 20s
   room.turnSuggestion = { seat, action, cards: suggestion };
   // L1-4 采集（opt-in，默认关）：纯记录建议牌 + 局面指纹，不调用任何决策函数、零副作用。
   // 真人出牌时在 play_cards/pass 处对齐落盘；离线用干净子进程跑旋钮扫描（见 tools/style_scan.mjs）。
@@ -741,7 +771,7 @@ function scheduleAITurn(room) {
     roomId: room.id, seat, game: g,
     tier: 5, roomTier: room.aiTier ?? 4, engine: room.engine || 'v1',
     // 记原始风格值；归一化留给离线端，避免在此重复引用 DEFAULT_ROOM_STYLE（K 组静态断言）
-    style: styleOn ? room.aiStyle : null,
+    style: room.aiStyleOnTimeout ? room.aiStyle : null,
     suggestion: { action, cards: suggestion },
   });
   room.turnLocked = false;   // 15 秒后锁定：前端模拟选中用的就是这手牌，出牌也用它，保证一致
@@ -796,6 +826,9 @@ function runTurnTimer(room, seat) {
     cancelCapture(room.id, seat);   // 托管落子不是真人选择，丢弃待对齐快照
     room.turnSuggestion = null;
     room.turnLocked = false;
+    room._turnGen = (room._turnGen || 0) + 1;   // P1-C：本回合结束，任何在途建议作废
+    clearTimeout(room._turnSuggestTimer);
+    room._turnSuggestTimer = null;
     if (res.ok) {
       broadcast(room, { type: 'auto_played', seat, action });
       afterAction(room, res);
@@ -808,6 +841,7 @@ function runTurnTimer(room, seat) {
 // fns.play 供 K5 用桩截获「托管真正打出的牌」。
 export const __l13cInternals = {
   scheduleAITurn,
+  publishTurnSuggestion,   // P1-C：异步发布体，K5 可直接调用验证同源于决策
   runTurnTimer,
   fns: { play },
 };
@@ -815,6 +849,11 @@ export const __l13cInternals = {
 // 玩家自己出牌/过牌后，取消该回合托管
 function cancelTurnTimer(room, seat) {
   clearTimeout(room._turnIdleTimer);   // 真正出牌/过牌：静默重进窗口一并取消
+  // P1-C：无论建议是否已发布，都作废当前代次 + 撤掉待算定时器；
+  // 防止异步决策在玩家出牌后才落地、把旧建议重新点亮。
+  room._turnGen = (room._turnGen || 0) + 1;
+  clearTimeout(room._turnSuggestTimer);
+  room._turnSuggestTimer = null;
   if (room.turnSuggestion && room.turnSuggestion.seat === seat) {
     clearTurnTimers(room);
     room.turnDeadline = null;
@@ -829,11 +868,17 @@ function clearTurnTimers(room) {
   clearTimeout(room._turnTimer);
   clearTimeout(room._turnLockTimer);
   clearTimeout(room._turnIdleTimer);
+  clearTimeout(room._turnSuggestTimer);   // P1-C：连待算的异步建议一起清
+  room._turnSuggestTimer = null;
 }
 
 // 玩家在倒计时内手动操作（点牌也算）：视为在线，整轮托管取消；
 // 之后 10 秒无动静则重新进入托管（每次操作都会重置这个静默窗口）
 function turnTouch(room, seat) {
+  // P1-C：手动点牌即作废代次（哪怕异步建议还没发布），杜绝稍后复活。
+  room._turnGen = (room._turnGen || 0) + 1;
+  clearTimeout(room._turnSuggestTimer);
+  room._turnSuggestTimer = null;
   if (room.turnSuggestion && room.turnSuggestion.seat === seat) {
     clearTurnTimers(room);
     room.turnDeadline = null;
