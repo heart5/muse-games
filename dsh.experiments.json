@@ -1093,12 +1093,39 @@
         "timeoutMs": 900000
       },
       "control": true,
-      "status": "active",
+      "status": "retired",
       "report": "reports/dstage-hardrule-1214.md",
       "category": "active-research",
       "purpose": "D 阶段第一积木：把 shared/mcts.js decideMCTS 的硬规则3阈值（对手剩≤3必压）参数化为受控开关，验证放宽到≤4是否提升棋力。默认未设→阈值3=改前硬编码逐字节等价。",
-      "note": "治理 §11.1 三项：报告登记见 reports/dstage-hardrule-1214.md；默认零变化（env 未设→3）；逐决策读 process.env。仅 MCTS 硬规则3，与 v1/v2 决策层各自的 cfg.blockAt（decision.js:231/base.js:109）是不同层、互不干扰。本机轻量验证：默认轨迹 SHA 改前=改后、env=4 轨迹 DIFF 活性。全量 A/B（≥400对镜像）换集群。",
-      "decisionRule": "预注册：ON(blockAt=4)胜率≥53% 且 95%CI下界>50% ⇒ 正向，再议默认放宽；≤47% 且 CI上界<50% ⇒ 负向，按§11.2退役；否则 inconclusive，保持默认3。样本≥400对镜像，空对照≈50%门禁须过。"
+      "note": "治理 §11.1 三项：报告登记见 reports/dstage-hardrule-1214.md；默认零变化（env 未设→3）；逐决策读 process.env。仅 MCTS 硬规则3，与 v1/v2 决策层各自的 cfg.blockAt（decision.js:231/base.js:109）是不同层、互不干扰。本机轻量验证：默认轨迹 SHA 改前=改后、env=4 轨迹 DIFF 活性；A/B 已跑完=中性(49.6%,CI跨50%)，2026-12-14按§11.2完成三清理退役：引擎回退至51f436f5逐字节一致、账本标retired、flag移出env透传；mcts.js为P-3不在契约内无需改hash。",
+      "decisionRule": "预注册：ON(blockAt=4)胜率≥53% 且 95%CI下界>50% ⇒ 正向，再议默认放宽；≤47% 且 CI上界<50% ⇒ 负向，按§11.2退役；否则 inconclusive，保持默认3。样本≥400对镜像，空对照≈50%门禁须过。",
+      "conclusion": "inconclusive/中性：集群400对/800局(6节点,err=0)，开启方(blockAt=4)49.6%(397:403)，95%CI[46.2,53.1]跨50%，预注册阈值(≥53%下界>50% / ≤47%上界<50%)均未达。放宽必压触发面未证出棋力收益，保持默认硬编码阈值3。归属自检(WSL 80对)通过：探针ON恒偶→偶座/ON恒奇→奇座均✅、互补和93.8%。见 reports/dstage-hardrule-1214.md §5/§7。",
+      "result": {
+        "games": 800,
+        "pairs": 400,
+        "high": 397,
+        "low": 403,
+        "errs": 0,
+        "rate": 0.496,
+        "ci": [0.462, 0.531],
+        "nodes": 6,
+        "codeHash": "72e1d3554a7a",
+        "durationSec": 895.0
+      },
+      "retiredAt": "2026-12-14T01:56:00+08:00",
+      "retireReason": "中性(49.6%,CI跨50%),§11.2要求一个迭代内退役",
+      "cleanup": {
+        "code": "已删 shared/mcts.js decideMCTS 的 GD_MCTS_BLOCK_AT env 分支；cmp 验证与改前基线 51f436f5 逐字节一致",
+        "tooling": "无需改 runner；仅重生成 dsh.cluster.json 即自动纳入 flag（D 阶段接线），退役后重生成即移出透传",
+        "ledger": "本条标 retired；dsh.cluster.json 重生成后 GD_MCTS_BLOCK_AT 不再进 env 透传/activeFlags",
+        "contract": "mcts.js 为 P-3 不在 L0_CONTRACT.json 的 14 项保护清单内，无需更新契约哈希"
+      },
+      "evidence": {
+        "report": "reports/dstage-hardrule-1214.md",
+        "result": "集群400对/800局 49.6%(397:403) CI[46.2,53.1] err=0 6节点 code=72e1d3554a7a 895s",
+        "selfcheck": "WSL 80对 selfcheck 通过：探针偶/奇座归属✅ 互补和93.8%",
+        "verdict": "inconclusive/中性 → §11.2退役"
+      }
     }
   }
 }

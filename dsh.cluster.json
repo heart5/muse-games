@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T16:25:39.111Z",
+  "generatedAt": "2026-12-13T17:58:10.745Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -897,6 +897,12 @@
         "flag": "GD_STYLE_ROLLOUT",
         "report": "reports/cstyle-styled-rollout-1213.md",
         "conclusion": "inconclusive/中性：集群400对/800局(7节点,err=0)，开启方(styled-rollout)49.4%(395:405)，95%CI[45.9,52.8]跨50%，预注册阈值(≥53%下界>50% / ≤47%上界<50%)均未达。rollout吃风格未证出棋力收益，保持默认中立rollout，不放宽治理§七。见 reports/cstyle-styled-rollout-1213.md §7。"
+      },
+      {
+        "id": "mcts-block-at",
+        "flag": "GD_MCTS_BLOCK_AT",
+        "report": "reports/dstage-hardrule-1214.md",
+        "conclusion": "inconclusive/中性：集群400对/800局(6节点,err=0)，开启方(blockAt=4)49.6%(397:403)，95%CI[46.2,53.1]跨50%，预注册阈值(≥53%下界>50% / ≤47%上界<50%)均未达。放宽必压触发面未证出棋力收益，保持默认硬编码阈值3。归属自检(WSL 80对)通过：探针ON恒偶→偶座/ON恒奇→奇座均✅、互补和93.8%。见 reports/dstage-hardrule-1214.md §5/§7。"
       }
     ],
     "activeFlags": [
@@ -929,7 +935,8 @@
       "GD_EG_MAX4",
       "GD_V2_OWNBASE",
       "GD_V2_OWNBASE_MCTS",
-      "GD_STYLE_ROLLOUT"
+      "GD_STYLE_ROLLOUT",
+      "GD_MCTS_BLOCK_AT"
     ]
   },
   "diff": {
@@ -942,6 +949,7 @@
       "GD_CAPTURE_STYLE",
       "GD_CLUSTER_LAN",
       "GD_FIX_YIELD_BOMB",
+      "GD_MCTS_BLOCK_AT",
       "GD_MCTS_TIME_BUDGET",
       "GD_SLOW_OP_MS",
       "GD_STYLE_ROLLOUT",

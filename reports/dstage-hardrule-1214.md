@@ -2,8 +2,10 @@
 
 ## 0. 一句话结论
 把 `shared/mcts.js` 的 `decideMCTS` 硬规则 3 阈值（对手剩 ≤3 张必压）参数化为受控开关
-`GD_MCTS_BLOCK_AT`（默认未设→3，逐决策读 env），本轮只做**接线 + 本机轻量验证**，
-默认路径逐字节等价；棋力结论待集群 A/B（≥400 对镜像），未在本机烧全量。
+`GD_MCTS_BLOCK_AT`（默认未设→3，逐决策读 env），默认路径逐字节等价。**集群 A/B 结论为
+中性/不确定**：400 对镜像（800 局，6 节点，err=0）开启方(blockAt=4)胜率 **49.6%**
+（397:403），95%CI[46.2,53.1] 跨 50%，预注册阈值均未达 → 保持默认阈值 3，开关按 §11.2
+三清理退役（引擎回退至 `51f436f5` 逐字节一致）。生产未重启。
 
 ## 1. 治理前置
 - ABCD 路线图：A 能力层解耦 ✅、B 旋钮 A/B ✅、C 风格进 rollout ✅（集群 400 对 49.4%
@@ -58,11 +60,17 @@ if (prev && oppMin <= blockAt) { ... }
 | 账本 `check_experiments` | ✅ 35 条自洽；新增 `GD_MCTS_BLOCK_AT` 为非权威 NOTE（预期） |
 | 全量 A/B ≥400 对 | **不在本机跑**，换集群 |
 
-## 5. TODO（下一会话接）
-- 集群 A/B：`GD_MCTS_BLOCK_AT=4` ON vs 默认 3 OFF，≥400 对镜像 + 空对照 + 归属自检。
-- 预注册判据：ON 胜率 ≥53% 且 CI 下界>50% ⇒ 正向再议默认放宽；≤47% 且 CI 上界<50%
-  ⇒ 负向按 §11.2 退役；否则 inconclusive 保持默认 3。
-- 结论落纸（回填 `conclusion`/`status`），按 §11.2 处理；本轮不涉及生产部署/重启。
+## 5. 集群 A/B 结论（2026-12-14）
+- 命令：`DSH_CLUSTER_LAN=0 node /root/workspace/dsh-cluster/bin/cluster.mjs --root <muse-games>
+  --task experiment --spec mcts-block-at --engine v1 --games 400 --tier 4 --no-selfcheck
+  --shard-timeout 7200000`（400 对镜像 = 800 局，6 节点，err=0，895s，代码 hash `72e1d3554a7a`）。
+- 归属自检（WSL 节点 80 对，tier4）**通过**：探针 ON恒偶→偶座写 ON(3891 条)✅、
+  ON恒奇→奇座写 ON(3909 条)✅；按 ON 侧互补和 93.8%（tol=0.08）。本机 6 对探针同样确认
+  座位移值/翻转正确 → 排除 C 阶段「假 50%」根因。
+- 结果：开启方(blockAt=4) **49.6%（397:403）**，95%CI[46.2,53.1]（n=800, SE=1.77%）跨 50%。
+- 预注册判据（§5 原文）：正向需 ≥53% 且 CI 下界>50%；负向需 ≤47% 且 CI 上界<50%。
+  两项均未达 ⇒ **inconclusive/中性**，保持默认阈值 3，不放宽必压触发面。
+- 与 C 阶段风格实验（49.4%，CI[45.9,52.8]）结论一致，均为中性；D 阶段第一积木未证出棋力收益。
 
 ## 6. 双端同 hash 提交记录（2026-12-14 00:56 CST）
 
@@ -81,4 +89,20 @@ if (prev && oppMin <= blockAt) { ... }
 
 ---
 
-DSTAGE_WIRED_PENDING_AB
+## 7. §11.2 三清理退役记录（2026-12-14 01:56 CST）
+A/B 中性（49.6% 落在 50%±3.5 带内），按治理 §11.2 一个迭代内执行三清理：
+
+| 清理项 | 执行结果 |
+|---|---|
+| 1. 删代码分支 | 已删 `shared/mcts.js` 的 `GD_MCTS_BLOCK_AT` env 分支；`cmp` 与基线 `51f436f5` 逐字节一致；`git diff 51f436f5 -- games/ tools/` 为空 |
+| 2. 删开关名/标退役 | 账本第 35 条 `status=retired`，写 conclusion/result/cleanup/evidence；报告登记标「已退役」 |
+| 3. 契约哈希 | `mcts.js` 为 P-3，不在 `L0_CONTRACT.json` 14 项保护清单内，无需改哈希 |
+| 4. env 透传 | 重生成 `dsh.cluster.json`：flag 已移出 `activeFlags`/各 task env 透传/`experiments.active`，仅保留 `retired` 归档（与 `GD_STYLE_ROLLOUT` 退役同款） |
+| 门禁复核 | 契约 14/14、模块 16/16、确定性 12/12、账本 35 条自洽(retired 无生产分支)，全绿 |
+
+## 8. 退役双端同 hash 提交记录
+（提交后回填：功能提交 hash、TREE、BASE `2425256f`、作者日期、两端核对结果）
+
+---
+
+DSTAGE_RETIRED_NEUTRAL_496
