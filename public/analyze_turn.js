@@ -14,7 +14,18 @@ function isWild(c, level) {
   return !!(c && !c.isJoker && c.suit === '♥' && String(c.rank) === String(level));
 }
 function isBombInfo(info) {
-  return !!info && (info.type === 'bomb' || info.type === 'four_kings');
+  if (!info) return false;
+  if (info.type === 'bomb' || info.type === 'four_kings') return true;
+  // 与内核/权威 repro 对齐：认同花顺等炸弹别名，避免 E1 漏报。
+  return /^(straight_flush|joker_bomb|bomb5|bomb6)$/i.test(String(info.type || ''));
+}
+// 领出的单张是不是强牌（王 / 级牌 / 百搭）：强单张不是「送牌」，不报 E2_LEAD_WEAK。
+function isStrongSingle(cards, level) {
+  if (!Array.isArray(cards) || cards.length !== 1) return false;
+  const c = cards[0];
+  if (!c) return false;
+  if (c.isJoker) return true;
+  return level != null && (String(c.rank) === String(level) || isWild(c, level));
 }
 // 轻量牌型识别：只用于判断「建议那一手是不是炸弹」，够保守即可（识别不了返回单张）。
 function identifyLite(cards, level) {
@@ -153,7 +164,8 @@ export function analyzeTurn(ctx) {
         `对手仅剩 ${oppRemain} 张，跟牌出更小且有能压的牌`);
   }
   // E2a 残局送单张：对手临门 + 领出单张且手里另有更难接的牌型（走人除外）。
-  if (oppRemain <= 3 && action === 'play' && isLead && info && info.type === 'single' && handBefore.length > 1) {
+  if (oppRemain <= 3 && action === 'play' && isLead && info && info.type === 'single' &&
+      !isStrongSingle(cards, level) && handBefore.length > 1) {
     const harder = hasHarder(handBefore, level);
     if (harder > 0) add('E2_LEAD_WEAK', 'warn', '疑似残局送单张',
       `对手仅剩 ${oppRemain} 张却领出单张，手里另有 ${harder} 种更难被接的牌型`);

@@ -191,6 +191,28 @@ test('E4 反向：建议非炸弹、对手临门时真人 pass → 命中 warn',
   assert.equal(t.severity, 'warn');
 });
 
+test('口径修正：领出大王（强单张）即使对手临门也不报 E2_LEAD_WEAK', () => {
+  // 线上 seq96：真人领出大王，原判据误判「送单张」。
+  const ctx = baseCtx({
+    cards: [big()], cardIds: ['joker_big_0'],
+    info: { type: 'single', power: 1000, label: '单张' },
+    handBefore: [big(), card('♠', 'K'), card('♥', '3')],
+    isLead: true, handsLeft: [8, 2, 6, 9],
+  });
+  assert.ok(!codes(analyzeTurn(ctx)).includes('E2_LEAD_WEAK'), `tags=${codes(analyzeTurn(ctx))}`);
+});
+
+test('口径修正：同花顺炸弹别名（straight_flush）空放命中 E1（与权威正则对齐）', () => {
+  const flush = [card('♠', '9'), card('♠', '10'), card('♠', 'J'), card('♠', 'Q'), card('♠', 'K')];
+  const ctx = baseCtx({
+    cards: flush, cardIds: flush.map((x) => x.id),
+    info: { type: 'straight_flush', power: 13, bombLevel: 5, size: 5, label: '同花顺' },
+    handBefore: [...flush, card('♣', '3')],
+    isLead: true, prevInfo: null, prevSeat: null,
+  });
+  assert.ok(codes(analyzeTurn(ctx)).includes('E1_EMPTY_BOMB'), `tags=${codes(analyzeTurn(ctx))}`);
+});
+
 test('纯函数：不修改传入 ctx、cards、handBefore', () => {
   const c = card('♠', 'A');
   const cards = [c];

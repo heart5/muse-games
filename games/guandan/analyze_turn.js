@@ -10,8 +10,28 @@
 
 import { enumeratePlays } from './foundation/enumeration.js';
 import { identify, canBeat } from './identify.js';
-import { isBombInfo } from './actions.js';
+import { isBombInfo as isBombInfoBase } from './actions.js';
 import { isWild } from './rules.js';
+
+/**
+ * 炸弹判据（与 tools/v2_mistake_repro.mjs 的权威正则同口径）：
+ * 内核 actions.isBombInfo 只认 bomb / four_kings；权威脚本还认同花顺等别名
+ * （straight_flush / joker_bomb / bomb5 / bomb6）。这里补齐别名，避免 E1 漏报。
+ */
+function isBombInfo(info) {
+  if (!info) return false;
+  if (isBombInfoBase(info)) return true;
+  return /^(straight_flush|joker_bomb|bomb5|bomb6)$/i.test(String(info.type || ''));
+}
+
+/** 领出的单张是不是强牌（王 / 级牌 / 百搭）：强单张不是「送牌」，不报 E2_LEAD_WEAK。 */
+function isStrongSingle(cards, level) {
+  if (!Array.isArray(cards) || cards.length !== 1) return false;
+  const c = cards[0];
+  if (!c) return false;
+  if (c.isJoker) return true;
+  return level != null && (String(c.rank) === String(level) || isWild(c, level));
+}
 
 /** 牌对象 → 可读牌面（王 / 花色+点数），不修改输入。 */
 function cardLabel(c) {
@@ -97,7 +117,7 @@ export function analyzeTurn(ctx) {
     }
   }
   if (oppRemain <= TOPTHREAT && action === 'play' && isLead && info && info.type === 'single' &&
-      handBefore.length > 1) {
+      !isStrongSingle(cards, level) && handBefore.length > 1) {
     let harder = [];
     try {
       harder = enumeratePlays(handBefore, level, null)
