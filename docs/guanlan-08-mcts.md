@@ -126,6 +126,8 @@ tier3 单步约 30ms 跑不动 50 世界×80 步，greedy 又太弱模拟出来�
 现在只有显式设 `GD_MCTS_TIME_BUDGET=1` 才恢复旧的时间行为（线上兜底用，离线自检绝不设）。
 这就是 `check_determinism.mjs` 12/12 能逐字节一致的原因。
 `resolveBudgetMs`（`:166`）每次调用读 env，便于线上临时开启而不重启（不改默认值）。
+P1-B（2026-12-13）补充进程内覆盖值 `setBudgetOverrideMs`：由本机 loopback 管理钩子在线调值，
+**未设覆盖时输出与上文逐字节一致**（详见 `reports/mcts-budget-admin-1213.md`）。
 
 ---
 

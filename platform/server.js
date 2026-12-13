@@ -120,6 +120,18 @@ if (fs.existsSync(publicDir)) {
 const server = http.createServer(app);
 const wss = attachWebSocket(server);
 
+// P1-B：在线预算管理钩子。仅 GD_MCTS_ADMIN=1 时监听独立端口、且只绑 127.0.0.1；
+// 未设置时完全不加载该模块、无新端口、生产行为零变化。
+if (process.env.GD_MCTS_ADMIN === '1') {
+  const adminPort = Number(process.env.GD_MCTS_ADMIN_PORT) || 7801;
+  const { createBudgetAdminApp } = await import('./admin_budget.js');
+  const adminServer = http.createServer(createBudgetAdminApp());
+  adminServer.listen(adminPort, '127.0.0.1', () => {
+    console.log(`[muse-games] budget admin on 127.0.0.1:${adminPort} (loopback only)`);
+  });
+  adminServer.on('error', (e) => console.error('[budget-admin]', e.message));
+}
+
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`[muse-games] listening on 127.0.0.1:${PORT}`);
   // 把上次封盘的对局读回来，重启后仍可继续

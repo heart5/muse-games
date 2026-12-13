@@ -149,8 +149,22 @@ export function validateWorld(game, seat, world) {
 //   · '1'         → 用调用方传入的 opts.timeBudgetMs（旧兜底行为，兼容历史用法）。
 //   · 正整数毫秒  → 直接用该值作为单次 mctsRank/evalPass 的墙钟上限（生产止血用）。
 // 每次调用都读 env，便于线上临时调整而不重启；默认路径逐字节不变。
+// 【P1-B 声明】新增进程内覆盖值：仅供本机管理钩子在线调预算用。未设置覆盖时 resolveBudgetMs
+// 的输出与改动前逐字节一致（只读 env）；覆盖值必须是严格正有限数，否则忽略。
+let BUDGET_OVERRIDE_MS = null;
+export function setBudgetOverrideMs(ms) {
+  if (ms === null) { BUDGET_OVERRIDE_MS = null; return null; }
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return BUDGET_OVERRIDE_MS; // 非法值不改现状
+  BUDGET_OVERRIDE_MS = n;
+  return BUDGET_OVERRIDE_MS;
+}
+export function getBudgetOverrideMs() { return BUDGET_OVERRIDE_MS; }
 function resolveBudgetMs(v) {
   const raw = process.env.GD_MCTS_TIME_BUDGET;
+  // 在线覆盖优先：env 提供启动基线，管理钩子可在进程内临时调值而不重启；
+  // 覆盖值清空（setBudgetOverrideMs(null)）后立即回到 env 基线。
+  if (BUDGET_OVERRIDE_MS !== null) return BUDGET_OVERRIDE_MS;
   if (!raw) return Infinity;                                         // 默认：固定世界数，可复现
   if (raw === '1') return v ?? Infinity;                             // 旧兜底：用 opts 的 budget
   const ms = Number(raw);
