@@ -114,6 +114,17 @@ function tributePinsEnabled() {
 }
 
 /**
+ * 【性能 A】领出候选剪枝档位：每次调用动态读 process.env（治理 §11.1(c)）。
+ * 默认 0 = 不剪枝（旧行为逐字节不变）；正整数 = 只评估「张数最多的前 N 个」候选。
+ */
+function resolveLeadTopK() {
+  const raw = process.env.GD_MCTS_LEAD_TOPK;
+  if (!raw) return 0;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+/**
  * 【T1-S3】按进贡先验 pins 重排一个采样世界：把被 pin 的牌钉到 holder 手上。
  *
  * 采用**「先抽离、再重发」**的两段式算法，从根上避免"搬一张补一张"的次序陷阱：
@@ -508,10 +519,26 @@ export function cheapMove(g, seat, shouldYield = null) {
   // 领出（方向 B）：用全量候选，挑「出完剩手数最少」的那手 —— 顺子/连对/钢板都参与。
   // 只在小对子/三张里挑会漏掉「一次甩 5~6 张」的机会，是 rollout 质量的主要缺口。
   const leadOpts = enumeratePlays(hand, g.level, null);
+  // 【性能 A · 2026-12-14】候选剪枝：只对「张数最多的前 K 个」算 estimateHands。
+  // 根因：这一段在 rollout 热路径上（25 世界 × 5 候选 × 40 步），而每个候选都要跑一次
+  //   estimateHands（内部再循环 13 轮 enumeratePlays）→ 单次领出 28ms，一次决策放大到秒级。
+  // 依据（reports/v2-tier4-perf-diagnosis-1214.md）：CPU 采样里 enumeratePlays 占 50.9%。
+  // 权衡实测（40 局）：K=12 → 提速 4.3×（28.1→3.9ms），仍命中全量最优 92.5%。
+  // 开关 GD_MCTS_LEAD_TOPK：默认 0 = 不剪枝（旧行为逐字节不变）；K>0 才启用。
+  const topK = resolveLeadTopK();
+  let leadPool = leadOpts;
+  if (topK > 0 && leadOpts.length > topK) {
+    // 按张数降序取前 K（同张数保持原枚举顺序，保证可复现）
+    leadPool = leadOpts
+      .map((o, i) => ({ o, i }))
+      .sort((a, b) => (b.o.cards.length - a.o.cards.length) || (a.i - b.i))
+      .slice(0, topK)
+      .map((x) => x.o);
+  }
   let bestCards = null, bestAfter = Infinity, bestLen = 0;
-  for (const o of leadOpts) {
+  for (const o of leadPool) {
     // 炸弹留到后面（模拟里不轻易炸）
-    if (BOMB.has(o.info.type) && leadOpts.length > 1) continue;
+    if (BOMB.has(o.info.type) && leadPool.length > 1) continue;
     const ids = new Set(o.cards.map((c) => c.id));
     const rest = hand.filter((c) => !ids.has(c.id));
     const after = estimateHands(rest, g.level);

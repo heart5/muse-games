@@ -120,11 +120,15 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
 
   // ── 骨架 4：归一化评分（不含 v1 的绝对量纲）──────────────────
   const level0 = hand.length;
+  // 【性能修复 2026-12-14】`before` 与候选无关（只依赖 hand/level），原先写在 map 回调内，
+  // 导致每个候选都重算一次 estimateHands（内部循环 13 轮 enumeratePlays）。
+  // 提到循环外后数学结果逐字节不变，只是不再重复劳动。
+  // 依据：CPU 采样里 enumeratePlays 占 49.9%，其中 4601ms 来自 estimateHands@base.js。
+  const before = estimateHands(hand, level);
   const scored = plays.map((p) => {
     const remain = hand.filter((c) => !p.cards.some((x) => x.id === c.id));
     // 手数增益：出这手之后还剩几手（estimateHands 是 foundation 的客观度量）
     const handsLeft = estimateHands(remain, level);
-    const before = estimateHands(hand, level);
     const handsSaved = before - handsLeft;
     // 归一化到 [0,1]：最大可能收益是「从 N 手变 1 手」
     let score = before > 0 ? handsSaved / before : 0;
