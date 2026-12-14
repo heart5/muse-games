@@ -111,7 +111,13 @@ export async function runMirrored(exp, opts = {}) {
   const localLog = [];
   const flagLog = opts.log || localLog;
   let lowWin = 0, highWin = 0, errs = 0;
-  const assignments = fixedOnEven === undefined ? [true, false] : [fixedOnEven];
+  // 【空对照算力修复 2026-12-14】bothOld 时两侧 flag 完全相同（even=odd=offValue），
+  // 跑 onEven=true / false 两次得到的是同一个 seed 的同一局棋，结果必然相同；
+  // 而计分只认 onEven=true 那一次。故这里只跑一次，直接省掉一半算力。
+  // 非 bothOld 的正式 A/B 必须保留 [true,false] 两次（翻座位 + 换归属才是配对镜像）。
+  const assignments = bothOld
+    ? [fixedOnEven === undefined ? true : fixedOnEven]
+    : (fixedOnEven === undefined ? [true, false] : [fixedOnEven]);
 
   for (let i = 0; i < count; i++) {
     const idx = start + i;

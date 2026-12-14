@@ -1265,6 +1265,33 @@
         "verdict": "negative-do-not-enable"
       },
       "note": "历史警示：同类 fix-yield-bomb（修 playsBomb bug，队友领出不再无条件 pass）后 tier4 胜率 46.1%(369:431,p=0.028)显著变弱；队友领出永远 pass 在 MCTS 里反而是有益配合。故本切换预判负向/中性，前置信号是关键闸门。前置信号阶段不烧集群，未获 lead 授权不得上 populated 集群。"
+    },
+    "mcts-tribute-pins": {
+      "id": "mcts-tribute-pins",
+      "flag": "GD_MCTS_TRIBUTE_PINS",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/shared/mcts.js（sampleWorld 两条采样路径）",
+      "engine": "v1,v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "pins-constrained",
+        "off": "uniform-sample"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "把进贡/还贡已确知的换牌作为世界采样硬约束：进贡是规则强制换牌（game.js:160-176 真改 hands 并落 tributeLog 带 card id），故「那张牌在谁手里」是已知事实；均匀采样却把它当未知，会生成不可能世界使 rollout 收益偏。验证约束采样能否提升棋力。",
+      "report": "reports/t1-s3-sampling-integration-1214.md"
     }
   }
 }
