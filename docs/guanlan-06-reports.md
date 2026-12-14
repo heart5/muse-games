@@ -18,6 +18,11 @@
 | `reports/dstage-hardrule-1214.md` | D 阶段第一积木：MCTS 硬规则阈值参数化 | `GD_MCTS_BLOCK_AT` 默认未设→3 逐字节等价、逐决策读 env；集群 400 对 49.6%(397:403) CI[46.2,53.1] 跨 50% ⇒ 中性，2026-12-14 按§11.2 三清理退役、引擎回退 `51f436f5` 逐字节一致 |
 | `reports/eg2-adversarial-recheck-1214.md` | GD_V2_EG2 残局对抗解复验 | 历史 §27 负向 38.5%；本轮 tier3 同档复验 38.8%(310:490) CI[35.4,42.1] 负向坐实、复现历史；用户拍板连 P-1 `endgame.js` 本体一起删 + 契约哈希更新至 `ad7e6c53`，§11.2 三清理退役，默认轨迹 SHA `eadf12d7` 逐字节等价 |
 | `reports/belief-ess-1214.md` | D 阶段第三积木：信念 ESS 阈值 A/B | `GD_BELIEF_ESS` 默认未设→0.25（P-1 `belief.js` 逐字节等价）；tier5/v1 集群 400 对 51.4%(411:389) CI[47.9,54.8] 跨 50% ⇒ 中性，§11.2 三清理退役、代码逐字节还原 `b8a7baeb`、契约哈希不变；空对照 47.5% + 40对自检互补和 92.5% 通过；D 阶段全部收口关闭 |
+| `reports/next-session-plan-1214.md` | ABCD 收口后整体核查与收尾建议 | belief-ess 退役收尾 7 文件未提交未同步生产（+2 JSON 换行符瑕疵）；门禁全绿；战略判断 MCTS 已挖到局部最优（8 实验仅 1 正向），建议停止搜刮式小步 A/B |
+| `reports/candidate-ranker-100x-1214.md` | 候选排序器「×100 重放降方差」方向复核 | 方向非空白、2026-12-02 已完整跑过一轮双败证伪（RA 相关性 0.093 系 tier2 有偏、离线 0.7755 实战 -30 点系排序≠估值脱钩）；conviction「不要再预测赢面」；唯一可行前提=先证 tier3 无偏重放抬相关性；更优替代=对手手牌预测辅助任务 |
+| `reports/v2-cfg-decoupling-1214.md` | v2 专属档位表解耦（纯重构，零行为变化） | 新增 `engines/v2/cfg.js`（CFG/tierCfg/effectiveCfg 逐字快照自 shared/decision_base.js:18-64），v2.js/base.js import 改指 v2 本地表；双树哈希 13 项全一致 + 16/16 门禁 + 12/12 确定性 ⇒ 改 v1 档位不再影响 v2；遗留 base.js:188 shouldYield 仍指 v1 口径待独立 A/B |
+| `reports/v2-yield-switch-1214.md` | v2 MCTS 让权口径切换 A/B → 判负退役 | 门控期默认逐字节等价（digest b823ae23…）+ 差异探针证实非死开关；前置信号本机不可行（tier4 单决策≈6.2s、120 局需数小时），依据历史同类 fix-yield-bomb 负向定论（46.1%, p=0.028）lead 拍板不上集群、判负退役；删 flag 门控、policy.shouldYield 回退 v1 口径（本次净改动 0），账本转 retired+evidence、flag 移出权威清单；结论「v2 保持 v1 让权口径是有益配合」 |
+| `reports/v2-objective-decoupling-1214.md` | 两引擎彻底解耦 · v2 客观属性自有化 | v2/base.js 从 shared/decision_base.js import 的 3 符号（TYPE_HARDNESS/isBombType/shouldYieldToPartner）快照到新 v2/objective.js；base.test.js 的 effectiveCfg 改指 v2/cfg.js。mcts.js 早已不反向依赖 decision_base，无需改。v2 生产源码对 decision_base 零 import，该文件变 v1 独占；三符号语义全等 + 双树轨迹 SHA 7cb2fe34… 一致 + 16/16/14/14/12/12 门禁全绿；代价：shouldYield 两份快照不再自动同步 |
 
 ### 集群（dsh-cluster）
 

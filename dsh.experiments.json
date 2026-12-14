@@ -1223,6 +1223,48 @@
         "nullControl": "47.5% 38:42",
         "nodeCount": 7
       }
+    },
+    "v2-yield-v2": {
+      "id": "v2-yield-v2",
+      "flag": "GD_V2_YIELD_V2",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2/base.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "shouldYieldToPartnerV2",
+        "off": "shouldYieldToPartner-v1"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "retired",
+      "retiredAt": "2026-12-14T10:55:00+08:00",
+      "report": "reports/v2-yield-switch-1214.md",
+      "category": "negative-retained",
+      "purpose": "把 v2 MCTS 搜索内部的让权口径由 v1 shouldYieldToPartner 切换为 v2 自有 shouldYieldToPartnerV2（评分路径 :106 已用 V2，唯独 MCTS 内部未用）。默认关逐字节等价；开=1 走 v2 口径做 A/B。",
+      "conclusion": "判负退役、不启用：本切换语义等同历史 fix-yield-bomb 负向方向（修 playsBomb 后 tier4 46.1%/369:431/p=0.028），而『队友领出永远 pass』在 MCTS 里是有益配合。结合前置信号本机不可行 + ABCD 收尾『停止搜刮式小步 A/B』，lead 拍板不上集群、直接判负。v2 MCTS 让权维持 v1 口径；base.js 净改动回退为 0，flag 已从生产与权威清单移除。",
+      "cleanup": {
+        "code": "engines/v2/base.js 去掉 GD_V2_YIELD_V2 门控，policy.shouldYield 恢复为 shouldYieldToPartner，净改动 0（改前=改后）；仅注释更新为判负结论",
+        "ledger": "v2-yield-v2 转 retired + evidence + negative-retained；flag 移出 AUTHORITATIVE_FLAGS",
+        "gates": "默认 digest b823ae23…e4e9a3 与基线逐字节一致；check_experiments 自洽、determinism 12/12、npm test 16/16、contract 14/14"
+      },
+      "evidence": {
+        "report": "reports/v2-yield-switch-1214.md §3-§5",
+        "history": "fix-yield-bomb 同类口径修复 tier4 46.1%(369:431, p=0.028, CI[0.427,0.496]) 显著变弱；保留默认 0 不启用",
+        "probe": "flag=1 差异探针：队友领出/对手10张/队友12张/非炸弹跟牌场景 v1 口径 pass=true vs v2 口径 pass=false，确认非死开关",
+        "preSignal": "ab_collide 120 局 tier4 在本机不可行（单决策≈6.2s，需数小时），900s 安全超时后零孤儿；未取得胜率/CI，不据此判负而据历史同类定论 + 治理收尾判负",
+        "verdict": "negative-do-not-enable"
+      },
+      "note": "历史警示：同类 fix-yield-bomb（修 playsBomb bug，队友领出不再无条件 pass）后 tier4 胜率 46.1%(369:431,p=0.028)显著变弱；队友领出永远 pass 在 MCTS 里反而是有益配合。故本切换预判负向/中性，前置信号是关键闸门。前置信号阶段不烧集群，未获 lead 授权不得上 populated 集群。"
     }
   }
 }

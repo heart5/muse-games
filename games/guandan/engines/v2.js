@@ -14,7 +14,7 @@
 // v2 决策核心 = 自有底座（engines/v2/base.js）+ 共享 MCTS（engines/shared/mcts.js），
 // 已从 engines/v1/compat.js 彻底解耦；不再 import 任何 v1 决策代码。
 import { decide as ownBaseDecide, decideWithMCTS as ownBaseMCTS } from './v2/base.js';
-import { CFG } from './shared/decision_base.js';
+import { CFG } from './v2/cfg.js';
 import { setRng } from '../foundation/rng.js';
 import { enumeratePlays } from '../foundation/enumeration.js';
 import { solveEndgame } from '../foundation/endgame.js';

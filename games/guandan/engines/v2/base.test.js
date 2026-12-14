@@ -4,7 +4,7 @@ import assert from 'node:assert';
 import { decide, decideWithCfg, shouldYieldToPartnerV2 } from './base.js';
 import { buildDeck } from '../../rules.js';
 import { setRng } from '../../foundation/rng.js';
-import { effectiveCfg } from '../shared/decision_base.js';
+import { effectiveCfg } from './cfg.js';
 
 const DECK = buildDeck();
 const hands4 = () => [DECK.slice(0, 20), DECK.slice(20, 40), DECK.slice(40, 60), DECK.slice(60, 80)];

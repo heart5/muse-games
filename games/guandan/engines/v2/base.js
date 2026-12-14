@@ -22,7 +22,12 @@
 import { power, enumeratePlays, estimateHands } from '../../foundation/enumeration.js';
 import { rnd } from '../../foundation/rng.js';
 import { isWild } from '../../rules.js';
-import { CFG, tierCfg, effectiveCfg, TYPE_HARDNESS, isBombType, shouldYieldToPartner } from '../shared/decision_base.js';
+import { CFG, tierCfg, effectiveCfg } from './cfg.js';
+// 客观牌型属性 + v1 让权口径已全量快照到 v2/objective.js（2026-12-14 彻底解耦）：
+// v2 生产源码对 shared/decision_base.js 零 import，该文件变为 v1 独占。
+// 2026-12-14 A/B 判负退役：切 shouldYieldToPartnerV2 等同 fix-yield-bomb 负向方向，
+// 故 MCTS 让权维持 v1 口径（「队友领出永远 pass」是有益配合），flag 已删。
+import { TYPE_HARDNESS, isBombType, shouldYieldToPartner } from './objective.js';
 // 共享 MCTS 积木（engines/shared/mcts.js，零 v1 依赖）：v2 注入自有策略即可复用搜索。
 import { decideMCTS } from '../shared/mcts.js';
 
@@ -136,7 +141,7 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
     // 张数收益（领出时鼓励多甩）：占手牌比例，同样归一化
     score += p.cards.length / level0 * (isLead ? 0.45 : 0.2);
 
-    // 领出时偏好「难被压」的牌型（TYPE_HARDNESS 是客观属性，来自 shared）
+    // 领出时偏好「难被压」的牌型（TYPE_HARDNESS 是客观属性，来自 v2 自有快照）
     if (isLead) score += (TYPE_HARDNESS[p.info.type] ?? 0) / 5 * 0.3;
 
     // 高牌/级牌*领出*时略微保留：用语义判定而非 >=15
@@ -183,8 +188,8 @@ export function decideWithMCTS(game, seat, cfg, tier = 4, styleKnobs) {
     seed: (game.seed || 0) + seat * 7919,
     brainTier, seedCfg, styleKnobs,
     // 关键：注入 v2 自己的两个策略函数（策略来自 v2，零 v1 依赖）。
-    // 让权规则沿用原 shared/mcts.js 的 decision_base 口径（保持逐字节等价）；
-    // 能力层解耦后由引擎显式注入，将来 v2 可换成 shouldYieldToPartnerV2 单独做 A/B。
+    // 让权规则沿用 decision_base 的 v1 口径：2026-12-14 A/B 判负后确认这是有益配合，
+    // 切 shouldYieldToPartnerV2（等同 fix-yield-bomb 负向方向）已退役，默认维持原样。
     policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner },
   };
   // GD_V2_TOPK：v2 专属候选数覆盖（默认未设 → 不写该 key，走共享默认 5，逐字节等价）。
