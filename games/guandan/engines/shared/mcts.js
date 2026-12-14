@@ -72,47 +72,6 @@ export function unknownPool(game, seat) {
   return fullDeck().filter((c) => !gone.has(c.id) && !mine.has(c.id));
 }
 
-// ── 进贡先验（T1）：把「已确知的换牌」提取为采样硬约束 ──────────────
-/**
- * 从 `game.tributeLog` 提取进贡先验 pins：`[{cardId, holder}]`。
- *
- * 语义：进贡/还贡是**规则强制的确定换牌**（`game.js:160-176` 直接改 hands 并落 log），
- * 所以「那张牌现在在上家手里」对我是**已知事实**，不是推断。均匀随机采样会生成
- * 「该牌不在 holder 手上」的不可能世界，MCTS 在假世界里算平均收益，判断必然偏。
- *
- * ⚠️ 本函数只做**事实提取**，纯读、无副作用、不改任何状态；
- * 是否把它用作采样约束由调用方的开关决定（见 sampleWorld 的 opts.tributePins）。
- *
- * @returns {Array<{cardId:string, holder:number}>} 可按座位去重；无效条目一律丢弃
- */
-export function tributePins(game) {
-  const pins = [];
-  if (!game || !Array.isArray(game.tributeLog)) return pins; // 无日志 → 无先验（安全降级）
-  const seenIds = new Set();
-  const gone = playedCardIds(game);
-  for (const e of game.tributeLog) {
-    // 抗贡成功没有换牌（type='anti_tribute'，无 card 字段）——自然被下面的判空跳掉
-    if (!e || !e.card || !e.card.id) continue;
-    if (e.type !== 'tribute' && e.type !== 'return') continue;
-    const holder = Number(e.to);
-    if (!Number.isInteger(holder) || holder < 0 || holder > 3) continue; // 座位越界
-    // 该牌若已被打出，说明日志与局面不同步（历史局/异常恢复）→ 丢弃该 pin
-    if (gone.has(e.card.id)) continue;
-    if (seenIds.has(e.card.id)) continue; // 同一张牌重复登记，保留首次
-    seenIds.add(e.card.id);
-    pins.push({ cardId: e.card.id, holder });
-  }
-  return pins;
-}
-
-/**
- * 【T1-S3】进贡先验约束开关：每次采样都动态读 process.env（治理 §11.1(c)）。
- * 默认 '0' ⇒ 关闭 ⇒ sampleWorld 输出与改动前逐字节一致（§11.1(b) 默认行为零变化）。
- */
-function tributePinsEnabled() {
-  return process.env.GD_MCTS_TRIBUTE_PINS === '1';
-}
-
 /**
  * 【性能 A】领出候选剪枝档位：每次调用动态读 process.env（治理 §11.1(c)）。
  * 默认 0 = 不剪枝（旧行为逐字节不变）；正整数 = 只评估「张数最多的前 N 个」候选。
@@ -122,81 +81,6 @@ function resolveLeadTopK() {
   if (!raw) return 0;
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : 0;
-}
-
-/**
- * 【T1-S3】按进贡先验 pins 重排一个采样世界：把被 pin 的牌钉到 holder 手上。
- *
- * 采用**「先抽离、再重发」**的两段式算法，从根上避免"搬一张补一张"的次序陷阱：
- *   ① 把 pin 牌从世界池里整张抽出来（记录下来）；
- *   ② 其余牌组成"自由池"，按各座位「实际张数 − 已钉张数」重新随机分配；
- *   ③ 再把抽出的 pin 牌塞进各自 holder 的手牌。
- * 这样张数天然守恒、pin 牌绝不会被二次搬动，逻辑无循环依赖。
- *
- * 任何不成立的情形返回 null（调用方回退到未约束的原世界）：
- *   · pin 到我自己 / 座位非法
- *   · 该牌不在世界池里（已被打出、日志过期）
- *   · 自由池不够填满需求张数
- *
- * @returns {{hands: Object<number, Array>, sizes: Object<number, number>} | null}
- */
-function applyTributePins(world, seat, pins, rng) {
-  const bySeat = new Map();   // seat -> card[]
-  for (const [sStr, cards] of Object.entries(world.hands)) {
-    bySeat.set(Number(sStr), cards.slice());
-  }
-
-  // ① 抽出 pin 牌
-  const pinned = new Map();   // holder -> card[]
-  for (const pin of pins) {
-    if (!Number.isInteger(pin.holder) || pin.holder === seat) return null;
-    if (!bySeat.has(pin.holder)) return null;
-    let found = null;
-    for (const [, cards] of bySeat) {
-      const i = cards.findIndex((c) => c.id === pin.cardId);
-      if (i >= 0) { found = cards.splice(i, 1)[0]; break; }
-    }
-    if (!found) return null;                       // 牌不在世界池里
-    if (!pinned.has(pin.holder)) pinned.set(pin.holder, []);
-    pinned.get(pin.holder).push(found);
-  }
-
-  // ② 自由池按「实际张数 − 已钉张数」重新随机分配
-  const free = [];
-  for (const [, cards] of bySeat) free.push(...cards);
-  for (let i = free.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    const t = free[i]; free[i] = free[j]; free[j] = t;
-  }
-
-  const hands = {};
-  const sizes = { ...world.sizes };
-  let idx = 0;
-  for (let s = 0; s < 4; s++) {
-    if (s === seat) continue;
-    const need = (world.hands[s] || []).length;
-    const mine = pinned.get(s) || [];
-    const freeNeed = need - mine.length;
-    if (freeNeed < 0 || idx + freeNeed > free.length) return null; // 自由池不够
-    hands[s] = [...free.slice(idx, idx + freeNeed), ...mine];      // ③ 塞回 pin 牌
-    idx += freeNeed;
-  }
-  if (idx !== free.length) return null;            // 张数对不上（防御）
-  return { hands, sizes };
-}
-
-/**
- * 【T1-S3】给一个已采样的世界套上进贡先验（统一入口，均匀采样与信念采样共用）。
- * 开关关闭（默认）时**原样返回**，保证默认路径逐字节不变。
- * 安全阀：重排结果必须通过 `validateWorld` 才采用，否则回退原世界。
- */
-function applyTributePinsIfEnabled(game, seat, world, rng) {
-  if (!tributePinsEnabled()) return world;
-  const pins = tributePins(game).filter((p) => p.holder !== seat);
-  if (!pins.length) return world;
-  const constrained = applyTributePins(world, seat, pins, rng);
-  if (constrained && validateWorld(game, seat, constrained).length === 0) return constrained;
-  return world;
 }
 
 /**
@@ -213,9 +97,7 @@ export function sampleWorld(game, seat, rng, opts = {}) {
   if (opts.beliefWorld) {
     const w = opts.beliefWorld(rng);
     if (w) {
-      // 【T1-S3】信念采样同样要服从进贡先验：否则残局走信念分支时约束被整个跳过
-      // （曾因此误以为「开关无效」——残局手牌 ≤14 张即切换采样源）。
-      return applyTributePinsIfEnabled(game, seat, w, rng);
+      return w;
     }
   }
   const pool = unknownPool(game, seat).slice();
@@ -234,8 +116,7 @@ export function sampleWorld(game, seat, rng, opts = {}) {
     hands[s] = pool.slice(idx, idx + need);
     idx += need;
   }
-  // 【T1-S3】进贡先验：开关关闭（默认）时直接返回原世界，与改动前逐字节一致。
-  return applyTributePinsIfEnabled(game, seat, { hands, sizes }, rng);
+  return { hands, sizes };
 }
 
 /**

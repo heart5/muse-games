@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-14T07:54:13.692Z",
+  "generatedAt": "2026-12-14T16:56:24.191Z",
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
@@ -33,7 +33,6 @@
         "GD_FOLLOW_FLOOR",
         "GD_LEAD_OPENING",
         "GD_MCTS_TIME_BUDGET",
-        "GD_MCTS_TRIBUTE_PINS",
         "GD_ROLLOUT_MULTI",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
@@ -121,7 +120,6 @@
         "GD_FOLLOW_FLOOR",
         "GD_LEAD_OPENING",
         "GD_MCTS_TIME_BUDGET",
-        "GD_MCTS_TRIBUTE_PINS",
         "GD_ROLLOUT_MULTI",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
@@ -213,7 +211,6 @@
         "GD_FOLLOW_FLOOR",
         "GD_LEAD_OPENING",
         "GD_MCTS_TIME_BUDGET",
-        "GD_MCTS_TRIBUTE_PINS",
         "GD_ROLLOUT_MULTI",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
@@ -300,7 +297,6 @@
         "GD_EG_NODE_BUDGET",
         "GD_FIX_YIELD_BOMB",
         "GD_MCTS_TIME_BUDGET",
-        "GD_MCTS_TRIBUTE_PINS",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
         "GD_V1_MAXSTEPS",
@@ -811,26 +807,6 @@
           "probe": true,
           "timeoutMs": 900000
         }
-      },
-      "mcts-tribute-pins": {
-        "flag": "GD_MCTS_TRIBUTE_PINS",
-        "default": "0",
-        "on": "1",
-        "engine": "v1,v2",
-        "readTiming": "per-decision",
-        "pairing": "mirror-seed",
-        "tier": 4,
-        "arms": {
-          "on": "pins-constrained",
-          "off": "uniform-sample"
-        },
-        "control": true,
-        "selfcheck": {
-          "minPairs": 80,
-          "complementBand": 0.08,
-          "probe": true,
-          "timeoutMs": 900000
-        }
       }
     },
     "diagnostic": [
@@ -925,13 +901,18 @@
         "flag": "GD_V2_YIELD_V2",
         "report": "reports/v2-yield-switch-1214.md",
         "conclusion": "判负退役、不启用：本切换语义等同历史 fix-yield-bomb 负向方向（修 playsBomb 后 tier4 46.1%/369:431/p=0.028），而『队友领出永远 pass』在 MCTS 里是有益配合。结合前置信号本机不可行 + ABCD 收尾『停止搜刮式小步 A/B』，lead 拍板不上集群、直接判负。v2 MCTS 让权维持 v1 口径；base.js 净改动回退为 0，flag 已从生产与权威清单移除。"
+      },
+      {
+        "id": "mcts-tribute-pins",
+        "flag": "GD_MCTS_TRIBUTE_PINS",
+        "report": "reports/t1-s4-ab-1214.md",
+        "conclusion": "中性/inconclusive：v1 50.0%(400:400,CI[46.5,53.5],p=1.0)；v2 50.0%(392:392/784局,CI[46.5,53.5],p=1.0)。两引擎均无收益，按治理 §11.2 三清理退役。"
       }
     ],
     "activeFlags": [
       "GD_EG_NODE_BUDGET",
       "GD_FIX_YIELD_BOMB",
       "GD_MCTS_TIME_BUDGET",
-      "GD_MCTS_TRIBUTE_PINS",
       "GD_SEED_TIER",
       "GD_V1_MAXSTEPS",
       "GD_V1_TRIBUTE",
@@ -961,7 +942,8 @@
       "GD_STYLE_ROLLOUT",
       "GD_MCTS_BLOCK_AT",
       "GD_BELIEF_ESS",
-      "GD_V2_YIELD_V2"
+      "GD_V2_YIELD_V2",
+      "GD_MCTS_TRIBUTE_PINS"
     ]
   },
   "diff": {
@@ -998,7 +980,6 @@
     "ledgerOnlyActive": [
       "GD_FIX_YIELD_BOMB",
       "GD_MCTS_TIME_BUDGET",
-      "GD_MCTS_TRIBUTE_PINS",
       "GD_V1_MAXSTEPS",
       "GD_V1_TRIBUTE",
       "GD_V2_MAXSTEPS",

@@ -1288,10 +1288,40 @@
         "timeoutMs": 900000
       },
       "control": true,
-      "status": "active",
-      "category": "active-research",
+      "status": "retired",
+      "category": "negative-retained",
       "purpose": "把进贡/还贡已确知的换牌作为世界采样硬约束：进贡是规则强制换牌（game.js:160-176 真改 hands 并落 tributeLog 带 card id），故「那张牌在谁手里」是已知事实；均匀采样却把它当未知，会生成不可能世界使 rollout 收益偏。验证约束采样能否提升棋力。",
-      "report": "reports/t1-s3-sampling-integration-1214.md"
+      "report": "reports/t1-s4-ab-1214.md",
+      "conclusion": "中性/inconclusive：v1 50.0%(400:400,CI[46.5,53.5],p=1.0)；v2 50.0%(392:392/784局,CI[46.5,53.5],p=1.0)。两引擎均无收益，按治理 §11.2 三清理退役。",
+      "result": {
+        "verdict": "inconclusive",
+        "v1": {
+          "games": 800,
+          "rate": 0.5,
+          "ci": [
+            0.4654,
+            0.5346
+          ],
+          "p": 1.0
+        },
+        "v2": {
+          "games": 784,
+          "target": 800,
+          "rate": 0.5,
+          "ci": [
+            0.465,
+            0.535
+          ],
+          "p": 1.0,
+          "note": "WSL掉线少1段16局，如实记录"
+        },
+        "control": {
+          "games": 80,
+          "rate": 0.4875,
+          "ok": true
+        }
+      },
+      "evidence": "A/B 结论落纸 reports/t1-s4-ab-1214.md：v1 50.0%/v2 50.0% 均 inconclusive；三清理已执行（mcts.js 删 GD_MCTS_TRIBUTE_PINS 分支与 tributePins/applyTributePins 实现、删 mcts_tribute.test.js）。"
     }
   }
 }
