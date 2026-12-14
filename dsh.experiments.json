@@ -795,9 +795,9 @@
       "control": false,
       "status": "active",
       "report": "../reports/fix-yield-bomb-1211.md",
-      "category": "active-research",
+      "category": "negative-retained",
       "purpose": "修复 shouldYieldToPartner 的 playsBomb IIFE 缺 () 缺陷：队友领出时不再无条件让权；验证对胜负的影响",
-      "conclusion": "修复 IIFE 缺 () 后 tier4 胜率 46.1%(369:431, p=0.028) 显著变弱；保留默认 0 不启用。根因：该\"bug\"在 MCTS 顶层硬规则(ai_mcts.js:567)实现了\"队友领出永远 pass\"的强配合，修复后开始压队友，破坏了被验证过的配合铁律（注释实测 14次/40局炸队友）。",
+      "conclusion": "判负（2026-12-11，46.1%/369:431/p=0.028 显著变弱）；保留默认 0 不启用。根因：该\"bug\"在 MCTS 顶层硬规则(ai_mcts.js:567)实现了\"队友领出永远 pass\"的强配合，修复后开始压队友，破坏了被验证过的配合铁律（注释实测 14次/40局炸队友）。2026-12-14 status 修正：category 从 active-research 改 negative-retained（负向已定论但分支保留）。分支不删的原因：GD_FIX_YIELD_BOMB 默认 0 的 legacy 语义已被 v2/objective.js 快照固化为 v2 让权口径（A/B 判负确认有益），删分支会改 v2 行为；属 §11.2 历史存量例外。",
       "result": {
         "winRate": 0.461,
         "on": 369,
@@ -918,9 +918,9 @@
       },
       "control": false,
       "status": "active",
-      "category": "active-research",
+      "category": "mechanism-required",
       "purpose": "v2 专属 MCTS 世界数 25→12，提速约2×且不影响共用CFG的v1。验证棋力是否不掉（历史'少世界更强'证据来自带value model的旧配置，不可直接套用）。",
-      "conclusion": "inconclusive（2026-12-13 决断，首次统计有效样本）：集群 7 节点 800 局 / 400 对镜像，ON(12世界)374 : OFF(25世界)426 → 46.8%，95%CI [43.3%, 50.2%]（上界刚跨 50%），双侧 p=0.071，err=0，6534.6s。按跑前锁定判据「≤47% 且 CI 上界<50% 才算负向」→ 未达负向门槛，故不判负；但也未达正向门槛（≥53% 且下界>50%）。四批合并（本机24/集群144/192/本次800）方向一致偏弱、均不显著。结论：不改 v2 默认世界数 25；生产 GD_V2_WORLDS=12 继续作为**止血提速值**保留（速度约 2×、棋力未被证伪显著劣化）。",
+      "conclusion": "inconclusive（2026-12-13 决断，首次统计有效样本）：集群 7 节点 800 局 / 400 对镜像，ON(12世界)374 : OFF(25世界)426 → 46.8%，95%CI [43.3%, 50.2%]（上界刚跨 50%），双侧 p=0.071，err=0，6534.6s。按跑前锁定判据「≤47% 且 CI 上界<50% 才算负向」→ 未达负向门槛，故不判负；但也未达正向门槛（≥53% 且下界>50%）。四批合并（本机24/集群144/192/本次800）方向一致偏弱、均不显著。结论：不改 v2 默认世界数 25；生产 GD_V2_WORLDS=12 继续作为**止血提速值**保留（速度约 2×、棋力未被证伪显著劣化）。2026-12-14 status 修正：category 从 active-research 改 mechanism-required——实验结论 inconclusive 不再挂「研究」，但生产已以 GD_V2_WORLDS=12 作止血提速机制常开（muse-games.service.d/worlds.conf），实际承担机制职责，分支不可删。",
       "report": "reports/v2-worlds-cap-1211.md",
       "result": {
         "games": 800,
