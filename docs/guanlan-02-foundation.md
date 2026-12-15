@@ -17,6 +17,7 @@
 | 回放 | `replay.js` | 对局重放、错牌分析，统一用 evaluation 牌力尺 |
 | 竞技场基线 | `arena_core.mjs` / `baseline.mjs` | 确定性配对镜像跑分 |
 | 能力声明 | `capabilities.js` | 风格旋钮清单、预设、归一化 |
+| 计分规则 | `scoring.js` | `scoreDeltas(game)` / `scoreDeltaFor(game,seat)`：头游+3/队友+2/第二−1/其余−2；无 winnerSeat 全返 0。积分落库与结算亮分的唯一事实源（2026-12-15 上线） |
 | 可复现 RNG | `foundation/rng.js` | `setRng`/`rnd`/`TIERS` 单例；decide 与工具共用（P-1） |
 | 客观牌能力 | `foundation/enumeration.js` | `enumeratePlays`/`estimateHands`/牌计数；客观函数快照哈希 `99ee94df…`（P-1） |
 | 共享残局求解 | `foundation/endgame.js` | 目标函数纯事实，目标态无墙上时钟（P-1） |
