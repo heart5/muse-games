@@ -13,6 +13,24 @@ import { power, enumeratePlays, estimateHands, fullDeck, playedIds, countBigOuts
 // 透传原 ai.js 的公开符号（单例来自 foundation/rng.js，不在本模块另建）
 export { setRng, TIERS };
 
+// ── v1 的 MCTS 性格 profile（方案 A · 2026-12-16）─────────────────────
+// shared/mcts.js 只保留客观算法；「怎么想、怎么评价」的性格由此表注入。
+// 初值逐项等于上移前 shared 的写死值 ⇒ 本轮默认行为逐字节不变。
+// v1 与 v2 各持一份独立常量，将来各自调参互不影响（结构分离即解耦）。
+export const V1_MCTS_PROFILE = Object.freeze({
+  payoff: Object.freeze({
+    rankFirst: 100,        // 我方一游 = 赢
+    rankSecond: 60,        // 名次映射基数：best<opp 时 60 - best*5
+    rankLose: -60,         // 名次映射基数：best>opp 时 -60 + best*5
+    oppFinish: -100,       // 对方先走完而我未走完 = 输
+    rankStep: 5,           // 名次每级的增减量
+    handDiffWeight: 0.25,  // (对手手数 - 我方最快手数) × 该权重
+  }),
+  rolloutPolicy: 'tier2',  // rollout 用 tier2 模拟对手
+  blockOppLeftMax: 3,      // 硬规则：对手剩 ≤3 张能压则必压
+  topK: 5,                 // 候选 topK 默认（启发式种子 + 张数补位）
+});
+
 // ── 五档配置 ────────────────────────────────────────────────
 // level 越小越弱。每档在「搜索宽度 / 记牌 / 配合 / 随机性」上递进。
 
@@ -193,7 +211,8 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
     const opts = { worlds: cfg.mctsWorlds, timeBudgetMs: cfg.mctsBudget, seed: (game.seed || 0) + seat * 7919,
       brainTier, seedCfg, styleKnobs,
       // 能力层解耦：队友让权硬规则由引擎注入（v1 口径），MCTS 不再 reverse-import decision_base。
-      policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner } };
+      policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner },
+      profile: V1_MCTS_PROFILE };
     // 2026-12-13 A 方案：共享默认 maxSteps 已由 80→40。v1 专属旋钮用于验证 v1 是否同样受益：
     // 默认未设 → 不写 opts.maxSteps，走共享默认 40（零变化）；off 臂设 80 复现旧行为。
     const v1Steps = Number(process.env.GD_V1_MAXSTEPS);

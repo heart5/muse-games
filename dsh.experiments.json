@@ -1376,6 +1376,60 @@
       "purpose": "C1 残局 handKey 花色串键修复：默认关保留旧口径逐字节等价（保护既有 400 对结论），开则按 suit+rank 区分花色，修复万能牌/同花顺导致的 memo 串键错解。",
       "report": "reports/endgame-suit-key-c1-1216.md",
       "conclusion": "待 A/B：flag 默认关零行为变化；复现用例（level=7 ♥7♠7♣7♠8♥6♣4♠5）验证 flag 开时走 pair77 正确路线、关时保旧 straight 路线；1500 组随机手牌 flag 关与原实现 diffs=0。"
+    },
+    "mcts-pass-same-world": {
+      "id": "mcts-pass-same-world",
+      "flag": "GD_MCTS_PASS_SAME_WORLD",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/shared/mcts.js",
+      "engine": "v1,v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "pass-same-world",
+        "off": "pass-xor-seed-world"
+      },
+      "pairing": "mirror-seed",
+      "tier": 4,
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 80,
+        "complementBand": 0.08,
+        "probe": true,
+        "timeoutMs": 900000
+      },
+      "control": true,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "P1-2 MCTS 过/出同世界比较修复：默认关保留 evalPass 的 ^0x9e3779b9 异或种子（跨世界比较、逐字节等价，保护既有 400 对结论）；开则 evalPass 复用 mctsRank 同批采样世界，消除采样噪声且确定性可复现。A/B 只测 v1；v2 走同一共享层但未单独验证。",
+      "report": "reports/mcts-pass-world-p1-1216.md",
+      "conclusion": "A/B 中性（2026-12-16）：集群 v1 tier3 400 对=800 局，50.0%（400:400），CI95[46.5,53.5] 跨 50%，6 节点 err=0，归属自检通过。按约定不改默认值（保持 0），是否启用由主控裁决；v2 未单独验证。详见 reports/mcts-pass-world-p1-1216.md。"
+    },
+    "mcts-fixed-budget": {
+      "id": "mcts-fixed-budget",
+      "flag": "GD_MCTS_FIXED_BUDGET",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/shared/mcts.js",
+      "engine": "v1,v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "fixed-eval-count budget",
+        "off": "wall-clock Date.now budget"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "determinism",
+      "selfcheck": {
+        "minPairs": 0,
+        "probe": false
+      },
+      "control": true,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "P1-1 MCTS 墙钟时间预算破坏确定性修复：默认关保留 Date.now() 墙钟预算逐字节等价（保护既有 400 对结论）；开则把正数 budgetMs 按固定常数折算成 world×candidate 评估计数上限，按计数 break 替代墙钟，同 seed 完全可复现。这是确定性修复而非棋力 A/B，pairing=none、selfcheck.probe=false；setBudgetOverrideMs 管理钩子在 flag 开时仍生效。A/B 只测 v1；v2 走同一共享层但未单独验证。",
+      "report": "reports/mcts-time-budget-p1-1216.md",
+      "conclusion": "待 A/B：flag 默认关零行为变化；确定性验证 GD_MCTS_FIXED_BUDGET=1 GD_MCTS_TIME_BUDGET=3 全绿（flag 关同场景仍 BAD，证明 flag 确实修复）；无论结论如何不改默认值（保持 0）。详见 reports/mcts-time-budget-p1-1216.md。"
     }
   }
 }

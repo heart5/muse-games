@@ -71,6 +71,10 @@ const AUTHORITATIVE_FLAGS = [
   'GD_MCTS_LEAD_TOPK',
   // 2026-12-16 C1：残局 handKey 花色串键修复开关（默认 0=旧行为逐字节等价）
   'GD_ENDGAME_SUIT_KEY',
+  // 2026-12-16 P1-2：MCTS 过/出同世界比较修复开关（默认 0=旧行为逐字节等价）
+  'GD_MCTS_PASS_SAME_WORLD',
+  // 2026-12-16 P1-1：MCTS 墙钟预算破坏确定性修复开关（默认 0=旧行为逐字节等价）
+  'GD_MCTS_FIXED_BUDGET',
 ];
 
 // 已知「非实验」生产 env（部署/运维配置，不属治理实验开关，不进账本）：

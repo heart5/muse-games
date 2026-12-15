@@ -31,6 +31,25 @@ import { TYPE_HARDNESS, isBombType, shouldYieldToPartner } from './objective.js'
 // 共享 MCTS 积木（engines/shared/mcts.js，零 v1 依赖）：v2 注入自有策略即可复用搜索。
 import { decideMCTS } from '../shared/mcts.js';
 
+// ── v2 的 MCTS 性格 profile（方案 A · 2026-12-16）─────────────────────
+// shared/mcts.js 只保留客观算法；「怎么想、怎么评价」的性格由此表注入。
+// 初值逐项等于上移前 shared 的写死值 ⇒ 本轮默认行为逐字节不变。
+// 与 v1 的 V1_MCTS_PROFILE 结构分离、各自独立；本轮二者取值相同，
+// 将来 v1/v2 各自调参互不影响（v3 走 Python，不受影响）。
+export const V2_MCTS_PROFILE = Object.freeze({
+  payoff: Object.freeze({
+    rankFirst: 100,        // 我方一游 = 赢
+    rankSecond: 60,        // 名次映射基数：best<opp 时 60 - best*5
+    rankLose: -60,         // 名次映射基数：best>opp 时 -60 + best*5
+    oppFinish: -100,       // 对方先走完而我未走完 = 输
+    rankStep: 5,           // 名次每级的增减量
+    handDiffWeight: 0.25,  // (对手手数 - 我方最快手数) × 该权重
+  }),
+  rolloutPolicy: 'tier2',  // rollout 用 tier2 模拟对手
+  blockOppLeftMax: 3,      // 硬规则：对手剩 ≤3 张能压则必压
+  topK: 5,                 // 候选 topK 默认（启发式种子 + 张数补位）
+});
+
 // ── 语义判定：用语义函数替代 v1 内联的 `>= 15` / `>= 13`（铁律 12）────
 // v1 在 decision.js:289/290/364/366/410/473 六处以数字阈值区分「级牌/王」与「A/K」；
 // 这里改为语义判定，含义不变但不内联牌力数值。
@@ -195,6 +214,8 @@ export function decideWithMCTS(game, seat, cfg, tier = 4, styleKnobs) {
     // 让权规则沿用 decision_base 的 v1 口径：2026-12-14 A/B 判负后确认这是有益配合，
     // 切 shouldYieldToPartnerV2（等同 fix-yield-bomb 负向方向）已退役，默认维持原样。
     policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner },
+    // 方案 A：注入 v2 自有的 MCTS 性格表（初值=历史写死值，默认逐字节等价）。
+    profile: V2_MCTS_PROFILE,
   };
   // GD_V2_TOPK：v2 专属候选数覆盖（默认未设 → 不写该 key，走共享默认 5，逐字节等价）。
   // 仅 v2 生效，不影响共用 CFG 的 v1。设为正整数时缩小 MCTS 候选集（启发式种子 + 张数补位）。
