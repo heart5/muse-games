@@ -51,9 +51,10 @@ export function pickReturnCard(hand, level) {
 
 /**
  * 规则校验（submitTribute 的唯一判据）。
+ * @param given 所收贡牌（还贡时用于「必须严格小于贡牌」校验；缺省则不校验，兼容旧调用）
  * @returns {{ok:boolean, error?:string}}
  */
-export function validateTribute(game, seat, card, kind, hand) {
+export function validateTribute(game, seat, card, kind, hand, given) {
   const lv = game.level;
   if (kind === 'tribute') {
     // 进贡强制交最大牌（红桃级牌除外），无选择权。同点数任选其一不影响结果。
@@ -68,6 +69,12 @@ export function validateTribute(game, seat, card, kind, hand) {
     // 还贡：≤10、非王、非级牌；整手无 ≤10 时只允许还最小非级牌（防死锁）。
     if (card.isJoker) return { ok: false, error: '王不能还贡' };
     if (String(card.rank) === String(lv)) return { ok: false, error: '级牌不能还贡' };
+    // B5（2026-12-15）：还贡牌必须**严格小于**所收贡牌。旧实现只校验 ≤10，
+    // 导致「贡 10 还 10」等违规还贡被接受。given 由 game.js 从 t.given 透传；
+    // 缺省时不校验以保持向后兼容（旧调用方只传 5 参）。
+    if (given && NV(card) >= NV(given)) {
+      return { ok: false, error: `还贡的牌必须小于所收贡牌（${given.rank}）` };
+    }
     if (NV(card) > 10) {
       const lvStr = String(lv);
       const legalPool = hand.filter(

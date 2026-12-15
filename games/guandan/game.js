@@ -158,7 +158,9 @@ export function submitTribute(game, seat, cardId) {
   const card = hand[idx];
 
   // 规则校验统一走 L0（P1-2 贡还上移）
-  const check = validateTribute(game, seat, card, t.kind, hand);
+  // B5（2026-12-15）：还贡需把「所收贡牌」t.given 透传给校验，补齐
+  // 「还贡必须小于贡牌」的缺口（旧调用漏传，导致同点/更大牌可还）。
+  const check = validateTribute(game, seat, card, t.kind, hand, t.given);
   if (!check.ok) return check;
 
   // 转移牌
@@ -205,25 +207,31 @@ export function play(game, seat, cards, action = 'play') {
   }
 
   if (!Array.isArray(cards) || cards.length === 0) return { ok: false, error: '未选择牌' };
-  const handIds = new Set(game.hands[seat].map((c) => c.id));
-  if (!cards.every((c) => handIds.has(c.id))) return { ok: false, error: '手牌里没有这张' };
   if (new Set(cards.map((c) => c.id)).size !== cards.length) return { ok: false, error: '有重复的牌' };
+  // B6（2026-12-15）：只用 id 校验在手中，但牌面（rank/suit/isJoker）一律从
+  // game.hands[seat] 回查真实牌对象。旧实现把客户端传来的 cards 对象直接送进
+  // identify/lastPlay/history，客户端可用真 id + 伪造牌面作弊并污染回放数据。
+  // 按 id 建索引，一次性回查；任何 id 不在手里即拒绝。
+  const handById = new Map(game.hands[seat].map((c) => [c.id, c]));
+  if (!cards.every((c) => handById.has(c.id))) return { ok: false, error: '手牌里没有这张' };
+  const realCards = cards.map((c) => handById.get(c.id));
 
-  const info = identify(cards, game.level);
+  const info = identify(realCards, game.level);
   if (!info) return { ok: false, error: '不是合法牌型' };
   const prevInfo = game.lastPlay ? game.lastPlay.info : null;
   if (prevInfo && !canBeat(info, prevInfo)) {
     return { ok: false, error: '管不上这手牌' };
   }
 
-  // 执行
-  game.hands[seat] = game.hands[seat].filter((c) => !cards.some((x) => x.id === c.id));
+  // 执行（lastPlay/history/seatPlays 一律存真实牌对象）
+  const playedIds = new Set(realCards.map((c) => c.id));
+  game.hands[seat] = game.hands[seat].filter((c) => !playedIds.has(c.id));
   game.seatPlays = game.seatPlays || {};
-  game.seatPlays[seat] = { cards, info };
-  game.lastPlay = { seat, cards, info };
+  game.seatPlays[seat] = { cards: realCards, info };
+  game.lastPlay = { seat, cards: realCards, info };
   game.lastPlaySeat = seat;
   game.responders = new Set(); // 新牌型，重新计响应
-  game.history.push({ seat, action: 'play', cards, info, seq: game.history.length });
+  game.history.push({ seat, action: 'play', cards: realCards, info, seq: game.history.length });
 
   if (game.hands[seat].length === 0 && !game.finishRank[seat]) {
     game.finished.push(seat);

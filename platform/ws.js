@@ -218,9 +218,43 @@ function sendRoom(room, userId) {
   for (const ws of set) send(ws, { type: 'room', room: state });
 }
 
+// ── 房间权限 helper（架构纪律：权限判断收敛，不在每个 case 里散写 if）──
+// 两个 helper 都返回 { ok, room?, error? }，调用方统一 `const chk = ...; if (!chk.ok) return ...`。
+// 房主判定以 room.hostId 为准（与 Room.dissolve/updateAISettings 同源），
+// 座位判定以 room.seatOf(userId) >= 0 为准，避免「已登录即能操作任意房间」。
+function assertInSeat(ws, room) {
+  if (!room) return { ok: false, error: '房间不存在' };
+  if (room.seatOf(ws.userId) < 0) return { ok: false, error: '你不在这个房间' };
+  return { ok: true, room };
+}
+function assertHost(ws, room) {
+  const inSeat = assertInSeat(ws, room);
+  if (!inSeat.ok) return inSeat;
+  if (room.hostId !== ws.userId) return { ok: false, error: '只有房主可以操作' };
+  return { ok: true, room };
+}
+// A/B：封盘中的房间不允许开局/重开整场，必须先 resume。
+function assertNotPaused(room) {
+  if (room.status === 'paused') return { ok: false, error: '牌局已封盘，请先恢复' };
+  return { ok: true, room };
+}
+
+// E：定时器回调的存活校验。Lobby.remove() 会对同一个房间对象调用 dispose()，
+// 置 disposed=true 并清掉所有定时器；在途回调闭包持有的正是这个对象，
+// 所以检查 disposed 即可判定「房间已回收」，无需耦合到某个 Lobby 实例
+// （自检脚本会自建 Lobby，不能依赖 ws 模块内的单例 lobby）。
+function roomAlive(room) {
+  return !!room && !room.disposed;
+}
+
 function handleMessage(ws, msg) {
-  const { type } = msg;
+  // F：JSON 解析成功也可能是非对象（"null"/123/"str"）。此前 const {type}=msg
+  // 在 try 外、且未判类型，发个 null 就抛 TypeError 被 uncaughtException 吞掉。
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+    return send(ws, { type: 'error', message: '消息格式无效' });
+  }
   try {
+    const { type } = msg;
     switch (type) {
       case 'ping':
         send(ws, { type: 'pong' });
@@ -417,10 +451,11 @@ function handleMessage(ws, msg) {
       case 'start_game': {
         const room = lobby.get(msg.roomId);
         touchRoom(room);
-        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
-        if (!room.seatOf(ws.userId) || room.seatOf(ws.userId) !== 0) {
-          // 非房主也可开始（简化）
-        }
+        // A：必须在座且为房主（seat 0），封盘房先恢复再开。
+        const perm = assertHost(ws, room);
+        if (!perm.ok) return send(ws, { type: 'error', message: perm.error });
+        const pauseChk = assertNotPaused(room);
+        if (!pauseChk.ok) return send(ws, { type: 'error', message: pauseChk.error });
         const res = room.start(msg.seed);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
         room._decisionContexts = {};   // 新局：清空逐手决策上下文
@@ -460,10 +495,12 @@ function handleMessage(ws, msg) {
       case 'restart_match': {
         const room = lobby.get(msg.roomId);
         touchRoom(room);
-        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
-        if (room.seatOf(ws.userId) < 0) {
-          return send(ws, { type: 'error', message: '你不在这个房间' });
-        }
+        // B：重开整场会清空 roundNo/teamLevels/matchScores 并覆盖库快照，仅房主可为；
+        // 封盘进度同样必须先恢复再重开，否则被整体覆盖。
+        const perm = assertHost(ws, room);
+        if (!perm.ok) return send(ws, { type: 'error', message: perm.error });
+        const pauseChk = assertNotPaused(room);
+        if (!pauseChk.ok) return send(ws, { type: 'error', message: pauseChk.error });
         const res = room.restartMatch(msg.seed);
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
         room._decisionContexts = {};   // 新的一场：清空逐手决策上下文
@@ -536,7 +573,9 @@ function handleMessage(ws, msg) {
         // 只挪取值时序，不改托管/出牌逻辑；点牌接管后 turnSuggestion 已被 turnTouch 清空，
         // 此时本快照自然为 null——玩家已手动接管，语义正确。
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
-        cancelTurnTimer(room, seat);   // 手动出牌，取消本回合托管
+        // C：cancelTurnTimer 必须在 play() 判定 res.ok 之后。此前失败分支直接 return，
+        // 定时器与建议已被清掉却没有任何重排，回合永久卡死在这个座位。
+        // 注意 servedSug 仍在 cancel 前取值（captureDecision 依赖它，见上方注释）。
         captureDecision(room, seat, {
           action: 'play', cards: msg.cards,
           info: identify(msg.cards, room.game.level),
@@ -548,6 +587,7 @@ function handleMessage(ws, msg) {
           ackAction(ws, msg, 'play', false, res.error);
           return send(ws, { type: 'error', message: res.error });
         }
+        cancelTurnTimer(room, seat);   // 出牌成功，取消本回合托管
         captureHumanAction({ roomId: msg.roomId, seat, action: 'play', cards: msg.cards, suggestion: servedSug });
         afterAction(room, res);
         ackAction(ws, msg, 'play', true);
@@ -574,7 +614,7 @@ function handleMessage(ws, msg) {
         }
         // 同 play 分支：cancel 前取建议快照，避免 captureDecision 拿到 null。
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
-        cancelTurnTimer(room, seat);   // 手动不要，取消本回合托管
+        // C：同 play_cards —— cancel 挪到 res.ok 之后，非法 pass 不再清掉托管导致卡死。
         captureDecision(room, seat, { action: 'pass', cards: [], info: null, suggestion: servedSug, isHuman: true });
         const res = play(room.game, seat, null, 'pass');
         if (!res.ok) {
@@ -582,6 +622,7 @@ function handleMessage(ws, msg) {
           ackAction(ws, msg, 'pass', false, res.error);
           return send(ws, { type: 'error', message: res.error });
         }
+        cancelTurnTimer(room, seat);   // 不要成功，取消本回合托管
         captureHumanAction({ roomId: msg.roomId, seat, action: 'pass', cards: null, suggestion: servedSug });
         afterAction(room, res);
         ackAction(ws, msg, 'pass', true);
@@ -652,6 +693,7 @@ function scheduleTributeAI(room) {
   room.tributeDeadline = (p && p.isAI) ? null : (Date.now() + delay);
   clearTimeout(room._tributeTimer);
   room._tributeTimer = setTimeout(() => {
+    if (!roomAlive(room)) return;
     if (!room.game || room.game.phase !== PHASE.TRIBUTE) return;
     if (room.status === 'paused') return;
     if (!room.game.tributeTask || room.game.tributeTask.from !== seat) return;
@@ -671,6 +713,8 @@ function scheduleTributeAI(room) {
 }
 
 function afterAction(room, res) {
+  // E：房间已回收就不再落库/广播/排新定时器，避免复活。
+  if (!roomAlive(room)) return;
   const __t0 = performance.now();
   saveRoom(room);
   const __tSave1 = performance.now();
@@ -807,6 +851,8 @@ function publishTurnSuggestion(room, seat, gen) {
 // 托管到点的真实回调（L1-3c 从内联箭头函数提出来，行为、顺序、返回值处理逐字不变；
 // 提出来只为让自检 K5 能直接调它，断言「打出去的 == 建议的那一手」。)
 function runTurnTimer(room, seat) {
+    // E：房间已被 remove() 回收？就地返回，绝不把已解散房间写回库。
+    if (!roomAlive(room)) return;
     if (!room.game || room.game.phase !== PHASE.PLAYING) return;
     if (room.status === 'paused') return;
     if (room.game.currentSeat !== seat) return;   // 玩家已自己出牌
@@ -898,6 +944,7 @@ function turnTouch(room, seat) {
   }
   clearTimeout(room._turnIdleTimer);
   room._turnIdleTimer = setTimeout(() => {
+    if (!roomAlive(room)) return;
     if (!room.game || room.game.phase !== PHASE.PLAYING) return;
     if (room.status === 'paused') return;
     if (room.game.currentSeat !== seat) return;   // 已打出去了/轮次变了
@@ -915,7 +962,13 @@ function scheduleAI(room) {
   const seat = g.currentSeat;
   const p = room.seats[seat];
   if (p && p.isAI) {
-    setTimeout(() => {
+    // E：记录句柄供 dispose() 统一清；不在这里 clearTimeout 上一个句柄——
+    // 同一回合可能被多处（afterAction / resumeRestoredRoom）重复调度，
+    // 冒然清掉在途定时器会丢掉唯一的 AI 行动推进（旧定时器靠回调内
+    // currentSeat/phase 校验自然失效，比主动清更安全）。
+    room._aiTimer = setTimeout(() => {
+      room._aiTimer = null;
+      if (!roomAlive(room)) return;
       if (!room.game || room.game.phase !== PHASE.PLAYING) return;
       if (room.status === 'paused') return;
       if (room.game.currentSeat !== seat) return;
@@ -1149,7 +1202,8 @@ function freshProfile(userId) {
 // 房间状态每变一次就落库：只存封盘房的话，正在打的局一重启就没了。
 // 出牌、过牌、AI 走牌、开局、下一局、封盘、恢复都过这个口。
 function saveRoom(room) {
-  if (!room) return;
+  // E：只有仍在 lobby 里的房间才允许落库；回收后的在途回调不能复活它。
+  if (!roomAlive(room)) return;
   try {
     room.persist();
   } catch (e) {

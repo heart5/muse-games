@@ -115,6 +115,9 @@ export function restoreRoom(snap, RoomClass) {
   room._turnTimer = null;
   room._turnLockTimer = null;
   room._turnIdleTimer = null;
+  room._aiTimer = null;
+  room._tributeTimer = null;
+  room.disposed = false;
   room.turnDeadline = null;
   room.turnSuggestion = null;
   room.agentLog = [];

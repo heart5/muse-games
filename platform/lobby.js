@@ -113,9 +113,31 @@ export class Room {
     this._turnTimer = null;
     this._turnLockTimer = null;
     this._turnIdleTimer = null;
+    this._aiTimer = null;            // AI 行动 setTimeout（ws.js 调度，dispose 统一清）
+    this._tributeTimer = null;       // 进贡阶段托管定时器（ws.js 调度）
+    this.disposed = false;           // 房间已被回收/解散：禁止任何定时器回调复活它
     this.turnDeadline = null;
     this.turnSuggestion = null;
     this.agentLog = [];
+  }
+
+  /**
+   * 统一销毁房间：一次性清掉本房间持有的所有定时器，并标记 disposed。
+   * 外部（Lobby.remove / ws 层）只调这一个方法，不再各自 clearTimeout。
+   * 这是 E 的防线：房间解散/回收后，已在途的 23s 托管回调如果还活着，
+   * 会把已经从内存删掉的房间重新写回 suspended_rooms，重启后「复活」。
+   * 注意：不清 game/seats 等业务字段——dispose 后房间对象可能被在途闭包引用，
+   * 各定时器回调入口以 room.disposed 二次校验（ws.js 的 roomAlive），就地返回。
+   */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const k of ['timer', '_turnTimer', '_turnLockTimer', '_turnIdleTimer', '_aiTimer', '_tributeTimer']) {
+      clearTimeout(this[k]);
+      this[k] = null;
+    }
+    this.turnDeadline = null;
+    this.turnSuggestion = null;
   }
 
   // 有人在动就刷新活跃时间，回收判定靠它
@@ -145,6 +167,12 @@ export class Room {
 
   sit(userId, name, seat, avatar) {
     if (this.status === 'playing') return { ok: false, error: '牌局进行中' };
+    // G：seat 必须是整数（0..3）。2.5 这类非整数会给 seats 写入自有非索引键，
+    // seatOf 反而返回 -1，房间状态与座位表永久不一致。换座路径在 ws.js:336
+    // 已用 Number.isInteger 校验，这里把同一条防线收敛到 Room 本体，堵住新进房路径。
+    if (seat !== undefined && seat !== null && !Number.isInteger(seat)) {
+      return { ok: false, error: '座位号无效' };
+    }
     const current = this.seatOf(userId);
     // 没指定座位：已在座就留在原位（重进房间不该被当成抢座），否则找第一个空位
     const target = seat ?? (current >= 0 ? current : this.seats.findIndex((s) => s === null));
@@ -222,7 +250,12 @@ export class Room {
   }
 
   start(seed) {
+    if (this.disposed) return { ok: false, error: '房间已解散' };
     if (this.status === 'playing') return { ok: false, error: '已经开始了' };
+    // A：封盘房必须先恢复再开局。仅靠 WS 层挡不够——Room.start 是内部统一入口
+    // （restartMatch/nextRound 也走它），这里加一道模型层防线，避免整体覆盖封盘局面、
+    // 把真人座位填成 AI。
+    if (this.status === 'paused') return { ok: false, error: '牌局已封盘，请先恢复' };
     this.fillWithAI();
     const players = this.seats.map((s, i) => ({
       seat: i,
@@ -278,6 +311,8 @@ export class Room {
   // 过 A 通关后开新的一场：保留房间与座位，两队级数清零回到 2
   restartMatch(seed) {
     if (this.status === 'playing') return { ok: false, error: '牌局进行中' };
+    // B：封盘进度（roundNo/teamLevels/matchScores）不能被重开覆盖，先恢复再重开。
+    if (this.status === 'paused') return { ok: false, error: '牌局已封盘，请先恢复' };
     this.teamLevels = ['2', '2'];
     this.level = '2';
     this.levelBefore = undefined;
@@ -547,9 +582,17 @@ function closeAbandonedMatches(roomId) {
 export function auditOrphanMatches({ dryRun = true, olderThanMs = 10 * 60e3 } = {}) {
   let rows = [];
   try {
-    rows = db.prepare(
-      'SELECT id, room_id, started_at FROM matches WHERE ended_at IS NULL ORDER BY id'
-    ).all();
+    // D：封盘中的对局不是孤儿——它会随 suspended_rooms 在重启后被 loadSuspended 恢复。
+    // 若把它当孤儿收尾（ended_at 置时间），recordMatch 的幂等短路会让战绩/排行/回放全丢。
+    // 有 suspended_rooms 表时排除其 room_id；没有该表的老库/测试库退回原查询。
+    let hasSuspended = true;
+    try { db.prepare('SELECT 1 FROM suspended_rooms LIMIT 1').get(); }
+    catch { hasSuspended = false; }
+    const sql = hasSuspended
+      ? 'SELECT id, room_id, started_at FROM matches WHERE ended_at IS NULL '
+        + 'AND room_id NOT IN (SELECT id FROM suspended_rooms) ORDER BY id'
+      : 'SELECT id, room_id, started_at FROM matches WHERE ended_at IS NULL ORDER BY id';
+    rows = db.prepare(sql).all();
   } catch (e) {
     console.error('[lobby] 孤儿对局自检失败', e.message);
     return { found: 0, closed: 0, ids: [] };
@@ -702,6 +745,9 @@ export class Lobby {
   remove(id) {
     const room = this.rooms.get(id);
     this.rooms.delete(id);
+    // E：先掐断这个房间的所有定时器再删库行。否则在途的 20s 托管回调会
+    // 在 23 秒后把已解散房间重新写回 suspended_rooms，重启后「复活」。
+    if (room && typeof room.dispose === 'function') room.dispose();
     try {
       db.prepare('DELETE FROM suspended_rooms WHERE id = ?').run(id);
     } catch (e) {

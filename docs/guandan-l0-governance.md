@@ -327,10 +327,16 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 
 唯一例外：退役后结论被推翻需重新实验，可报告重启准入。
 
-### 11.3 当前活跃开关清单（2026-12-08 扫描，供退役跟踪）
+### 11.3 实验开关清单（2026-12-08 首扫，2026-12-15 治理收尾统一口径）
 
 > 来源：`grep -rhoP 'GD_[A-Z0-9_]+' --include='*.js' --include='*.mjs' . | sort -u`
-> 排除工具脚本占位符 `GD_X` 和一次性工具开关，共 **20 组**（部分参数开关合并）。
+> 排除工具脚本占位符 `GD_X` 和一次性工具开关。**数字口径（以此为准，不再沿用旧自述）**：
+> - 下表首扫为 2026-12-08 的 **20 组**（C1~C4 合并成 1 组行），随阶段推进持续增补与退役；
+> - 门禁 `tools/check_experiments.mjs` 的权威清单 `AUTHORITATIVE_FLAGS` 现为 **34 个独立 flag**
+>   （治理清单全部 + EG_MAX4；C1~C4 按 4 个独立 flag 计）；
+> - 账本 `dsh.experiments.json` 共 **39 条**（28 active + 11 retired），其中 5 个为清单外补充登记
+>   （`GD_V2_WORLDS`/`GD_STYLE_ROLLOUT`/`GD_MCTS_BLOCK_AT`/`GD_V2_YIELD_V2`/`GD_MCTS_TRIBUTE_PINS`，门禁 NOTE 提示）。
+> 旧文档/脚本里的「22 flag / 23 组 / 25 flag / 33 flag」均为不同阶段自述，已统一到上述实测值。
 > 位置列为 2026-12-08 扫描时的路径；引擎解耦重构（2026-12-10）后生产路径已改指
 > `engines/v1/decision.js`（GD_SEED_TIER/GD_STYLE_DEBUG）、`engines/v1/ai_mcts.js`（GD_MCTS_TIME_BUDGET）、
 > `engines/v1/index.js`（GD_V1_TRIBUTE）、`foundation/endgame.js`（GD_EG_NODE_BUDGET）；
@@ -361,8 +367,7 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | **机制必需** | `GD_MCTS_TIME_BUDGET` | `'0'` | `ai_mcts.js:163` | 时间预算回退（放弃确定性的生产兜底） |
 | | `GD_CLUSTER_LAN` | 默认同 WiFi 路径 | `tools/cluster.mjs:46` | 集群调度路由（非决策路径） |
 
-**分类说明**：
-- **已退役**（3 条，2026-12-09 A4 三清理完成）：`GD_ROLLOUT_MULTI`（中性）、`GD_BOMB_TIMING`（负收益）、`GD_EG_MAX4`（中性）；代码分支/工具默认名/env 透传已清，契约哈希已同步，完整结论与证据见 `dsh.experiments.json`
-- **活跃研究**（13 开关 + 4 子开关 = 17 条）：等待 A/B 判定，判定后必须按退役规则清理
-- **诊断兜底**（6 条）：默认关、零行为变化，生产路径安全；随工具迭代自然清理
-- **机制必需**（2 条）：非实验性质，是生产安全/运维路由开关，不受退役规则约束
+**分类说明（口径：下表为 2026-12-08 首扫分类；实际账本状态以 `dsh.experiments.json` 为准）**：
+- 首扫表内分类：已退役 3 条（`GD_ROLLOUT_MULTI` 中性 / `GD_BOMB_TIMING` 负收益 / `GD_EG_MAX4` 中性，2026-12-09 A4 三清理完成）、活跃研究 13 开关 + 4 子开关 = 17 条、诊断兜底 6 条、机制必需 2 条。
+- 后续批次（2026-12-10～12-15）陆续新增/退役后，**账本实际为 39 条 = 28 active + 11 retired**（门禁 `--list` 可查）。active 中含新增研究（`GD_MCTS_LEAD_TOPK` 等）与诊断/机制型项；retired 11 条均按 §11.2 三清理、结论与证据见账本 `evidence` 字段。
+- 新增生产 env（`GD_DECIDE_*` v3 连接配置、`GD_MCTS_ADMIN*` 本地管理钩子）属**非实验配置**，不进账本，由 `check_experiments.mjs` 反向扫描白名单排除，不占上述分类数。

@@ -6,7 +6,7 @@ import { STYLE_CFG_KNOBS } from '../../capabilities.js';
 import { CFG, tierCfg, effectiveCfg, TYPE_HARDNESS, BOMB_TYPES, isBombType, shouldYieldToPartner } from '../shared/decision_base.js';
 import { decideMCTS as mctsDecide } from '../shared/mcts.js';
 import { solveEndgame } from '../../foundation/endgame.js';
-import { createBelief, updateBelief, probOpponentCanBeat, likelyHasBomb, makeBeliefWorld } from '../../foundation/belief.js';
+import { createBelief, updateBelief, probOpponentCanBeat, likelyHasBomb, makeBeliefWorld, BELIEF_STATS } from '../../foundation/belief.js';
 import { rnd, setRng, TIERS } from '../../foundation/rng.js';
 import { power, enumeratePlays, estimateHands, fullDeck, playedIds, countBigOutside, countJokersOutside } from '../../foundation/enumeration.js';
 
@@ -47,22 +47,38 @@ function getOrCreateBelief(game, seat) {
 function syncBelief(entry, game, seat) {
   if (!entry || !entry.belief) return;
   const hist = game.history || [];
-  if (entry.seq < 0) entry.seq = Math.max(0, hist.length - 1);
+  // L1 修复（首调不重复扣牌）：createBelief 已按当前手牌建粒子，
+  // 并已从 history 扣除所有已出牌来构造未知池。若这里再从 hist.length-1
+  // 开始喂，会把最后一手重复扣一遍（实测粒子 27→26、权重和 144.33）。
+  // 首次同步直接从 hist.length 起：只处理创建之后新产生的动作。
+  if (entry.seq < 0) entry.seq = hist.length;
   if (entry.seq >= hist.length) return;
   for (let i = entry.seq; i < hist.length; i++) {
     const h = hist[i];
     if (!h) continue;
     if (h.action !== 'play' && h.action !== 'pass') continue;
-    // 自己的出牌也要喂给信念：其他家的粒子需要扣掉这些牌
-    // （见 belief.js updateBelief 里「我自己出牌」分支）。过牌不改变任何人手牌，可跳过。
-    // prevInfo：这一手之前场上是什么牌型。history 里没存，用「该手自身的上一手」
-    // ——对 pass 来说就是当前 lastPlay 的信息（若非同一座），对 play 无意义。
-    const prevInfo = h.action === 'pass' && game.lastPlay ? game.lastPlay.info : null;
+    // prevInfo：优先用该条历史自带快照（infoAtPass / prevInfo），
+    // 避免 pass 时用当前 game.lastPlay 而误判「能压不压」（实测历史里 pass
+    // 前是单张 3/power1，喂进去却是 power14）。game.js 不存该字段时降级为
+    // 「本条 play 自身之前的最后一条 play 的 info」，但仍以当前 lastPlay 兜底。
+    let prevInfo = h.prevInfo ?? h.infoAtPass ?? null;
+    if (!prevInfo && h.action === 'pass') {
+      // 向前找该 pass 当时最近的一手 play（不修改 game.js，纯回放）
+      for (let j = i - 1; j >= 0; j--) {
+        if (hist[j]?.action === 'play' && hist[j].info) { prevInfo = hist[j].info; break; }
+      }
+    }
     try {
-      updateBelief(entry.belief, game, { seat: h.seat, action: h.action, cards: h.cards, info: h.info, prevInfo });
+      // cards 用历史快照；updateBelief 内部以 game.hands[seat].length 为守恒锚点，
+      // 不依赖调用方传入的当前手牌（见 belief.js updateBelief ⑤ 自检）。
+      updateBelief(entry.belief, game, {
+        seat: h.seat, action: h.action, cards: h.cards, info: h.info,
+        prevInfo, infoAtPass: prevInfo,
+      });
     } catch (e) {
       // 信念只是辅助信号，任何异常都降级为中性，绝不打断决策
       entry.belief.degraded = true;
+      BELIEF_STATS.degradedFlags++;
     }
   }
   entry.seq = hist.length;

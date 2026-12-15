@@ -9,7 +9,7 @@
 - **生产**：恒创云 HCX，`/home/baiyefeng/Codebase/muse-games`
 - SSH 直连（走 Clash 代理会 Broken pipe）：
   ```bash
-  ssh -o ProxyCommand=none -p 12403 -i ~/.ssh/id_ed25519 baiyefeng@149.30.242.156 '...'
+  ssh -o ProxyCommand=none -p 12403 -i ~/.ssh/id_ed25519 baiyefeng@<主机别名> '...'
   ```
 - 服务：`muse-games.service`（:7001 生产）/ `muse-games-test.service`（:7002 隔离测试）
 - 无 `GD_*` 环境变量（除采集开关 `GD_CAPTURE_STYLE=1` drop-in）

@@ -23,7 +23,7 @@ export function identify(cards, level) {
 
   // 炸弹判定（同点数 4 张及以上，不含王）
   if (n >= 4 && !cards.some((c) => c.isJoker)) {
-    const bomb = detectBomb(groups, wildCount, n);
+    const bomb = detectBomb(groups, wildCount, n, level);
     if (bomb) return bomb;
   }
 
@@ -94,7 +94,12 @@ function detectSameRank(cards, level, size) {
 }
 
 // 炸弹：同点数 4+ 张
-function detectBomb(groups, wildCount, n) {
+// B1（2026-12-15）：同点数炸弹比大小时，级牌炸按级牌大小参赛，不能按自然点数。
+//   级牌=9 时旧实现 9 炸 power=9 < K 炸 power=13，导致级牌炸压不过 K 炸，违反掼蛋规则。
+//   级牌牌力值沿用 evaluation.js 唯一出口（LEVEL_CARD_VALUE=800），普通炸仍用自然点数。
+//   注意：actions.inferLevel 读的是单张 cardValue（p.info.power===800 + cards[0] 的 rank），
+//   不是炸弹 info.power，故此改动不影响反推级牌逻辑（见 l0rules.test.js）。
+function detectBomb(groups, wildCount, n, level) {
   if (groups.size !== 1) return null;
   const [key, arr] = [...groups.entries()][0];
   if (arr[0].isJoker) return null;
@@ -102,7 +107,10 @@ function detectBomb(groups, wildCount, n) {
   if (n < 4) return null;
   const others = Array.from(groups.values());
   if (others.length > 1) return null;
-  const power = RANKS.indexOf(key) + 2;
+  // B1：级牌炸用级牌牌力，其余用自然点数；两者均来自 evaluation.js 唯一出口。
+  const power = arr[0].rank === level
+    ? cardPower(arr[0], level)      // 级牌 → LEVEL_CARD_VALUE
+    : RANKS.indexOf(key) + 2;       // 普通牌 → 自然点数
   // 炸弹等级：6 张以上 > 同花顺 > 5 张 > 4 张
   const bombLevel = n >= 6 ? 6 : n === 5 ? 4 : 3;
   return { type: 'bomb', power, bombLevel, size: n, label: `${n}张炸弹` };
@@ -236,34 +244,50 @@ function detectTriplePair(cards, level) {
 }
 
 // 三连对（正好 3 对，最大 QQ KK AA）
+// B3（2026-12-15）：
+//   a) 两张百搭可凭空补一组完整对子（44+66+2百搭 → 44 55 66），旧实现只补到现有组；
+//   b) 44+55+2百搭应判为三连对(44 55 66)而非钢板，旧实现贪心配对引起歧义；
+//   c) 王不得参与连对，旧实现把 joker_小 分组当普通点数。
+// 修法：枚举所有连续的 3 点窗口 [v, v+1, v+2]（2..14），检查每个点数能否由
+//   「该点数的自然牌（至多 2 张，且不含王）+ 百搭」恰好凑成一对；
+//   3 个窗口共用同一份百搭池，总消耗必须正好等于百搭数。取能成立的最高窗口。
 function detectConsecutivePairs(cards, level) {
   if (cards.length !== 6) return null;
+  if (cards.some((c) => c.isJoker)) return null; // B3c：王不得进连对
   const { groups, wilds } = groupByRank(cards, level);
+  const wildCount = wilds.length;
   if (groups.size > 3) return null;
-  const entries = [...groups.entries()];
-  const done = [];
-  let wl = wilds.length;
-  for (const [k, arr] of entries) {
-    let cnt = arr.length;
-    if (cnt > 2) return null;
-    while (cnt < 2 && wl > 0) { cnt++; wl--; }
-    if (cnt !== 2) return null;
-    done.push(k);
+  // 每个自然点数可直接贡献的牌数（0/1/2）；>2 不可能成为连对中的一对
+  const natural = new Map();
+  for (const [k, arr] of groups) {
+    if (arr.length > 2) return null;
+    natural.set(RANKS.indexOf(k) + 2, arr.length);
   }
-  while (wl >= 2) { wl -= 2; }
-  if (done.length === 3) {
-    const vals = done.map((k) => RANKS.indexOf(k) + 2).sort((a, b) => a - b);
-    if (vals[1] - vals[0] === 1 && vals[2] - vals[1] === 1) {
-      if (vals[2] <= 14) {
-        return { type: 'consecutive_pairs', power: vals[2], label: '三连对' };
-      }
+  let best = 0;
+  // 起点 v：窗口 v,v+1,v+2；高牌到 AA 为止（v+2 <= 14）
+  for (let v = 2; v <= 12; v++) {
+    let need = 0;
+    let ok = true;
+    for (let p = v; p <= v + 2; p++) {
+      const have = natural.get(p) || 0;
+      const missing = 2 - have;
+      if (missing < 0) { ok = false; break; }
+      need += missing;
     }
+    if (!ok || need !== wildCount) continue;
+    // 窗口外的自然牌必须不存在（6 张全部用上：3 对 × 2 = 6）
+    const usedSum = [v, v + 1, v + 2].reduce((s, p) => s + (natural.get(p) || 0), 0);
+    if (usedSum + wildCount !== 6) continue;
+    best = v + 2;
   }
-  return null;
+  if (!best) return null;
+  return { type: 'consecutive_pairs', power: best, label: '三连对' };
 }
 
 // 钢板：连续若干个「三同张」，张数必须是 3 的倍数（2 连=6 张、3 连=9 张…）
+// B4（2026-12-15）：王不得进钢板，此前只是「凑不出连续点数」的巧合拒绝，显式拦截。
 function detectPlate(cards, level) {
+  if (cards.some((c) => c.isJoker)) return null; // B4：显式拒绝 joker
   if (cards.length % 3 !== 0) return null;
   const tiers = cards.length / 3;
   if (tiers < 2) return null;
@@ -298,7 +322,14 @@ export function canBeat(hand, prev) {
   if (!hand) return false;        // 非法/未识别的手牌永远压不住任何牌
   if (hand.type === 'bomb' && prev.type === 'bomb') {
     if (hand.bombLevel !== prev.bombLevel) return hand.bombLevel > prev.bombLevel;
-    return hand.power > prev.power || (hand.power === prev.power && (hand.size || 0) > (prev.size || 0));
+    // B2（2026-12-15）：同级炸弹**张数优先**——8 张炸 > 7 张炸 > 6 张炸，
+    // 张数相同才比点数。旧实现先比 power，导致 6 张 A 炸(power=14) 能压 8 张 3 炸(power=3)。
+    // bombLevel=5 同花顺 size 恒为 5、bombLevel=3/4 普通炸按 size 区分，
+    // 因此在同 bombLevel 内先比 size 不会破坏「同花顺 > 5 张炸」「6 张炸 > 同花顺」的跨级关系。
+    const hs = hand.size || 0;
+    const ps = prev.size || 0;
+    if (hs !== ps) return hs > ps;
+    return hand.power > prev.power;
   }
   if (hand.type === 'four_kings') return true;
   if (hand.type === 'bomb' && prev.type !== 'bomb') return true;

@@ -25,6 +25,23 @@
 | `reports/v2-objective-decoupling-1214.md` | 两引擎彻底解耦 · v2 客观属性自有化 | v2/base.js 从 shared/decision_base.js import 的 3 符号（TYPE_HARDNESS/isBombType/shouldYieldToPartner）快照到新 v2/objective.js；base.test.js 的 effectiveCfg 改指 v2/cfg.js。mcts.js 早已不反向依赖 decision_base，无需改。v2 生产源码对 decision_base 零 import，该文件变 v1 独占；三符号语义全等 + 双树轨迹 SHA 7cb2fe34… 一致 + 16/16/14/14/12/12 门禁全绿；代价：shouldYield 两份快照不再自动同步 |
 | `reports/guandan-rl-v3-engine-1215.md` | **v3 潜渊（guandan-rl 学习型引擎）上线** | 引入 guandan-rl 作第四引擎 `engines/v3.js` + `v3_worker.js`（HTTP 调 HCX 常驻决策服务 :7101，systemd `gd-decide.service` 托管）；`sanitizeMove` 双校验（identify+canBeat）；用户可选（前端平铺三选默认 v1 + 平台 `get_engines`/`sanitizeEngineId` 白名单）；生产部署 6/6 端到端 + 契约 14/14 + 模块 16/16。附带报告：`guandan-rl-rule-diff-1215.md`（规则对齐）、`guandan-rl-hcx-preview-1215.md`（HCX 预演）、`guandan-rl-adapter-prototype-1215.md`（最小原型）、`v3-design-1215.md`（设计）、`v3-calibration-probe-1215.md`（校准探测） |
 
+### 2026-12-15 新增（1215 系列 + 会话 1–5，按主题）
+
+| 文档 | 覆盖范围 | 要点 |
+|---|---|---|
+| `reports/v3-ab-final-1215.md` | v3 潜渊 vs v1 磐石 400 对 A/B 最终结论 | tier5 同档 400 对 v3@v1 = 44.8%（179:221，CI[39.9,49.6]，p=0.036）显著负向；空对照 v1@v1 55%（p=0.32 不显著）；结论：默认 v1、v3 保留但不建议启用，是否撤掉选项待用户拍板 |
+| `reports/v3-multinode-ab-launch-1215.md` | v3 多机改造 + v1-vs-v3 A/B 开工 | host 走 env（GD_DECIDE_HOST）、ufw/安全组放行 7101；昏招复现 35 手 23 手复现（65.7%），差异根因=belief 状态未采集 |
+| `reports/value-net-mcts-infeasible-1215.md` | 价值网络辅助 MCTS 可行性判定 | 判不可行，MCTS 已到局部最优；引用 `mcts-perf-closeout-1215.md`（须随账本一并提交） |
+| `reports/mcts-perf-closeout-1215.md` | MCTS 性能优化两条路线收口 | 路径 A（领出剪枝 GD_MCTS_LEAD_TOPK）提速 7× 仅占热点 1% 推迟 A/B；路径 B（estimateHands）实测只占 0.7% 证伪终止；接受 4.6s 现状 |
+| `reports/v2-lead-topk-cap-1215.md` | GD_MCTS_LEAD_TOPK 路径 A 收口 | 默认 0 不剪枝逐字节等价、K=12 命中全量最优 92.5%；账本 `mcts-lead-topk` active（须随账本一并提交） |
+| `reports/l2-platform-p0-fix-1215.md` | 会话1：L2 平台层 P0 修复 | platform/ 改动成果落纸（未提交工作区） |
+| `reports/l0-rules-hardfix-1215.md` | 会话2：L0 规则硬修 | games/guandan L0 契约/规则改动成果落纸（未提交工作区） |
+| `reports/l1-belief-refactor-1215.md` | 会话3：L1 信念层重构 | 信念层中性可上线，A/B 验收见 §五（未提交工作区） |
+| `reports/l3-frontend-fix-1215.md` | 会话5：L3 前端修复 | public/ 改动成果落纸（未提交工作区） |
+
+> 提交注记：以上 1215 系列中 `v3-multinode-ab-launch`、`mcts-perf-closeout`、`v2-lead-topk-cap`
+> 与会话 1–5 四份报告为未跟踪新文件，须与引用它们的账本/文档一并提交，否则干净 clone 上引用悬空。
+
 ### 集群（dsh-cluster）
 
 | 文档 | 覆盖范围 | 要点 |

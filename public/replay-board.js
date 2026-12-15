@@ -11,6 +11,12 @@ const LAYOUT = [
 ];
 const expandedSeats = new Set(); // 记住哪些座位处于展开态（render 重建 DOM 后恢复）
 
+// J：本模块用 innerHTML 渲染复盘 HTML，所有服务端文本（昵称/牌型名/分析标签）
+// 进入模板前统一过 esc()，与 app.js 同源、可审计。
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 // 逐手多维分析（浏览器版纯函数）：openReplay 动态加载后挂到这里。
 let analyzeTurn = null;
 export function setAnalyzer(fn) { analyzeTurn = typeof fn === 'function' ? fn : null; }
@@ -66,13 +72,13 @@ function analysisHtml(step, board, byId) {
   if (!res) return '';
   const tone = (s) => (s === 'warn' ? 'aw' : s === 'good' ? 'ag' : 'ai');
   const tagHtml = (res.tags || []).map((t) =>
-    `<span class="atag ${tone(t.severity)}" title="${(t.reason || '').replace(/"/g, '&quot;')}">${t.label}</span>`
+    `<span class="atag ${esc(tone(t.severity))}" title="${esc(t.reason || '')}">${esc(t.label)}</span>`
   ).join('');
   const sug = ctx.suggestion
-    ? `<span class="asug">建议：${ctx.suggestion.action === 'pass' ? '不要' : (ctx.suggestion.cardIds || []).join(' ')}</span>`
+    ? `<span class="asug">建议：${ctx.suggestion.action === 'pass' ? '不要' : esc((ctx.suggestion.cardIds || []).join(' '))}</span>`
     : '';
-  const notes = (res.notes || []).map((n) => `<span class="anote">${n}</span>`).join('');
-  return `<div class="rb-analysis"><span class="asum">${res.summary}</span>${sug}${tagHtml}${notes}</div>`;
+  const notes = (res.notes || []).map((n) => `<span class="anote">${esc(n)}</span>`).join('');
+  return `<div class="rb-analysis"><span class="asum">${esc(res.summary)}</span>${sug}${tagHtml}${notes}</div>`;
 }
 
 function mini(card, level) {
@@ -85,7 +91,7 @@ function mini(card, level) {
   const isWild = isLevel && card.suit === '♥';
   const cls = ['mini', red ? 'red' : '', isLevel ? 'level' : '', isWild ? 'wild' : ''].filter(Boolean).join(' ');
   const mark = isLevel ? `<span class="m-lvmark">${isWild ? '百搭' : '级'}</span>` : '';
-  return `<div class="${cls}">${mark}<span class="m-rk ${String(card.rank).length > 1 ? 'w2' : ''}">${card.rank}</span><span class="m-suit">${card.suit}</span></div>`;
+  return `<div class="${cls}">${mark}<span class="m-rk ${String(card.rank).length > 1 ? 'w2' : ''}">${esc(card.rank)}</span><span class="m-suit">${esc(card.suit)}</span></div>`;
 }
 
 export function initReplayBoard() {
@@ -107,7 +113,7 @@ export function initReplayBoard() {
 
     // 轮次条：第 N 轮 + 当前最大牌型，放在牌桌顶部
     const bestTxt = tb.best && tb.best.cards?.length
-      ? `${tb.best.name} 的 ${tb.best.cards.map((c) => (c.isJoker ? (c.isBig ? '大王' : '小王') : c.rank)).join('')}`
+      ? `${esc(tb.best.name)} 的 ${tb.best.cards.map((c) => (c.isJoker ? (c.isBig ? '大王' : '小王') : esc(c.rank))).join('')}`
       : '无';
     const parts = [
       `<div class="rb-round">第 <b>${tb.roundNo || 0}</b> 轮 · 当前最大：<span class="rb-best">${bestTxt}</span></div>`,
@@ -132,7 +138,7 @@ export function initReplayBoard() {
       const done = hand.length === 0 ? ' done' : ''; // 已出完
 
       parts.push(`<div class="rb-card ${pos}${active}${exp}${done}" data-seat="${seat}">`);
-      parts.push(`<div class="rb-name">${s.name}${s.finishRank ? ` <span class="rb-rank">第${s.finishRank}名</span>` : ''}</div>`);
+      parts.push(`<div class="rb-name">${esc(s.name)}${s.finishRank ? ` <span class="rb-rank">第${esc(s.finishRank)}名</span>` : ''}</div>`);
       parts.push(`<div class="rb-count"><b>${hand.length}</b> 张 <span class="rb-hint">${expandedSeats.has(seat) ? '收起 ▲' : '看牌 ▼'}</span></div>`);
 
       // 该家面前的出牌：位置固定（本轮没动作就留空槽），一直摆到下一轮清台
@@ -157,7 +163,7 @@ export function initReplayBoard() {
       parts.push('</div>');
     }
     parts.push('</div>');
-    parts.push(`<div class="rb-meta">级牌：${level} · 首出：${board.seats[board.dealer]?.name || '玩家' + board.dealer} · 第 ${step}/${board.total} 步${playing ? ' · 播放中' : ''}</div>`);
+    parts.push(`<div class="rb-meta">级牌：${esc(level)} · 首出：${esc(board.seats[board.dealer]?.name || '玩家' + board.dealer)} · 第 ${step}/${board.total} 步${playing ? ' · 播放中' : ''}</div>`);
     parts.push(analysisHtml(step, board, buildById(board)));
 
     root.innerHTML = parts.join('');

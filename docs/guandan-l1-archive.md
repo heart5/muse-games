@@ -177,7 +177,7 @@ Environment=GD_CAPTURE_FILE=/home/baiyefeng/style-capture.jsonl
 1. prod 7001 建房间，**AI 等级选 2**（`aiTier=2`）；
 2. 真人坐席，正常打 **6–10 局**；
 3. 用 `scp`（不要用 ssh 重定向，实测会拿到 0 字节）拉样本：
-   `scp -O -o ProxyCommand=none -P 12403 -i ~/.ssh/id_ed25519 baiyefeng@149.30.242.156:/home/baiyefeng/style-capture.jsonl /tmp/sc.jsonl`
+   `scp -O -o ProxyCommand=none -P 12403 -i ~/.ssh/id_ed25519 baiyefeng@<主机别名>:/home/baiyefeng/style-capture.jsonl /tmp/sc.jsonl`
 4. 跑 `node tools/style_scan.mjs --in /tmp/sc.jsonl --tier 2 --min 200`；
 5. 样本 ≥200/旋钮/档位才允许给候选值。
 

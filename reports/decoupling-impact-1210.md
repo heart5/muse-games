@@ -157,7 +157,7 @@
 **机制**：dev（本机）与 prod（HCX `/home/baiyefeng/Codebase/muse-games`，`docs/L1-HANDOFF.md:11`）是**两个独立 git 仓库**（`:12`），靠「同 metadata 成对提交」保证 commit hash 一致——hash 由 TREE+父+作者+日期+说明决定，与仓库无关。
 
 **具体步骤（照抄 `docs/L1-HANDOFF.md:84-101`）**：
-1. 同步工作树：`git ls-files -z | tar --null -czf - -T - | ssh -o ProxyCommand=none -p 12403 -i ~/.ssh/id_ed25519 baiyefeng@149.30.242.156 'cd /home/baiyefeng/Codebase/muse-games && tar xzf -'`（`:85-88`；SSH 直连走 `ProxyCommand=none`，走 Clash 会 Broken pipe，`:78-81`）。
+1. 同步工作树：`git ls-files -z | tar --null -czf - -T - | ssh -o ProxyCommand=none -p 12403 -i ~/.ssh/id_ed25519 baiyefeng@<主机别名> 'cd /home/baiyefeng/Codebase/muse-games && tar xzf -'`（`:85-88`；SSH 直连走 `ProxyCommand=none`，走 Clash 会 Broken pipe，`:78-81`）。
 2. 先比对两端 `git ls-tree -r HEAD` 确保 TREE 相同（`:101`）。
 3. 两端**各**用 `commit-tree` 提交（不要用 `git commit`，`:90`）：
    ```

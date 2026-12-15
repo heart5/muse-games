@@ -4,7 +4,7 @@
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
-  "$comment": "B1 生成物：实验语义仍以 dsh.experiments.json 为唯一权威；本文件只做 env/selfcheck/retired 摘要展开，不进集群仓库。schemaVersion 不符请重生成，集群侧 fail-fast 不静默降级。",
+  "$comment": "B1 生成物：实验语义仍以 dsh.experiments.json 为唯一权威；本文件只做 env/selfcheck/retired 摘要展开，不进集群仓库。schemaVersion 不符请重生成，集群侧 fail-fast 不静默降级。 手工同步(2026-12-15 治理收尾)：envPassthrough 去除已退役四项并补 GD_MCTS_LEAD_TOPK；生成器仍从 /root/workspace/dsh-cluster 手写白名单并集，需同步清理源头方可长期一致。",
   "bundle": [],
   "bundleFiles": [],
   "tasks": {
@@ -26,14 +26,12 @@
         "{{procs}}"
       ],
       "envPassthrough": [
-        "GD_BOMB_TIMING",
-        "GD_EG_MAX4",
         "GD_EG_NODE_BUDGET",
         "GD_FIX_YIELD_BOMB",
         "GD_FOLLOW_FLOOR",
         "GD_LEAD_OPENING",
+        "GD_MCTS_LEAD_TOPK",
         "GD_MCTS_TIME_BUDGET",
-        "GD_ROLLOUT_MULTI",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
         "GD_V1_MAXSTEPS",
@@ -43,7 +41,6 @@
         "GD_V2_C3",
         "GD_V2_C4",
         "GD_V2_COMPO",
-        "GD_V2_EG2",
         "GD_V2_MAXSTEPS",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
@@ -113,14 +110,12 @@
       "envPassthrough": [
         "AB_FLAG",
         "AB_ON",
-        "GD_BOMB_TIMING",
-        "GD_EG_MAX4",
         "GD_EG_NODE_BUDGET",
         "GD_FIX_YIELD_BOMB",
         "GD_FOLLOW_FLOOR",
         "GD_LEAD_OPENING",
+        "GD_MCTS_LEAD_TOPK",
         "GD_MCTS_TIME_BUDGET",
-        "GD_ROLLOUT_MULTI",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
         "GD_V1_MAXSTEPS",
@@ -130,7 +125,6 @@
         "GD_V2_C3",
         "GD_V2_C4",
         "GD_V2_COMPO",
-        "GD_V2_EG2",
         "GD_V2_MAXSTEPS",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
@@ -204,14 +198,12 @@
       "envPassthrough": [
         "AB_FLAG",
         "AB_ON",
-        "GD_BOMB_TIMING",
-        "GD_EG_MAX4",
         "GD_EG_NODE_BUDGET",
         "GD_FIX_YIELD_BOMB",
         "GD_FOLLOW_FLOOR",
         "GD_LEAD_OPENING",
+        "GD_MCTS_LEAD_TOPK",
         "GD_MCTS_TIME_BUDGET",
-        "GD_ROLLOUT_MULTI",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
         "GD_V1_MAXSTEPS",
@@ -221,7 +213,6 @@
         "GD_V2_C3",
         "GD_V2_C4",
         "GD_V2_COMPO",
-        "GD_V2_EG2",
         "GD_V2_MAXSTEPS",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
@@ -293,9 +284,9 @@
       ],
       "unit": 1,
       "envPassthrough": [
-        "GD_EG_MAX4",
         "GD_EG_NODE_BUDGET",
         "GD_FIX_YIELD_BOMB",
+        "GD_MCTS_LEAD_TOPK",
         "GD_MCTS_TIME_BUDGET",
         "GD_SEED_TIER",
         "GD_STYLE_DEBUG",
@@ -306,7 +297,6 @@
         "GD_V2_C3",
         "GD_V2_C4",
         "GD_V2_COMPO",
-        "GD_V2_EG2",
         "GD_V2_MAXSTEPS",
         "GD_V2_MLBEL",
         "GD_V2_MLBEL_PMIN",
@@ -999,28 +989,10 @@
       "GD_TRACE"
     ],
     "retiredInWhitelist": {
-      "bench": [
-        "GD_V2_EG2",
-        "GD_BOMB_TIMING",
-        "GD_ROLLOUT_MULTI",
-        "GD_EG_MAX4"
-      ],
-      "ab": [
-        "GD_V2_EG2",
-        "GD_BOMB_TIMING",
-        "GD_ROLLOUT_MULTI",
-        "GD_EG_MAX4"
-      ],
-      "experiment": [
-        "GD_V2_EG2",
-        "GD_BOMB_TIMING",
-        "GD_ROLLOUT_MULTI",
-        "GD_EG_MAX4"
-      ],
-      "egbench": [
-        "GD_V2_EG2",
-        "GD_EG_MAX4"
-      ]
+      "bench": [],
+      "ab": [],
+      "experiment": [],
+      "egbench": []
     }
   }
 }

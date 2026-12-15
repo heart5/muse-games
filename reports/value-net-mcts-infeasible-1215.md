@@ -79,3 +79,4 @@ guandan-rl 之所以强，恰恰因为它**不做 80 步 rollout**，而是「�
 - DouZero：https://arxiv.org/pdf/2106.06135
 - SDMC（掼蛋冠军）：《计算机研究与发展》2024,61(1):145-155
 - 本仓库：`reports/mcts-perf-closeout-1215.md`、`reports/v2-ownbase-mcts-1211.md`
+  （提交注记：`mcts-perf-closeout-1215.md` 为 1215 系列新报告，须与本报告及引用它的账本/文档一并提交，否则干净 clone 上引用悬空。）

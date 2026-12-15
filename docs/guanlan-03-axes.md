@@ -15,7 +15,7 @@
 
 ## 二、引擎轴（engine）
 
-**状态（2026-12-15，HEAD 见交接卡）：v1 磐石（搜索，默认）/ v2 谋定（自有底座+共享 MCTS）/ v3 潜渊（guandan-rl 学习，灰度）。**
+**状态（2026-12-15 治理收尾，HEAD 见交接卡）：v1 磐石（搜索，默认）/ v2 谋定（自有底座+共享 MCTS）/ v3 潜渊（guandan-rl 学习，保留但不建议启用）。**
 
 - v1：搜索驱动，成熟稳定，生产默认引擎。决策核心 `engines/v1/decision.js`，
   注入自有 policy 复用 `shared/mcts.js`（tier4/5）。
@@ -25,12 +25,16 @@
   `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层消融。原 `engines/v1/compat.js` 临时桥已删。
   强度链：纯底座 vs v1 45.6% → 注入 MCTS 后相对底座 53.4%，合成 vs v1 约 48.6%；速度代价约 4.7×。
   MCTS 全解见 `guanlan-08-mcts.md`。
-- v3：**潜渊 Abyss（guandan-rl 学习型，2026-12-15 上线灰度）**。单步出牌走 HTTP 调 HCX 常驻
+- v3：**潜渊 Abyss（guandan-rl 学习型，2026-12-15 上线；强度负向已定论）**。单步出牌走 HTTP 调 HCX 常驻
   决策服务 `gd_decide_server.py:7101`（systemd 用户服务 `gd-decide.service` 托管，崩溃自愈/开机自启）。
   引擎文件 `engines/v3.js`（同步 decide + worker 桥接）+ `engines/v3_worker.js`（HTTP 客户端）；
-  环境变量 `GD_DECIDE_PORT`/`GD_DECIDE_URL`；`sanitizeMove` 双校验（identify + canBeat）；
+  环境变量 `GD_DECIDE_PORT`/`GD_DECIDE_URL`/`GD_DECIDE_HOST`；`sanitizeMove` 双校验（identify + canBeat）；
   进贡还贡回退 v2 内置；服务无响应 6s 超时回退 pass。用户可选：前端平铺三选（默认 v1）+
   平台 `get_engines` 消息 + `sanitizeEngineId` 白名单。详见 `reports/guandan-rl-v3-engine-1215.md`。
+  **A/B 结论（2026-12-15，`reports/v3-ab-final-1215.md`）**：tier5 同档 400 对 v3@v1 = 44.8%
+  （179:221，CI[39.9,49.6]，p=0.036），**显著弱于 v1**；空对照 v1@v1 55%（p=0.32 不显著）不改结论。
+  判定：负向坐实，**默认 v1，v3 保留但不建议启用**（是否从生产选项撤掉由用户拍板，本会话不回滚）。
+  另：100 对「让权补丁」A/B = 37% 无正向，已 revert（HEAD `42efa8d`）。
   **注意区分**：此处 `v3` 与历史「v3net」（2026-12-07 判死的 BC 引擎，registry 已注销）**不是一回事**，
   v3net 的 registry id 是 `v3net`，勿因编号相近混淆。
 - 已删除：v3net（registry 注销，代码存 `legacy/pre-genesis` tag）；
@@ -114,10 +118,11 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
 
 ## 六、下一步
 
-- **引擎轴（2026-12-11 v2 已完成；2026-12-15 v3 已上线灰度）**：v2 自有底座+共享 MCTS 已上线，
-  v3 潜渊（guandan-rl 学习型）已上线灰度（用户可选、默认 v1）。
+- **引擎轴（2026-12-11 v2 已完成；2026-12-15 v3 上线后 A/B 判负）**：v2 自有底座+共享 MCTS 已上线，
+  v3 潜渊（guandan-rl 学习型）400 对 A/B 显著负向（44.8%，p=0.036），默认 v1、v3 保留但不建议启用；
+  是否撤掉 v3 生产选项待用户拍板（本会话不回滚）。
   可选优化：缓存 v2 底座的 `estimateHands` 缩小约 4.7× 速度差（未做，待立项）；
-  v3 灰度观察项：决策延迟、胜率、回退率埋点（未做）。
+  MCTS 性能已到局部最优（见 `reports/mcts-perf-closeout-1215.md`），停止搜刮式小步优化。
 - **风格轴**：若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B。
 - **风格进 rollout（C 阶段，2026-12-14 关闭）**：受控 A/B（`GD_STYLE_ROLLOUT`）集群 400 对
   49.4%（395:405）CI[45.9,52.8] 跨 50% → 中性/inconclusive，未证收益、不放宽治理 §七；

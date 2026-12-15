@@ -9,3 +9,7 @@ data/
 
 # runtime pid/log artifacts
 logs/
+
+# Python 缓存（tools/ 下诊断脚本产生，不入库；2026-12-15 治理收尾）
+__pycache__/
+*.pyc

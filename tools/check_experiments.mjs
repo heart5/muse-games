@@ -4,21 +4,27 @@
 // 用法: node tools/check_experiments.mjs [--list] [--json] [--strict]
 //   --list  以 docs/guandan-l0-governance.md §11.3 的风格打印清单（业务工具可读）
 //   --json  输出机器可读校验结果
-//   --strict 把 tools/ 下 retired 默认 flag 名残留告警升级为失败（默认仅告警，不计失败）
+//   --strict 把 tools/ 下 retired flag 残留、反向扫描未登记 flag 的告警升级为失败（默认仅告警）
 // 退出码 0 = 账本自洽且与代码扫描一致；1 = 有缺口/漂移；2 = 账本不可用。
 //
 // 检查项：
 //   1. schema / 公共字段 / 枚举合法 / id 与 key 一致 / flag 唯一
-//   2. 覆盖治理 §11.3 的 20 组（GD_V2_C1~C4 计 4 条）+ P1-stageC 的 GD_EG_MAX4
+//   2. 覆盖治理权威清单 34 个独立 flag（含 GD_V2_C1~C4 计 4 条 + P1-stageC 的 GD_EG_MAX4）
 //   3. status=retired 的项在 games/platform 生产源码中不得有 process.env[flag] 分支
 //   4. readTiming=per-decision 的项不得在源码中以模块级 const 缓存（提示，不计失败）
 //   5. tools/ 下 retired flag 作为默认名/透传残留 → 告警（--strict 时计失败）
+//   6. 反向扫描：games/platform 源码出现的 process.env.GD_* 若不在权威清单/账本/已知
+//      非实验白名单 → 告警（--strict 时计失败）；保守处理，注释/自述数字不算。
+//   7. 账本 report 文件存在性（当前工作区存在即通过；未跟踪的新报告须随账本一并提交）。
+//   8. dsh.cluster.json envPassthrough 一致性：不得含 retired flag，必须覆盖所有 active
+//      实验型 flag（仅 RANGE_RUNNERS 任务；非实验配置 GEN_* 等不检查）。
 //
 // 本工具不写任何文件，不依赖 dsh-cluster，不改业务代码分支。
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const asList = process.argv.includes('--list');
@@ -36,10 +42,12 @@ try {
   process.exit(2);
 }
 
-// 治理 §11.3 的权威清单：20 组 = 22 个独立 flag（C1~C4 合并成 1 组行）
-// 另加 P1-stageC 退役的 GD_EG_MAX4（§11.3 扫描后新增，已按 §11.2 退役但仍须登记）
-// 2026-12-10 追加 v2-tempo / v2-topguard（§11.3 清单外的新增活跃研究，一并登记）
-// 合计 23 组 / 25 个独立 flag
+// 治理实验开关权威清单（口径统一，2026-12-15 治理收尾）：
+// - §11.3 原表为 2026-12-08 扫描的 20 组（C1~C4 合并成 1 组行），随阶段推进持续增补；
+// - 本数组 = 治理清单（含历次新增/退役登记项，C1~C4 独立计 4 个 flag）+ EG_MAX4：现 34 个独立 flag；
+// - 账本 dsh.experiments.json 共 39 条（28 active + 11 retired），其中 5 个为清单外补充登记
+//   （GD_V2_WORLDS/GD_STYLE_ROLLOUT/GD_MCTS_BLOCK_AT/GD_V2_YIELD_V2/GD_MCTS_TRIBUTE_PINS，NOTE 提示）。
+// 数字口径以本数组与账本实测为准，不再沿用旧自述的「20 组/22 flag/23 组/25 flag」。
 const AUTHORITATIVE_FLAGS = [
   'GD_ROLLOUT_MULTI', 'GD_SEED_TIER', 'GD_V1_TRIBUTE', 'GD_V2_COMPO', 'GD_V2_ROLE', 'GD_FIX_YIELD_BOMB', 'GD_V2_OWNBASE', 'GD_V2_OWNBASE_MCTS',
   'GD_V2_MLBEL', 'GD_V2_MLBEL_PMIN', 'GD_V2_ROLE_NARROW', 'GD_V2_EG2',
@@ -59,7 +67,18 @@ const AUTHORITATIVE_FLAGS = [
   'GD_V1_MAXSTEPS',
   // 2026-12-14 D 阶段：残局信念 ESS 阈值参数化开关
   'GD_BELIEF_ESS',
+  // 2026-12-15 A 路径：领出候选剪枝旋钮（默认 0 不剪枝=旧行为；12=前12个算 estimateHands）
+  'GD_MCTS_LEAD_TOPK',
 ];
+
+// 已知「非实验」生产 env（部署/运维配置，不属治理实验开关，不进账本）：
+// - GD_DECIDE_*：v3 潜渊 HTTP 决策服务的连接参数（host/port/url），是部署配置不是实验分支；
+// - GD_MCTS_ADMIN*：P1-B 在线预算管理钩子开关/端口，仅本地 127.0.0.1，非实验。
+// 这些标志有意为常量配置，不参与实验声明；反向扫描据此排除，避免误报。
+const NON_EXPERIMENT_ENV = new Set([
+  'GD_DECIDE_HOST', 'GD_DECIDE_PORT', 'GD_DECIDE_URL',
+  'GD_MCTS_ADMIN', 'GD_MCTS_ADMIN_PORT',
+]);
 
 const statusEnum = new Set(reg.conventions?.statuses || ['active', 'retired', 'control-only']);
 const catEnum = new Set(reg.conventions?.activeCategories || []);
@@ -81,7 +100,20 @@ for (const [key, e] of entries) {
   if (e.pairing === 'mirror-seed' && e.selfcheck?.probe !== true) fail('mirror-seed 必须 selfcheck.probe=true');
   if (e.status === 'retired' && !e.evidence) fail('retired 必须附 evidence（结论落纸证据）');
   if (e.category === 'active-research' && !e.purpose) fail('活跃研究必须写明 purpose');
-  if (e.report && !existsSync(join(ROOT, e.report))) fail(`report 路径不存在：${e.report}`);
+  // 账本 report 文件存在性：当前工作区存在即通过（干净 clone 门禁依赖随账本一并提交）。
+  if (e.report) {
+    const rp = join(ROOT, e.report);
+    if (!existsSync(rp)) fail(`report 路径不存在：${e.report}`);
+    else if (!e.report.startsWith('..')) {
+      // 仅对仓库内 report 判跟踪状态；../reports/* 属仓库外历史归档，不在本仓库提交范围。
+      // 存在但未跟踪 → 提示必须随账本一并提交，否则干净 clone 会红（不计失败）。
+      try {
+        execFileSync('git', ['-C', ROOT, 'ls-files', '--error-unmatch', e.report], { stdio: 'ignore' });
+      } catch {
+        notes.push(`report 未跟踪，须随账本一并提交：${e.report}`);
+      }
+    }
+  }
 }
 
 // flag 唯一性
@@ -92,7 +124,8 @@ for (const [key, e] of entries) {
   seen.set(e.flag, key);
 }
 
-// §11.3 覆盖：治理 20 组 + P1-stageC 退役的 GD_EG_MAX4（治理 §11.3 未列，A1 一并登记）
+// 权威清单覆盖：治理 §11.3 全量（含新增/退役登记项）+ P1-stageC 的 GD_EG_MAX4。
+// 口径：AUTHORITATIVE_FLAGS 现 34 个独立 flag；账本 39 条（含 5 个清单外补充登记，NOTE 提示）。
 const expected = new Set(AUTHORITATIVE_FLAGS);
 const govFlags = AUTHORITATIVE_FLAGS.filter((f) => f !== 'GD_EG_MAX4');
 for (const f of expected) if (!seen.has(f)) failures.push(`权威清单漏登记：${f}`);
@@ -126,6 +159,48 @@ for (const [key, e] of entries) {
   if (hit) failures.push(`${key}: status=retired 但 ${e.flag} 仍有 process.env 分支（${hit}）`);
 }
 
+// 反向扫描（P1 治理收尾）：从生产源码提取所有实际读取的 process.env.GD_*，
+// 与权威清单 ∪ 账本已登记 flag ∪ 已知非实验 env 比对。源码出现的实验型 flag
+// 若未登记 → 告警（--strict 计失败）。保守处理：
+//   - 只认可执行的 env 读取行，跳过注释/自述文本（含历史退役说明、用法示例）；
+//   - 支持点号 process.env.GD_X 与方括号 process.env['GD_X'] / process.env[三元] / 变量间接；
+//   - 方括号动态选择（如 v2.js 的 name==='compo' ? 'GD_V2_COMPO':'GD_V2_ROLE'）逐项提取；
+//   - 宁可 warning 不误报：未登记默认只告警，--strict 才升为失败。
+const sourceFlags = new Map(); // flag → 首个源码位置（相对路径:行）
+for (const sub of ['games', 'platform']) {
+  let files = [];
+  try { for (const f of jsFiles(join(ROOT, sub))) files.push(f); }
+  catch (e) { notes.push(`反向扫描源码枚举失败 ${sub}: ${e.message}`); }
+  for (const f of files) {
+    const rel = relative(ROOT, f);
+    readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+      const t = line.trim();
+      if (!t || t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return; // 注释/自述不算
+      // 去掉行尾 // 注释再提取，避免 `code // 提及 GD_X` 误报
+      const code = t.replace(/\/\/.*$/, '');
+      if (!code.includes('process.env')) return;
+      // 点号形式：process.env.GD_X
+      for (const m of code.matchAll(/process\.env\.(GD_[A-Z0-9_]+)/g)) {
+        if (!sourceFlags.has(m[1])) sourceFlags.set(m[1], `${rel}:${i + 1}`);
+      }
+      // 方括号形式：process.env['GD_X'] / process.env["GD_X"] / 三元里的 'GD_X'
+      // 仅在该行确实读 process.env 时提取引号内的 GD_ 串，覆盖动态选择场景。
+      if (/process\.env\s*\[/.test(code)) {
+        for (const m of code.matchAll(/['"`](GD_[A-Z0-9_]+)['"`]/g)) {
+          if (!sourceFlags.has(m[1])) sourceFlags.set(m[1], `${rel}:${i + 1}`);
+        }
+      }
+    });
+  }
+}
+const knownFlags = new Set([...AUTHORITATIVE_FLAGS, ...Object.values(experiments).map((e) => e.flag).filter(Boolean), ...NON_EXPERIMENT_ENV]);
+for (const [flag, loc] of sourceFlags) {
+  if (knownFlags.has(flag)) continue;
+  const msg = `源码出现未登记 flag ${flag}（${loc}）`;
+  if (strict) failures.push(msg);
+  else warnings.push(`${msg}（不计失败，--strict 升级）`);
+}
+
 // 工具层残留扫描（A4 §风险）：tools/ 下 retired flag 作为「默认名」或 env 透传时，
 // 虽不进生产路径，但裸跑会拿死 flag 得出无意义结论。默认只告警；--strict 计失败。
 // 用法行/注释提及（用法示例、历史说明）不算残留，跳过以减噪。
@@ -155,6 +230,34 @@ try {
   notes.push(`tools/ 扫描失败（不影响主门禁）：${e.message}`);
 }
 
+// dsh.cluster.json envPassthrough 一致性（P1 治理收尾）：
+// 生成物中 RANGE_RUNNERS 任务的 envPassthrough 不得含 retired flag，且必须覆盖
+// 所有 active 实验型 flag（pairing≠none 且 selfcheck.minPairs 非空的 active 项）。
+// 诊断型（GD_CAPTURE_* / GD_TRACE 等）与 GEN_* 不在此门禁范围。
+const RANGE_RUNNERS = new Set(['ab', 'bench', 'experiment']);
+const activeExperimentFlags = new Set(
+  entries.filter(([, e]) => e.status === 'active' && e.pairing !== 'none' && e.selfcheck?.minPairs != null && e.flag).map(([, e]) => e.flag),
+);
+const allRetiredFlags = new Set(retiredFlags);
+const clusterPath = join(ROOT, 'dsh.cluster.json');
+if (existsSync(clusterPath)) {
+  try {
+    const cluster = JSON.parse(readFileSync(clusterPath, 'utf8'));
+    for (const [name, task] of Object.entries(cluster.tasks || {})) {
+      if (!RANGE_RUNNERS.has(task.runner)) continue;
+      const ep = new Set(task.envPassthrough || []);
+      for (const f of ep) {
+        if (allRetiredFlags.has(f)) failures.push(`dsh.cluster.json tasks.${name}.envPassthrough 含 retired flag ${f}`);
+      }
+      for (const f of activeExperimentFlags) {
+        if (!ep.has(f)) failures.push(`dsh.cluster.json tasks.${name}.envPassthrough 缺 active flag ${f}`);
+      }
+    }
+  } catch (e) {
+    failures.push(`dsh.cluster.json 一致性检查失败：${e.message}`);
+  }
+}
+
 if (asList) {
   const zh = { 'active-research': '活跃研究', 'negative-retained': '负收益保留', 'diagnostic-fallback': '诊断兜底', 'mechanism-required': '机制必需' };
   console.log(`# 实验声明清单（源自 dsh.experiments.json，共 ${entries.length} 条）`);
@@ -166,12 +269,12 @@ if (asList) {
     console.log(`| | \`${e.flag ?? '—'}\` | ${JSON.stringify(e.default)} | ${e.status} | ${e.owner} |`);
   }
 } else if (asJson) {
-  console.log(JSON.stringify({ ok: !failures.length, count: entries.length, governanceFlagsCovered: govFlags.length, governanceGroups: 20, ledgerTotal: AUTHORITATIVE_FLAGS.length, failures, warnings, notes }, null, 2));
+  console.log(JSON.stringify({ ok: !failures.length, count: entries.length, authoritativeFlags: AUTHORITATIVE_FLAGS.length, governanceFlagsCovered: govFlags.length, failures, warnings, notes }, null, 2));
 } else {
-  console.log(`实验声明自检 | ${entries.length} 条 | §11.3 20 组/${govFlags.length} flag + EG_MAX4 追加 1 组`);
+  console.log(`实验声明自检 | 账本 ${entries.length} 条 | 权威清单 ${AUTHORITATIVE_FLAGS.length} flag（治理 ${govFlags.length} + EG_MAX4）`);
   for (const n of notes) console.log(`  NOTE ${n}`);
   for (const w of warnings) console.log(`  WARN ${w}`);
   for (const f of failures) console.log(`  BAD  ${f}`);
-  console.log(failures.length ? `\n账本不一致：${failures.length} 项失败` : '\n账本自洽：字段完整、§11.3 20 组（22 flag）+ EG_MAX4 全覆盖、retired 无生产分支' + (warnings.length ? `；${warnings.length} 条 tools/ 残留告警（--strict 可升为失败）` : ''));
+  console.log(failures.length ? `\n账本不一致：${failures.length} 项失败` : '\n账本自洽：字段完整、权威清单全覆盖、retired 无生产分支、report 文件存在、cluster env 一致' + (warnings.length ? `；${warnings.length} 条告警（tools/ 残留或未登记 flag，--strict 可升为失败）` : ''));
 }
 process.exit(failures.length ? 1 : 0);

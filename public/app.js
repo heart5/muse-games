@@ -18,8 +18,23 @@
 
 const API = '';
 let TOKEN = localStorage.getItem('muse_token') || '';
-let USER = JSON.parse(localStorage.getItem('muse_user') || 'null');
+// L：顶层脏 localStorage 不能让整个 app.js 挂掉（否则登录/试玩按钮全部无绑定）。
+// 复用下方 init() 的容错思路：解析失败按未登录处理并清掉脏键。
+let USER = null;
+try {
+  USER = JSON.parse(localStorage.getItem('muse_user') || 'null');
+} catch {
+  USER = null;
+  try { localStorage.removeItem('muse_user'); } catch {}
+}
+// J：所有服务端文本进入 innerHTML 前的统一转义出口（积木化、可审计）。
+// 与 account-ui.js 的 esc() 同义，但 app.js 是普通脚本、account-ui.js 后加载，
+// 这里自带一份，避免加载顺序依赖。白名单实体覆盖 HTML 属性与文本两种上下文。
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 let ws = null;
+let _pingTimer = null;   // M：心跳绑定连接生命周期，连接关闭/替换时清理
 let currentRoomId = null;
 let roomState = null;
 // 参观：watchingRoomId 非空表示正在只读参观某房间；watchShownRoom 保存最近一份公开状态。
@@ -169,6 +184,10 @@ let _turnAction = null;         // 'play' | 'pass'
 let _turnCards = [];            // 建议的牌 id
 let _turnTickTimer = null;
 let _turnAutoSelected = false;  // 15 秒是否已模拟选中（避免重复）
+// O：服务端 turn_timer 下发 duration/selectAt，前端不再硬编码，避免注册表漂移时
+// 「界面亮着的牌」与「托管实际打出的牌」不一致。缺省值对齐平台当前常量。
+let _turnDuration = 20000;
+let _turnSelectAt = 15000;
 let _handOrder = [];            // 手牌 DOM 顺序 → card.id，供托管模拟选中
 let _lastTurnKey = null;        // 轮次签名：推进时清掉旧选中态
 const PLAY_ERROR_RE = /不是合法牌型|管不上这手牌|未选择牌|手牌里没有这张|有重复的牌/;
@@ -369,10 +388,17 @@ function connectWS() {
   if (!TOKEN) return;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = `${proto}//${location.host}/ws?token=${encodeURIComponent(TOKEN)}`;
-  ws = new WebSocket(url);
+  const thisWS = new WebSocket(url);
+  ws = thisWS;
   connStat.connectAt = Date.now();
 
-  ws.onopen = () => {
+  // M：心跳挂到本次连接实例上，onclose（仅当前实例）清理，杜绝永不回收的定时器。
+  clearInterval(_pingTimer);
+  _pingTimer = setInterval(() => {
+    if (thisWS === ws && thisWS.readyState === 1) sendWS({ type: 'ping' });
+  }, 30000);
+
+  thisWS.onopen = () => {
     // 连接建立耗时（含 TCP + TLS + WS 升级）：公网实测 500~1500 ms，
     // 这就是每次重连后第一手牌「明显慢」的来源，打点便于量化。
     if (connStat.connectAt) {
@@ -401,9 +427,12 @@ function connectWS() {
     // 参观订阅随连接走：断线时服务端清了订阅，重连后要按当前参观目标重新订阅。
     if (watchingRoomId) sendWS({ type: 'watch_room', roomId: watchingRoomId });
     sendWS({ type: 'list_rooms' });
+    sendWS({ type: 'get_engines' });   // O：拉取服务端引擎注册表，替换本地兜底常量
   };
 
-  ws.onmessage = (ev) => {
+  thisWS.onmessage = (ev) => {
+    // M：只接受当前实例的消息，旧连接残余事件不得污染新状态
+    if (ws !== thisWS) return;
     let msg;
     try {
       msg = JSON.parse(ev.data);
@@ -413,7 +442,10 @@ function connectWS() {
     handleWS(msg);
   };
 
-  ws.onclose = () => {
+  thisWS.onclose = () => {
+    // M：实例守卫——游客转正等主动换连时旧 ws 的 onclose 仍会触发，
+    // 若不是当前实例，直接返回，避免排一个多余重连定时器造成短命双连接/误报。
+    if (ws !== thisWS) { clearInterval(_pingTimer); return; }
     // 连接质量打点：记录断线次数与原因，用于判断「体感卡顿」是否源于频繁重连。
     // 公网实测 TCP+TLS 建连 500~1500 ms，每重连一次都要重付这个成本。
     connStat.reconnects++;
@@ -432,13 +464,14 @@ function connectWS() {
     }
     // 重连退避：原来固定等 2500 ms，网络抖动时太慢。前几次快速重试，
     // 连续失败再拉长间隔，避免服务端不可用时疯狂重连。
+    clearInterval(_pingTimer);   // M：心跳随连接关闭而清理
     const delay = connStat.reconnects <= 3 ? 300 * connStat.reconnects : Math.min(5000, 1000 * connStat.reconnects);
     setTimeout(() => {
-      if (TOKEN) connectWS();
+      if (TOKEN && ws === thisWS) connectWS();   // 重连前再核对实例：期间已被换连则放弃
     }, delay);
   };
 
-  ws.onerror = () => {};
+  thisWS.onerror = () => {};
 }
 
 function sendWS(obj) {
@@ -452,10 +485,6 @@ function sendAction(obj, seq) {
   sendWS(obj);
   return obj.seq;
 }
-
-setInterval(() => {
-  if (ws && ws.readyState === 1) sendWS({ type: 'ping' });
-}, 30000);
 
 function handleWS(msg) {
   // 参观分支：参观中的房间广播只更新参观视图，绝不覆盖「我的房间」状态。
@@ -473,7 +502,8 @@ function handleWS(msg) {
     if (pendingResumeRoomId && msg.room.id === pendingResumeRoomId) {
       const rid = pendingResumeRoomId;
       pendingResumeRoomId = null;
-      if (msg.room.paused) sendWS({ type: 'resume_room', roomId: rid });
+      // K：publicState() 无布尔 paused 字段（只在房间列表里有），封盘状态看 status。
+      if (msg.room.status === 'paused') sendWS({ type: 'resume_room', roomId: rid });
     }
     // L1-3c：服务端下发的默认风格（四分支都带）→ 覆盖首屏兜底值
     noteServerDefaultStyle(msg.room.defaultStyle);
@@ -485,6 +515,28 @@ function handleWS(msg) {
       break;
     case 'rooms':
       renderRooms(msg.rooms);
+      break;
+    case 'engines':
+      // O：用服务端注册表刷新引擎列表，避免本地 AI_ENGINES 常量与服务端漂移。
+      // 只在返回合法数组时替换，空/异常响应保留本地兜底。
+      if (Array.isArray(msg.engines) && msg.engines.length) {
+        window.MuseEngines.list = msg.engines;
+        if (typeof renderAcctEngines === 'function') renderAcctEngines();
+        renderTableSettings();
+      }
+      break;
+    case 'room_settings_updated':
+      // O：房主改设置被跳过/延后时给可见反馈（此前前端完全忽略此回执）。
+      if (msg.skipped && msg.skipped.length) {
+        toast(`设置未生效（对局中被跳过：${msg.skipped.join('、')}）`, 3000);
+      } else if (msg.deferred) {
+        toast('设置已记录，下一局生效', 2600);
+      }
+      // 用服务端确认值回填本地状态，避免界面显示与房间实际值不一致。
+      if (msg.aiEngine && window.MuseEngines.list.some((e) => e.id === msg.aiEngine)) {
+        aiEngine = msg.aiEngine;
+        try { localStorage.setItem('aiEngine', aiEngine); } catch {}
+      }
       break;
     case 'watch_joined':
       // 服务端确认参观订阅成功；room 消息可能先到/后到，不依赖顺序。
@@ -982,7 +1034,7 @@ function loadRankings() {
           (r, i) => `
         <div class="rank-item">
           <span class="idx ${i === 0 ? 'top1' : ''}">${medal[i] || i + 1}</span>
-          <span class="nm">${r.nickname}</span>
+          <span class="nm">${esc(r.nickname)}</span>
           <span class="wins">${r.wins}胜${r.losses}负</span>
           <span class="sc">${r.score}</span>
         </div>`
@@ -1649,7 +1701,7 @@ function seatBlock(s, g, rel, pos) {
   // 摊牌已移到桌心四向槽（见 renderPlaySlots），座位下不再重复
   return `<div class="${cls}${active}" data-seat="${s.seat}">
     <div class="avatar">${avatarHtml(s)}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
-    <div class="pname">${s.name || '空位'}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
+    <div class="pname">${esc(s.name || '空位')}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
     <div class="pcount">${sub}${msTag}</div>
   </div>`;
 }
@@ -1657,8 +1709,8 @@ function seatBlock(s, g, rel, pos) {
 // 自己的座位条：牌桌上方只画三家对手，自己固定在最下方
 // 座位头像：真人用账户里挑的表情，AI 没有账号就退回昵称首字
 function avatarHtml(s) {
-  if (s && s.avatar && !s.isAI) return `<span class="av-emoji">${s.avatar}</span>`;
-  return (s && s.name ? String(s.name).slice(0, 1) : '?');
+  if (s && s.avatar && !s.isAI) return `<span class="av-emoji">${esc(s.avatar)}</span>`;
+  return esc(s && s.name ? String(s.name).slice(0, 1) : '?');
 }
 
 function renderSelfSeat(g) {
@@ -1708,8 +1760,8 @@ function renderSelfSeat(g) {
 
   // 头像条：留在底部，只显示身份与张数
   const html = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
-    <span class="self-avatar">${me.avatar && !me.isAI ? `<span class="av-emoji">${me.avatar}</span>` : (me.name || '我').slice(0, 1)}</span>
-    <span class="self-name">${me.name || '我'}</span>
+    <span class="self-avatar">${me.avatar && !me.isAI ? `<span class="av-emoji">${esc(me.avatar)}</span>` : esc((me.name || '我').slice(0, 1))}</span>
+    <span class="self-name">${esc(me.name || '我')}</span>
     <span class="self-status">${status}${myMsTag}</span>
   </div>`;
   if (box.dataset.sig === html) return;   // 没变就不动 DOM（治闪烁）
@@ -1754,7 +1806,7 @@ function renderWaiting(occupied) {
     let cls = 'seat-pick ' + (POS[s.seat] || '');
     let label = names[s.seat];
     if (s.occupied) {
-      label += ` ${s.name || ''}${s.isAI ? '🤖' : ''}`;
+      label += ` ${esc(s.name || '')}${s.isAI ? '🤖' : ''}`;
       cls += isMine ? ' mine' : isPartner ? ' partner' : ' taken';
     } else {
       cls += ' empty';
@@ -1913,7 +1965,7 @@ function renderLastPlay(lp) {
     return;
   }
   const seatName = roomState?.seats?.find((s) => s.seat === lp.seat)?.name || '上家';
-  const html = `<div class="label">待压 · ${seatName}：${lp.info?.label || ''}</div>`;
+  const html = `<div class="label">待压 · ${esc(seatName)}：${esc(lp.info?.label || '')}</div>`;
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
 }
 
@@ -2031,6 +2083,8 @@ $('#btn-leave').onclick = () => {
 function onTurnTimer(msg) {
   _turnDeadline = msg.deadline;
   _turnAction = msg.action;
+  _turnDuration = Number(msg.duration) > 0 ? Number(msg.duration) : 20000;
+  _turnSelectAt = Number(msg.selectAt) > 0 ? Number(msg.selectAt) : 15000;
   _turnCards = Array.isArray(msg.cards) ? msg.cards : [];
   _turnAutoSelected = false;
   clearTimeout(_turnTickTimer);
@@ -2068,14 +2122,14 @@ function renderTurnCountdown() {
   const fill = bar.querySelector('.tc-bar > i');
   const hint = bar.querySelector('.tc-hint');
   if (num) { num.textContent = sec + 's'; num.classList.toggle('urgent', sec <= 5); }
-  if (fill) fill.style.width = Math.max(0, Math.min(100, (left / 20000) * 100)) + '%';
+  if (fill) fill.style.width = Math.max(0, Math.min(100, (left / _turnDuration) * 100)) + '%';
   if (hint) {
     const t = _turnAction === 'play' ? '建议出牌' : '建议不要';
     if (hint.textContent !== t) hint.textContent = t;
   }
 
-  // 15 秒：按建议模拟人工选中（只选一次，玩家可反悔改选）
-  if (left <= 5000 && !_turnAutoSelected) {
+  // 到 selectAt 后：按建议模拟人工选中（只选一次，玩家可反悔改选）
+  if (left <= (_turnDuration - _turnSelectAt) && !_turnAutoSelected) {
     _turnAutoSelected = true;
     simulateSelectSuggestion();
   }
@@ -2109,7 +2163,7 @@ function renderAnalysis(d) {
   if (d.isLead) {
     html += `<span class="tag">你现在是领出方</span>，可以自由出任何牌型。<br>`;
   } else if (d.prevInfo) {
-    html += `上家出了【${d.prevInfo.label}】，你需要更大的同类型牌或炸弹。<br>`;
+    html += `上家出了【${esc(d.prevInfo.label)}】，你需要更大的同类型牌或炸弹。<br>`;
   }
   if (d.suggestion && d.suggestion.length) {
     html += `<span class="tag">建议：</span>出 ${d.suggestion.map((c) => (c.isJoker ? c.rank + '王' : c.suit + c.rank)).join(' ')}`;
@@ -2238,7 +2292,7 @@ function renderReplay() {
         const rank = payload.rank ?? finishRankBySeat[a.seat] ?? '?';
         text = `出完 · 第 ${rank} 名`;
       }
-      return `<div class="replay-line"><span class="seatname">${nm}</span>：${text}</div>`;
+      return `<div class="replay-line"><span class="seatname">${esc(nm)}</span>：${text}</div>`;
     })
     .join('');
   $('#replay-progress').textContent = `${replayStep} / ${replayData.actions.length}`;
@@ -2336,9 +2390,9 @@ function showResult(room) {
       const d = deltaOf[sNum] ?? 0;
       const dTxt = d > 0 ? `+${d}` : `${d}`;
       const dCls = d > 0 ? 'plus' : d < 0 ? 'minus' : '';
-      return `<div class="result-row ${win ? 'win' : ''}">
+      return `<div class="result-row ${win ? 'win' : ''}" data-seat="${sNum}">
         <span class="rk">${rk}</span>
-        <span class="rn">${name}${isMe ? '（你）' : ''}${win ? ' 🏅' : ''}</span>
+        <span class="rn">${esc(name)}${isMe ? '（你）' : ''}${win ? ' 🏅' : ''}</span>
         <span class="rt">${rankName[rk] || ''}</span>
         <span class="rs ${dCls}">${dTxt}</span>
       </div>`;
@@ -2423,18 +2477,17 @@ function fillResultTotals(mask, room) {
   if (!box) return;
   const seats = (room && room.seats) || [];
   const ms = (room && room.matchScores) || [];
-  const rowSeats = [...mask.querySelectorAll('.result-row')]
-    .map((el) => {
-      const nm = el.querySelector('.rn')?.textContent.replace(/（你）| 🏅/g, '').trim();
-      return seats.find((x) => x && x.name === nm) || null;
-    })
+  // N：按 result-row 的 data-seat 取座位，不再从 .rn 文本反解昵称。
+  // 昵称含「（你）」「🏅」或两人重名时，字符串反查都会错位。
+  const rowSeats = [...mask.querySelectorAll('.result-row[data-seat]')]
+    .map((el) => seats.find((x) => x && x.seat === Number(el.dataset.seat)) || null)
     .filter(Boolean);
   const localLines = rowSeats
     .map((s) => {
       const v = ms[s.seat];
       if (v === undefined || v === null) return '';
       const chip = Number(v) * 10;
-      return `${s.name}：${v >= 0 ? '+' : ''}${v} 分 · ${chip >= 0 ? '+' : ''}${chip} 筹码`;
+      return `${esc(s.name)}：${v >= 0 ? '+' : ''}${v} 分 · ${chip >= 0 ? '+' : ''}${chip} 筹码`;
     })
     .filter(Boolean);
   let html = '';
@@ -2444,14 +2497,15 @@ function fillResultTotals(mask, room) {
       .join('')}`;
   }
   box.innerHTML = html;
-  const rowNames = rowSeats.map((s) => s.name);
   api('/api/rankings?game=guandan')
     .then((d) => {
+      // /api/rankings 当前不返回 user_id（见 platform/server.js），只能按 nickname 建索引；
+      // 重名无法区分，遗留给服务端加 id 后改为按座位 userId 查。此处对昵称做 esc 防注入。
       const byName = new Map((d.rankings || []).map((r) => [r.nickname, r.score]));
-      const histLines = rowNames
-        .map((n) => {
-          const sc = byName.get(n);
-          return sc === undefined ? '' : `${n}：${sc} 分`;
+      const histLines = rowSeats
+        .map((s) => {
+          const sc = byName.get(s.name);
+          return sc === undefined ? '' : `${esc(s.name)}：${sc} 分`;
         })
         .filter(Boolean);
       if (!histLines.length) return;

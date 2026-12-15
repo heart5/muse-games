@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { identify, canBeat } from './identify.js';
 import { buildDeck, RANKS, SUITS } from './rules.js';
+import { LEVEL_CARD_VALUE } from './evaluation.js';
 
 function card(suit, rank, dup = 0) {
   if (rank === '大') return { id: `joker_big_${dup}`, rank: '大', suit: '王', isJoker: true, isBig: true };
@@ -128,11 +129,20 @@ test('百搭乘炸弹：3张9 + 2张红桃级牌', () => {
   assert.equal(r.size, 5);
 });
 
-test('炸弹 power 用自然点数，级牌炸弹不应虚高', () => {
+// B1 规则口径（2026-12-15）：同点数炸弹比大小时，级牌炸按级牌大小排，
+// 不能按自然点数——否则「级牌=9 时 9 炸(9) 压不过 K 炸(13)」违反掼蛋规则。
+// 级牌牌力值沿用 evaluation.js 唯一出口 LEVEL_CARD_VALUE(=800)；
+// 普通炸仍用自然点数 RANKS.indexOf(rank)+2。该测试原为「级牌炸弹不应虚高」，
+// 属口径错误（genesis 397c10b 与旧 detectBomb 同源写入），今按规则修正。
+test('炸弹 power：普通炸用自然点数，级牌炸用级牌值（800）', () => {
   const bomb8 = identify([
     card('♠', '8', 0), card('♣', '8', 0), card('♦', '8', 0), card('♥', '8', 0),
   ], 'K');
-  assert.equal(bomb8.power, 8);    // RANKS.indexOf('8')+2 = 6+2 = 8
+  assert.equal(bomb8.power, 8);    // 普通炸：RANKS.indexOf('8')+2 = 8
+  const levelBomb9 = identify([
+    card('♠', '9', 0), card('♣', '9', 0), card('♦', '9', 0), card('♥', '9', 0),
+  ], '9');
+  assert.equal(levelBomb9.power, LEVEL_CARD_VALUE); // 级牌炸：按级牌排，不按自然点数 9
 });
 
 // ── 红桃级牌拼顺子 ──
@@ -374,16 +384,20 @@ test('同花顺压 5张炸弹', () => {
   assert.ok(!canBeat(bomb5, flush));
 });
 
-test('级牌炸 vs 普通炸：同张数比点数', () => {
+// B1 规则补正（2026-12-15）：此例旧断言「级牌 2 炸 power=2、A 炸压 2 炸」是
+// 与 B1 同源的口径错误——级牌炸必须按级牌大小参赛。级牌=2 时，2 炸高于 A 炸。
+// 与上面「级牌=9 时 9 炸压 K 炸」为同一规则的两个方向。
+test('级牌炸 vs 普通炸：同张数时级牌炸按级牌大小参赛（高于 A 炸）', () => {
   const lvlBomb = identify([
     card('♠', '2', 0), card('♣', '2', 0), card('♦', '2', 0), card('♥', '2', 0),
   ], '2');
   const aBomb = identify([
     card('♠', 'A', 0), card('♣', 'A', 0), card('♦', 'A', 0), card('♥', 'A', 0),
   ], '2');
-  assert.equal(lvlBomb.power, 2);   // 级牌自然值仍是 2
-  assert.equal(aBomb.power, 14);
-  assert.ok(canBeat(aBomb, lvlBomb), 'A 炸弹点数大于 2 炸弹');
+  assert.equal(lvlBomb.power, LEVEL_CARD_VALUE, '级牌炸 power 取级牌值 800');
+  assert.equal(aBomb.power, 14);          // 普通炸仍用自然点数
+  assert.ok(canBeat(lvlBomb, aBomb), '级牌炸应压过 A 炸');
+  assert.ok(!canBeat(aBomb, lvlBomb));
 });
 
 test('非同类牌型不能压', () => {

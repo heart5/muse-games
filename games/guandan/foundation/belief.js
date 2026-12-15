@@ -23,6 +23,30 @@ const DECAY_MILD = 0.6;       // 「拆了牌型」的权重衰减
 const MIN_ESS = 0.25;         // 有效粒子数比低于此值才重采样（避免每步都抖动）
 const FLOOR_W = 1e-6;         // 权重下限，防止单粒子归零后永远复活不了
 
+// ── 降级可观测 ────────────────────────────────────────────────
+// 信念是 L1 辅助信号，任何异常一律降级为中性，绝不打断决策（见 decision.js）。
+// 但「静默降级」不可接受：此处暴露进程内计数器，让 STATS/诊断可读 null 率与回退次数。
+// 字段：
+//   totalSamples  —— makeBeliefWorld 回调被调用的总次数
+//   nullSamples   —— 采样返回 null 的次数（信念不可用 → mcts 回退均匀采样）
+//   fallbacks     —— mcts.sampleWorld 实际回退均匀采样的次数（含 opts.beliefWorld 缺失）
+//   degradedFlags —— belief.degraded 被置位的次数
+//   stalePool     —— 粒子张数与真实不符而触发重采样的次数
+export const BELIEF_STATS = {
+  totalSamples: 0, nullSamples: 0, fallbacks: 0, degradedFlags: 0, stalePool: 0,
+};
+export function resetBeliefStats() {
+  BELIEF_STATS.totalSamples = 0;
+  BELIEF_STATS.nullSamples = 0;
+  BELIEF_STATS.fallbacks = 0;
+  BELIEF_STATS.degradedFlags = 0;
+  BELIEF_STATS.stalePool = 0;
+}
+export function getBeliefNullRate() {
+  return BELIEF_STATS.totalSamples > 0
+    ? BELIEF_STATS.nullSamples / BELIEF_STATS.totalSamples : 0;
+}
+
 // 点数 → 桶下标。0..12 = 2..A，13 = 小王，14 = 大王
 const RANK_LIST = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const NB = 15;
@@ -205,21 +229,36 @@ export function updateBelief(belief, game, lastAction) {
   const out = { observed: false, resampled: false, ess: 0, ms: 0 };
   if (!belief || belief.degraded) return out;
   if (!lastAction) return out;
+  belief.steps++;
 
-  // 我自己出牌：我没有自己的粒子（手牌已知），但其他家的粒子必须同步扣掉这些牌
-  // —— 从它们视角看，这些牌确实离开了所有人的手。
+  // ═══════════════════════════════════════════════════════════════
+  // L1 守恒不变式（本次重构的核心约束）：
+  //   每个非 owner 家的每个粒子，其 cnt 总和 == 该家真实剩余手牌张数。
+  //
+  // 为什么原实现破坏守恒：
+  //   · 粒子在 createBelief 时用 splitPool 从「未知池」无放回切分。
+  //     未知池 = buildDeck − history 中所有已出牌 − owner 手牌。
+  //   · 若座位 X 出了一手牌，这手牌在 X 出牌前**只属于 X 的手牌**，
+  //     不在其他家的粒子里（联合切分保证互斥）。
+  //   · 原实现却从「最多 3 家其他粒子 + 出牌方粒子」各扣一遍 →
+  //     其他家粒子凭空少牌，张数守恒被彻底破坏（实测 92% 座位条目张数错）。
+  //
+  // 正确做法：
+  //   · 出牌方：从自己的粒子里扣掉这手牌（它确实在这些粒子里）——张数随之减少，
+  //     正好匹配真实手牌的减少。若某粒子不含这手牌，说明该粒子与观测冲突：
+  //     强降权并「 Repair 」张数（移除等量其它牌），保持不变式。
+  //   · 其他家：**完全不动它们的粒子计数**。它们手里没有这手牌，
+  //     扣除只会凭空减张数。
+  //   · owner 出牌：owner 没有粒子；其他家粒子同样不应被扣。
+  //   · poolCnt 随出牌减少（这些牌离开未知池），供死粒子兜底重采样用。
+  // ═══════════════════════════════════════════════════════════════
+
+  const played = lastAction.action === 'play';
+  const need = cntOfCards(lastAction.cards || []);
+
+  // owner 出牌：owner 没有粒子；其他家粒子也不能扣（牌本就不在他们手里），
+  // 且 owner 的牌从不在未知池里 → poolCnt 不变。直接返回。
   if (lastAction.seat === belief.owner) {
-    if (lastAction.action === 'play') {
-      const need0 = cntOfCards(lastAction.cards || []);
-      for (const stv of Object.values(belief.seats)) {
-        for (const p of stv.particles) {
-          let ok = true;
-          for (let i = 0; i < NB; i++) { if (need0[i] > p.cnt[i]) { ok = false; break; } }
-          if (ok) { for (let i = 0; i < NB; i++) p.cnt[i] -= need0[i]; }
-          else p.w = Math.max(FLOOR_W, p.w * DECAY_STRONG);
-        }
-      }
-    }
     out.ms = Date.now() - t0;
     return out;
   }
@@ -228,50 +267,32 @@ export function updateBelief(belief, game, lastAction) {
   if (!st) return out;
 
   const level = game.level;
-  const prevInfo = lastAction.prevInfo ?? null;
+  // prevInfo：优先用动作自带的当时牌面快照，避免用当前 lastPlay 误判 pass
+  const prevInfo = lastAction.prevInfo ?? lastAction.infoAtPass ?? null;
 
-  // ① 硬约束：出的牌必须在粒子里
-  //    粒子用「点数桶计数」而不是「牌 id 集合」——掼蛋两副牌里同点数同花色的两张
-  //    行为完全等价，计数足够且快得多。这里扣减该桶计数。
-  //
-  //    ⚠️ 关键：出牌方的粒子要扣掉这些牌，**其他家的粒子也必须扣**。
-  //    早先版本只扣出牌方自己，导致：桌面已经出了 60 张，其他家的粒子还认为
-  //    自己手里有开局那 27 张 —— 未知池缩到 21 张，粒子却要 27 张，
-  //    sampleWorldFromBelief 一律返回 null（实测中段 200/200 全 null）。
-  //    从别人视角看，「某家出了牌」同样意味着这些牌不在任何人手里。
-  let alive = 0;
-  const need = cntOfCards(lastAction.cards || []);
-  const played = lastAction.action !== 'pass';
-  for (const p of st.particles) {
-    if (!played) { alive++; continue; }
-    let ok = true;
-    for (let i = 0; i < NB; i++) {
-      if (need[i] > p.cnt[i]) { ok = false; break; }
-    }
-    if (!ok) { p.w = 0; continue; }     // 硬约束违例 = 这个粒子不可能，权重归零
-    for (let i = 0; i < NB; i++) p.cnt[i] -= need[i];
-    alive++;
-  }
-
-  // ①b 其他家的粒子同步扣掉这些牌（它们确实离开了所有人的手牌）。
-  //     若某粒子本就没有这么多该点数，说明它已经不可信 → 权重衰减而非删。
+  // ① 硬约束：从出牌方自己的粒子里扣掉这手牌（pass 不扣牌，只走软似然）。
+  //    若粒子不含足够张数 → 与观测冲突：强降权 + Repair 张数（保持守恒）。
   if (played) {
-    for (const [sStr, ost] of Object.entries(belief.seats)) {
-      const os = Number(sStr);
-      if (os === lastAction.seat || os === belief.owner) continue;
-      for (const p of ost.particles) {
-        let ok = true;
-        for (let i = 0; i < NB; i++) {
-          if (need[i] > p.cnt[i]) { ok = false; break; }
-        }
-        if (ok) {
-          for (let i = 0; i < NB; i++) p.cnt[i] -= need[i];
-        } else {
-          // 不可能有这么多张还能出：这个粒子与观测冲突，强降权（不硬删）
-          p.w = Math.max(FLOOR_W, p.w * DECAY_STRONG);
-        }
+    for (const p of st.particles) {
+      let ok = true;
+      for (let i = 0; i < NB; i++) { if (need[i] > p.cnt[i]) { ok = false; break; } }
+      if (ok) {
+        for (let i = 0; i < NB; i++) p.cnt[i] -= need[i];
+      } else {
+        // 冲突粒子：降权到下限，同时移除等量牌（从张数最多的桶开始），
+        // 确保粒子总张数 == 出牌方真实剩余（守恒不变式）。
+        repairCount(p, (lastAction.cards || []).length);
+        p.w = FLOOR_W;
       }
     }
+  }
+
+  // ①b（修复）：其他家粒子**不动**。它们从未持有这些牌。
+  // 原实现在这里对最多 3 家各扣一遍，是守恒破坏的根因。
+
+  // ①c poolCnt 随出牌减少：这些牌离开未知池。
+  if (played && need) {
+    for (let i = 0; i < NB; i++) belief.poolCnt[i] = Math.max(0, belief.poolCnt[i] - need[i]);
   }
 
   // ② 软似然：不删粒子，只衰减权重
@@ -281,21 +302,18 @@ export function updateBelief(belief, game, lastAction) {
 
     if (lastAction.action === 'pass' && prevInfo) {
       // 「能压不压」：粒子里有能压的牌却选择过 → 该粒子不太可能
-      // 但过牌是常态（留大牌 / 让队友 / 省炸弹），所以只衰减不删
       if (canBeatInParticle(p, prevInfo, level, belief)) f *= DECAY_STRONG;
-      else f *= 1.05;                    // 确实压不住 → 略微提权，符合「过牌」常态
+      else f *= 1.05;
     } else if (lastAction.action === 'play' && lastAction.info) {
-      // 「拆了牌型」：手里本来凑得出炸弹/三张，却出了一张单牌 → 降权
       const info = lastAction.info;
       if (info.type === 'single' && (lastAction.cards || []).length === 1) {
         const b = bucketOf(lastAction.cards[0]);
-        // 衰减是「出牌后」的计数：若该桶还剩 ≥1，说明手里原本至少 2 张（拆了对子）
         if (p.cnt[b] >= 1) f *= 0.85;
-        if (p.cnt[b] >= 2) f *= 0.85;    // 原本 3 张以上还拆单，更反常
+        if (p.cnt[b] >= 2) f *= 0.85;
       }
       if (info.type === 'pair') {
         const b = bucketOf(lastAction.cards[0]);
-        if (p.cnt[b] >= 2) f *= 0.8;     // 手里还有 ≥2 张同点，可能拆了炸弹
+        if (p.cnt[b] >= 2) f *= 0.8;
       }
     }
     p.w = Math.max(FLOOR_W, p.w * f);
@@ -306,29 +324,61 @@ export function updateBelief(belief, game, lastAction) {
   out.ess = ess;
   out.observed = true;
 
-  // 【L0 时钟修复 2026-12-06】原来这里还有一个「本轮 update 耗时 < 5ms」的时钟闸门：
-  // 机器忙/闲会改变是否重采样，粒子轨迹随之分叉，下游 MCTS 采样世界也不同，
-  // 同 seed 结果不可复现。该闸门正常机器上几乎恒真（update 本身 <1ms），
-  // 去掉它 = 把「机器忙不忙」从决策输入里剔除，不是放宽也不是收紧。
   if (ess < st.particles.length * MIN_ESS) {
     systematicResample(st, belief.rng);
     out.resampled = true;
   }
 
-  // ④ 死粒子兜底：全部归零说明硬约束互相矛盾（例如进贡换牌），重置为均匀
+  // ④ 死粒子兜底：全部归零说明硬约束互相矛盾（例如进贡换牌），重置为均匀。
+  //    修复：不再 `+ cardsLeftOf(lastAction)`——扣牌后粒子张数已等于真实剩余，
+  //    再加回等于重复计数（原 bug 之一）。
   if (st.particles.every((p) => p.w <= FLOOR_W)) {
-    const size = totalOf(st.particles[0].cnt) + cardsLeftOf(lastAction);
+    const size = totalOf(st.particles[0].cnt);
     const fresh = sampleParticles(belief.poolCnt, Math.max(0, size), st.particles.length, belief.rng);
     st.particles = fresh;
     out.resampled = true;
+    BELIEF_STATS.stalePool++;
+  }
+
+  // ⑤ 收尾自检：任何粒子张数与真实不符（理论上不应发生），强制 Repair。
+  //    这是守恒不变式的最后一道防线——宁可牺牲具体牌面，也要守住张数。
+  const realLeft = (game.hands[lastAction.seat] || []).length;
+  for (const p of st.particles) {
+    const n = totalOf(p.cnt);
+    if (n !== realLeft) { repairCountTo(p, realLeft); BELIEF_STATS.stalePool++; }
   }
 
   out.ms = Date.now() - t0;
   return out;
 }
 
-function cardsLeftOf(lastAction) {
-  return (lastAction.cards || []).length;
+/**
+ * 从粒子中移除 k 张牌（从张数最多的桶开始），用于冲突粒子的张数修复。
+ * 不检查牌是否「该被移除」——冲突粒子已被降权，具体牌面无关紧要。
+ */
+function repairCount(p, k) {
+  while (k > 0) {
+    let best = -1, bestN = 0;
+    for (let i = 0; i < NB; i++) if (p.cnt[i] > bestN) { bestN = p.cnt[i]; best = i; }
+    if (best < 0) break;
+    p.cnt[best]--; k--;
+  }
+}
+
+/** 把粒子总张数调整到 target：多则移除，少则从空桶补（保留池外牌的近似）。 */
+function repairCountTo(p, target) {
+  let n = totalOf(p.cnt);
+  while (n > target) {
+    let best = -1, bestN = 0;
+    for (let i = 0; i < NB; i++) if (p.cnt[i] > bestN) { bestN = p.cnt[i]; best = i; }
+    if (best < 0) break;
+    p.cnt[best]--; n--;
+  }
+  while (n < target) {
+    let min = 0;
+    for (let i = 0; i < NB; i++) if (p.cnt[i] < p.cnt[min]) min = i;
+    p.cnt[min]++; n++;
+  }
 }
 
 function effectiveSampleSize(particles) {
@@ -489,6 +539,7 @@ export function beliefSummary(belief) {
  * @returns {null|{hands:Object, sizes:Object}} null = 信念不可用，调用方回退均匀采样
  */
 export function sampleWorldFromBelief(belief, poolFn, seat) {
+  // 可观测：每次进入采样都计数；任何 null 返回都算一次降级（由 makeBeliefWorld 包装统一计）。
   if (!belief || belief.degraded) return null;
   const others = Object.keys(belief.seats).map(Number).filter((s) => s !== seat);
   if (!others.length) return null;
@@ -584,5 +635,11 @@ export function makeBeliefWorld(belief, game, seat) {
     cachedPool = buildDeck().filter((c) => !gone.has(c.id) && !mine.has(c.id));
     return cachedPool;
   };
-  return () => sampleWorldFromBelief(belief, poolFn, seat);
+  // 可观测包装：每次采样计入 totalSamples，null 计入 nullSamples（降级率可读取）。
+  return () => {
+    BELIEF_STATS.totalSamples++;
+    const w = sampleWorldFromBelief(belief, poolFn, seat);
+    if (!w) BELIEF_STATS.nullSamples++;
+    return w;
+  };
 }

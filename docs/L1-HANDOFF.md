@@ -80,13 +80,13 @@ DSH_CLUSTER_LAN=0 node $DSH --root /root/workspace/MUSE/guandan/muse-games \
 
 **SSH 直连**（走 Clash 代理会 Broken pipe）：
 ```bash
-ssh -o ProxyCommand=none -p 12403 -i ~/.ssh/id_ed25519 baiyefeng@149.30.242.156 '...'
+ssh -o ProxyCommand=none -p 12403 -i ~/.ssh/id_ed25519 baiyefeng@<主机别名> '...'
 ```
 
 **同步文件**：
 ```bash
 git ls-files -z | tar --null -czf - -T - | ssh -o ProxyCommand=none -p 12403 \
-  -i ~/.ssh/id_ed25519 baiyefeng@149.30.242.156 \
+  -i ~/.ssh/id_ed25519 baiyefeng@<主机别名> \
   'cd /home/baiyefeng/Codebase/muse-games && tar xzf -'
 ```
 
@@ -127,7 +127,7 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 | `ai_mcts.js` | `mctsBudget` 时间预算让同 seed 随负载漂移 | `resolveBudgetMs(v)`：默认 `Infinity`（固定世界数），仅 `GD_MCTS_TIME_BUDGET=1` 时恢复旧行为 |
 
 - 纯 `out.ms = Date.now()-t0` 之类**只记统计不影响决策**的读时钟可以保留。
-- 自检 `tools/_verify_det.mjs` 验证「同 seed 连跑两次结果一致」；跑得很慢（分钟级），别当快速门禁。
+- 自检 `tools/check_determinism.mjs` 验证「同 seed 连跑两次结果一致」；跑得很慢（分钟级），别当快速门禁。
 - **验证脚本的坑**：`game` 对象含闭包/RNG 函数，**不能 `structuredClone`**（DataCloneError）。要比较两条路径，用「同 seed + 同动作序列重建两份局」或「同一局对象交错调用」，别直接深拷贝。
 - 全局探针（`ai_mcts.js` 的 `IS_STATS`、`belief` 跨局状态）随局推进单调增长：对局级比较必须两条独立对局走同一条探针轨迹，不要在中间插决策级比较。
 
@@ -144,7 +144,7 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 | 轴 | 位置 | 现状 |
 |---|---|---|
 | 智力 strength | `ai.js` CFG 五档 | ✅ 已生效 |
-| 引擎 engine | `engines/index.js` registry | ✅ v1磐石(搜索,默认) / v2谋定(知识,实验) / v3潜渊(学习,灰度) |
+| 引擎 engine | `engines/index.js` registry | ✅ v1磐石(搜索,默认) / v2谋定(知识,实验) / v3潜渊(学习,保留但不建议启用：400 对 A/B 44.8% 显著负向，见 `reports/v3-ab-final-1215.md`) |
 | 风格 style | `capabilities.js` STYLE_PRESETS | ✅ 通道全线打通（内核→决策→平台→前端）；**conservative 已填值**（`bombFloor:0.8, noise:0.16`，362 条真人样本校准，L1-4）；balanced 恒等 `{}`；aggressive 仍空占位（数据不足，拒绝猜值）→ 线上 conservative 与另外两者不同 |
 
 - `capabilities.js` 的 `resolveStyleKnobs(style)`：balanced→`{}`（恒等），未知值回退 balanced 且按值只 warn 一次；返回新对象不与预设共享引用；**任何脏值都不抛错**（L1-3 加固，决策热路径）。

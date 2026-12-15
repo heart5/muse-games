@@ -17,6 +17,8 @@ import { setRng } from '../../foundation/rng.js';
 import { buildDeck } from '../../rules.js';
 import { powerOf } from '../../evaluation.js';
 import { play as gamePlay, PHASE } from '../../game.js';
+import { BELIEF_STATS, getBeliefNullRate } from '../../foundation/belief.js';
+export { getBeliefNullRate };   // 透出给诊断/测试读取降级率
 // 注：绝对估值网络（value model）路线已被 A/B 实测判死（67.5%→25%），
 // 模型文件已 disabled；本模块不再保留任何 value 估值分支，rollout 始终走满步数 + payoff。
 
@@ -99,6 +101,10 @@ export function sampleWorld(game, seat, rng, opts = {}) {
     if (w) {
       return w;
     }
+    // 可观测：信念采样降级为 null → 回退均匀采样必须被计数（不再静默）。
+    BELIEF_STATS.fallbacks++;
+  } else {
+    // 无 beliefWorld 的正常路径不记降级（本来就用均匀采样，不是「回退」）。
   }
   const pool = unknownPool(game, seat).slice();
   // Fisher-Yates

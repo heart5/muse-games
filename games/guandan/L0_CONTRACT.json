@@ -16,8 +16,8 @@
     "games/guandan/identify.js": {
       "level": "P-2",
       "role": "牌型识别（67/67 门禁）",
-      "sha256": "2878665509b967cd203f82d0ec157b9b25b1f98295af47e852f89ee3f67f9888",
-      "note": "2026-12-10：detectTriplePair 去 Map 顺序依赖 + 三带对规则补正；identify 单测 58→64→67。"
+      "sha256": "5e3b317baa958e3558194789dc4f36ea295b8a456b407bcd9a4650dc2f44ac7a",
+      "note": "2026-12-15 B1-B4 硬错修复：级牌炸按级牌值、炸弹张数优先、连对百搭补新对/拒王、钢板拒 joker；identify.test.js 仍 67/67，新增回归在 l0rules_identify.test.js。"
     },
     "games/guandan/actions.js": {
       "level": "P-2",
@@ -37,12 +37,14 @@
     "games/guandan/game.js": {
       "level": "P-2",
       "role": "对局状态机（规则层核心）",
-      "sha256": "55dd50e5a420d739d83dad6543b2e377259886c0a07b735881b80e63c54a83e3"
+      "sha256": "b60dbcf95eb129a89aa11d0f8a986dc9976b7e7f9e5176f7b16cf48cf495824b",
+      "note": "2026-12-15 B5/B6：还贡透传 t.given 做大小校验；play() 按 id 回查真实牌对象识别/记史。"
     },
     "games/guandan/tribute.js": {
       "level": "P-2",
       "role": "L0 共享贡还规则（策略已抽到 capabilities/tribute_strategy.js 能力积木）",
-      "sha256": "45f47314b195a71a94ebef2905fc911b0f76eaeb0f06b26783c3fa8aa822e722"
+      "sha256": "4c24da96a13c7b6616d26f5ba5792f57fcbb24a8d950d7f68f627b915b06b808",
+      "note": "2026-12-15 B5：validateTribute 增加 given 参数，还贡须严格小于所收贡牌。"
     },
     "tools/bc_runtime.mjs": {
       "level": "P-2",
@@ -75,8 +77,8 @@
     "games/guandan/foundation/belief.js": {
       "level": "P-1",
       "role": "L0 概率事实推断（无 v1 偏好）",
-      "sha256": "b8a7baeb83259d0666d8923f0a37723f855c7d0c29bc3835cacdca415946d673",
-      "note": "2026-12-10 引擎解耦重构：从 ai.js 原样迁出，函数体逐字节不变。（2026-12-14 belief-ess 开关实验已中性退役，代码逐字节还原，哈希不变。）"
+      "sha256": "f79828234016a0e85e7e8743a4817e1dce78ebb85123f9a84db4a34347f12d67",
+      "note": "2026-12-15 L1 信念层重构：守恒不变式（粒子张数==真实剩余）、去 ①b/owner 跨家扣牌、poolCnt 随出牌更新、BELIEF_STATS 降级可观测、pass prevInfo 用当时快照、死粒子兜底不再重复加张数。其余 13 个文件不动。"
     }
   }
 }
