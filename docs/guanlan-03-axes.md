@@ -15,7 +15,7 @@
 
 ## 二、引擎轴（engine）
 
-**状态（2026-12-11，HEAD d7ed1e2）：v1 磐石（搜索，默认）/ v2 谋定（自有底座+共享 MCTS，已上线）。**
+**状态（2026-12-15，HEAD 见交接卡）：v1 磐石（搜索，默认）/ v2 谋定（自有底座+共享 MCTS）/ v3 潜渊（guandan-rl 学习，灰度）。**
 
 - v1：搜索驱动，成熟稳定，生产默认引擎。决策核心 `engines/v1/decision.js`，
   注入自有 policy 复用 `shared/mcts.js`（tier4/5）。
@@ -25,12 +25,21 @@
   `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层消融。原 `engines/v1/compat.js` 临时桥已删。
   强度链：纯底座 vs v1 45.6% → 注入 MCTS 后相对底座 53.4%，合成 vs v1 约 48.6%；速度代价约 4.7×。
   MCTS 全解见 `guanlan-08-mcts.md`。
+- v3：**潜渊 Abyss（guandan-rl 学习型，2026-12-15 上线灰度）**。单步出牌走 HTTP 调 HCX 常驻
+  决策服务 `gd_decide_server.py:7101`（systemd 用户服务 `gd-decide.service` 托管，崩溃自愈/开机自启）。
+  引擎文件 `engines/v3.js`（同步 decide + worker 桥接）+ `engines/v3_worker.js`（HTTP 客户端）；
+  环境变量 `GD_DECIDE_PORT`/`GD_DECIDE_URL`；`sanitizeMove` 双校验（identify + canBeat）；
+  进贡还贡回退 v2 内置；服务无响应 6s 超时回退 pass。用户可选：前端平铺三选（默认 v1）+
+  平台 `get_engines` 消息 + `sanitizeEngineId` 白名单。详见 `reports/guandan-rl-v3-engine-1215.md`。
+  **注意区分**：此处 `v3` 与历史「v3net」（2026-12-07 判死的 BC 引擎，registry 已注销）**不是一回事**，
+  v3net 的 registry id 是 `v3net`，勿因编号相近混淆。
 - 已删除：v3net（registry 注销，代码存 `legacy/pre-genesis` tag）；
   旧内核 `ai.js`/`ai_mcts.js`/`belief.js`/`endgame.js`/`engines/v1.js`（2435 行）已清，能力上移 foundation/shared。
 - **v4（case/反事实推理）已否决**（2026-12-07）：用 382 条生产真人样本验证「同类局面反复犯同类错」，
   全特征口径重复率仅 **5.5%**（门槛 30%），分歧行 8.8%。原因不是样本不足而是**结构性障碍**——
   case 库要求「同 seed 同局面 ≥3 案例」，但每局只有 19 个决策点，扩局数不会增加同局内样本。
-  详见 `reports/game-platform-and-delivery.md`。**不要再提「做第三引擎」，除非前提改变。**
+  详见 `reports/game-platform-and-delivery.md`。**「第三引擎」的否决仅针对 v4 case/反事实方向，
+  不适用于 2026-12-15 上线的 v3 学习型引擎（那是新方向、新前提）。**
 - 统一接口：`decideWith(id, game, seat, tier, styleKnobs)` / `decideWithAxes(...,strength,style)`。
 
 ## 三、风格轴（style）
@@ -105,8 +114,10 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
 
 ## 六、下一步
 
-- **引擎轴（2026-12-11 已完成）**：v2 自有底座+共享 MCTS 已上线，无遗留删除项。
-  可选优化：缓存 v2 底座的 `estimateHands` 缩小约 4.7× 速度差（未做，待立项）。
+- **引擎轴（2026-12-11 v2 已完成；2026-12-15 v3 已上线灰度）**：v2 自有底座+共享 MCTS 已上线，
+  v3 潜渊（guandan-rl 学习型）已上线灰度（用户可选、默认 v1）。
+  可选优化：缓存 v2 底座的 `estimateHands` 缩小约 4.7× 速度差（未做，待立项）；
+  v3 灰度观察项：决策延迟、胜率、回退率埋点（未做）。
 - **风格轴**：若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B。
 - **风格进 rollout（C 阶段，2026-12-14 关闭）**：受控 A/B（`GD_STYLE_ROLLOUT`）集群 400 对
   49.4%（395:405）CI[45.9,52.8] 跨 50% → 中性/inconclusive，未证收益、不放宽治理 §七；

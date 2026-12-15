@@ -14,12 +14,12 @@
 |---|---|---|---|
 | P-1 受保护核心 | `games/guandan/foundation/{rng,enumeration,endgame,belief}.js`（L0 客观底座） | 不再"绝不可改"；两引擎共用、对 v1 零 import，是回归价值最高的客观能力底座 | 事前声明"已读，将改" → 评估 v1/v2 双向影响 → 同口径验证 → 更新 L0_CONTRACT |
 | P-2 共享服务 | `evaluation.js`、`rules.js`、`identify.js`、`actions.js`、`replay.js`、`capabilities.js`、`game.js`、`tribute.js`、`tools/bc_runtime.mjs`、`engines/index.js`（引擎注册表） | L0 唯一出口，全局转调 | 数值口径逐字等价验证 + identify 67/67；任何量纲变更须全局审计 |
-| P-3 普通（引擎文件，不在契约） | `engines/v1/{index,decision,ai_mcts}.js`、`engines/v2.js`、`engines/v2/{base,cfg,situ,compo,role,mlbel,featB35,tempo,topguard,trib}.js` | 引擎自有 A/B 门禁负责，不进 L0 契约；v1/v2 独立发展 | 走引擎自有 A/B 门禁；v2 档位表已归 `v2/cfg.js`、客观牌型属性+让权口径已归 `v2/objective.js`（2026-12-14 两次解耦，v2 生产源码对 `shared/decision_base.js` 零 import，改 v1 档位/让权不再影响 v2）；`v2/base.js:191` shouldYield 切 V2 口径 A/B 已判负退役（2026-12-14，等同 fix-yield-bomb 负向方向 46.1%/p=0.028），确认 v1 让权口径是有益配合、维持不变，不再追；两引擎彼此零 import、共享仅 foundation 客观底座 + mcts 搜索积木（策略各引擎注入）⇒ 彻底解耦达成 |
+| P-3 普通（引擎文件，不在契约） | `engines/v1/{index,decision,ai_mcts}.js`、`engines/v2.js`、`engines/v2/{base,cfg,situ,compo,role,mlbel,featB35,tempo,topguard,trib}.js`、`engines/v3.js`、`engines/v3_worker.js` | 引擎自有 A/B 门禁负责，不进 L0 契约；v1/v2/v3 独立发展 | 走引擎自有 A/B 门禁；v2 档位表已归 `v2/cfg.js`、客观牌型属性+让权口径已归 `v2/objective.js`（2026-12-14 两次解耦，v2 生产源码对 `shared/decision_base.js` 零 import，改 v1 档位/让权不再影响 v2）；`v2/base.js:191` shouldYield 切 V2 口径 A/B 已判负退役（2026-12-14，等同 fix-yield-bomb 负向方向 46.1%/p=0.028），确认 v1 让权口径是有益配合、维持不变，不再追；两引擎彼此零 import、共享仅 foundation 客观底座 + mcts 搜索积木（策略各引擎注入）⇒ 彻底解耦达成；**v3 潜渊（2026-12-15）**为 guandan-rl 学习型引擎（`engines/v3.js` + `v3_worker.js`，HTTP 调 HCX 常驻决策服务），同样不进契约、走引擎自有门禁（`tools/v3_e2e_check.mjs` 6 用例） |
 | P-3 普通 | 其余游戏/工具文件 | 常规开发 | 常规 code review + 门禁 |
 | 已删除 | `engines/v3net.js`、`tools/arena.mjs`、`tools/tier_arena.mjs`、`tools/legacy/ai_legacy.js` | R2/R3 重构移除 | 仅存于 tag `legacy/pre-genesis`；禁止复活 |
 
 > 引擎解耦重构后，L0 契约缩为 **14 个文件 = 原底座 10 项 + foundation 客观能力 4 项**，只锁基础设施
-> （`node tools/check_contract.mjs` 双端须 14/14）。v1/v2 引擎文件已全部移出契约，由引擎自有 A/B 门禁负责。新增 L0 模块请同步纳入契约。
+> （`node tools/check_contract.mjs` 双端须 14/14）。v1/v2/v3 引擎文件已全部移出契约，由引擎自有 A/B 门禁负责。新增 L0 模块请同步纳入契约。
 
 **旧表述作废**：`ai_mcts.js 冻结，绝不可改`、`ai.js/belief.js/endgame.js 本轮不改`——这些是特定阶段的施工约束，不是永久架构定律。L0-finish 报告中的表述仅描述当期施工范围，不代表后续禁令。
 

@@ -144,7 +144,7 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 | 轴 | 位置 | 现状 |
 |---|---|---|
 | 智力 strength | `ai.js` CFG 五档 | ✅ 已生效 |
-| 引擎 engine | `engines/index.js` registry | ✅ v1磐石(搜索,默认) / v2谋定(知识,实验) |
+| 引擎 engine | `engines/index.js` registry | ✅ v1磐石(搜索,默认) / v2谋定(知识,实验) / v3潜渊(学习,灰度) |
 | 风格 style | `capabilities.js` STYLE_PRESETS | ✅ 通道全线打通（内核→决策→平台→前端）；**conservative 已填值**（`bombFloor:0.8, noise:0.16`，362 条真人样本校准，L1-4）；balanced 恒等 `{}`；aggressive 仍空占位（数据不足，拒绝猜值）→ 线上 conservative 与另外两者不同 |
 
 - `capabilities.js` 的 `resolveStyleKnobs(style)`：balanced→`{}`（恒等），未知值回退 balanced 且按值只 warn 一次；返回新对象不与预设共享引用；**任何脏值都不抛错**（L1-3 加固，决策热路径）。
@@ -160,6 +160,16 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
   平台 `DEFAULT_ROOM_STYLE='aggressive'`（房间业务默认）。J3 断言守护，别"统一"。
 - 前端默认值同源：`publicState` 四分支下发 `defaultStyle`，前端不硬编码。
 - 自检：`check_style_axes.mjs` 29/29、`check_platform_style.mjs` 87/87（静态+E2E；P1-C 后含 K5 12/12）。
+- v3 潜渊（2026-12-15 上线）：guandan-rl 深度强化学习引擎，单步出牌走 HTTP 调 HCX 常驻决策服务
+  （`gd_decide_server.py:7101`，systemd 用户服务 `gd-decide.service` 托管，崩溃自愈/开机自启）。
+  **不是**「三轴」的 v3net（那是 2026-12-07 判死的 BC 引擎，registry 已注销，勿混）。关键点：
+  - 引擎文件 `engines/v3.js`（同步 decide，worker 桥接）+ `engines/v3_worker.js`（HTTP 客户端）；
+  - 环境变量：`GD_DECIDE_PORT`（默认 7101）、`GD_DECIDE_URL`（默认 /decide）；
+  - `sanitizeMove` 双校验：identify 可识别 + canBeat 能压过上一手（info 缺失时 identify 补算）；
+  - 进贡/还贡阶段回退 v2 内置（`aiTributeCard` 本地）；
+  - 用户可选：前端 `public/app.js` AI_ENGINES 平铺三选（默认仍 v1）；平台 `get_engines` 消息 +
+    `lobby.js sanitizeEngineId` 白名单校验（非法 id 回退 v1）。
+  - 决策服务无响应时 worker 超时 6s，decide 回退 pass（不阻塞、不抛错）。
 - v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），
   实际跑 tier2 启发式 + 残局求解 + 贡还策略。env `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层做消融。
 - v2 阶段二新增两层（2026-12-10，均**默认关**，待 A/B 校准）：

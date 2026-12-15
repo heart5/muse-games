@@ -1,0 +1,211 @@
+// Guandan-RL v3「潜渊 Abyss」——学习型引擎（guandan-rl 接入，P0 最小可用）。
+//
+// 与 v1（搜索驱动）/ v2（知识驱动）的根本差异：v3 是**深度强化学习引擎**，
+// 决策由 guandan-rl 的 neural network（guandan-medium.pt）给出，对规则对手
+// 实测胜率 91%（50 副=100 局）。
+//
+// 架构：v3 不包含任何模型/推理代码，而是**经 HTTP 调 HCX 上的常驻决策服务**
+// （tools/gd_decide_server.py，端口 7101）。v3 引擎只负责：
+//   1. 牌编码双向映射（本平台牌对象 ↔ guandan-rl card_type 整数）
+//   2. 局面序列化（game → HTTP 请求）
+//   3. 同步 HTTP 桥接（worker + Atomics.wait，不改引擎接口）
+//   4. 规则适配（拒绝 guandan-rl 可能打出的本平台非法牌型 → 回退 v2）
+//
+// 关键约束（变更 B 灰度的安全边界）：
+//   - 只处理「出牌阶段」决策；进贡/还贡阶段回退内置 aiTributeCard（不改策略）
+//   - 跟牌场景传 last_move（服务端用 classify_cards 反推 kind/key，零手写映射）
+//   - 规则差异 2（纯百搭对三带二）在本层用 identify() 校验拦截，非法即回退
+//   - HTTP 失败/超时一律回退 v2（兜底，绝不因网络问题让 AI 卡死或出错）
+import { Worker } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
+import { RANKS, SUITS } from '../rules.js';
+import { identify, canBeat } from '../identify.js';
+import { PHASE, aiTributeCard } from '../game.js';
+import { decide as v2Decide } from './v2.js';
+
+export const id = 'v3';
+export const name = '潜渊 Abyss';
+export const meta = Object.freeze({
+  id,
+  name,
+  label: 'Guandan-RL v3 (guandan-rl)',
+  core: 'guandan-rl 深度强化学习引擎（HTTP 调 HCX gd_decide_server.py:7101）',
+  capabilities: ['deep-rl', 'neural-policy', 'guandan-rl'],
+  baseline: '对规则对手 91% 胜率（50 副=100 局）',
+  frozen: false,
+});
+
+// ── 牌编码：本平台牌对象 ↔ guandan-rl card_type ──────────────────────────
+// card_type = rank*4 + suit；rank 0..12（0=2, 8=10, 9=J, 10=Q, 11=K, 12=A）；suit 0..3（♠♥♣♦）；52=小王 53=大王
+const SUIT_INDEX = { '♠': 0, '♥': 1, '♣': 2, '♦': 3 };
+
+function cardToType(card, level) {
+  if (card.isJoker) return card.isBig ? 53 : 52;
+  const r = RANKS.indexOf(card.rank);
+  const s = SUIT_INDEX[card.suit];
+  if (r < 0 || s === undefined) return -1;
+  return r * 4 + s;
+}
+
+// 从 hand（牌对象数组）里按 card_type 找回对应牌对象（两副牌有重复，按实例计数）
+function typeToCards(types, hand) {
+  // 建立 card_type → 剩余牌对象 的映射（同 card_type 的牌按出现顺序）
+  const byType = new Map();
+  for (const c of hand) {
+    const t = cardToType(c, levelOfHand);
+    if (t < 0) continue;
+    if (!byType.has(t)) byType.set(t, []);
+    byType.get(t).push(c);
+  }
+  const out = [];
+  const used = new Map(); // card_type → 已用次数
+  for (const t of types) {
+    const list = byType.get(t) || [];
+    const idx = used.get(t) || 0;
+    if (idx < list.length) {
+      out.push(list[idx]);
+      used.set(t, idx + 1);
+    }
+  }
+  return out;
+}
+
+// levelOfHand：临时变量，供 typeToCards 里 cardToType 用（见 decide 里赋值）
+let levelOfHand = '2';
+
+// ── 同步 HTTP 桥接 ────────────────────────────────────────────────────────
+// worker 懒初始化（首次 decide 才创建，避免模块加载副作用），
+// 主线程 Atomics.wait 同步阻塞等结果（见 v3_worker.js）。
+const SAB_SIZE = 4 + 4096; // offset(1个Int32) + 结果字节(最多4KB)
+
+const GD_DECIDE_PORT = Number(process.env.GD_DECIDE_PORT || 7101);
+const GD_DECIDE_URL = process.env.GD_DECIDE_URL || '/decide';
+// 多机集群：决策服务在 HCX:7101，其它节点需经公网地址连过去。
+// 默认 127.0.0.1 保持本地/生产单机逐字节等价；只有显式设 GD_DECIDE_HOST 才改写目标。
+const GD_DECIDE_HOST = process.env.GD_DECIDE_HOST || '127.0.0.1';
+
+let worker = null;
+let sab = null;
+
+function ensureWorker() {
+  if (worker) return;
+  sab = new SharedArrayBuffer(SAB_SIZE * 4);
+  worker = new Worker(fileURLToPath(new URL('./v3_worker.js', import.meta.url)));
+}
+
+// 同步 HTTP 调用：返回 { move:[kind,key,cards] } 或 null（失败/超时）
+function syncDecide(payload) {
+  ensureWorker();
+  const view = new Int32Array(sab);
+  view[0] = 0; // 清零结果长度
+  worker.postMessage({ sab, offset: 0, url: GD_DECIDE_URL, port: GD_DECIDE_PORT, host: GD_DECIDE_HOST, payload });
+  const ok = Atomics.wait(view, 0, 0, 6000); // 最多等 6s（正常 ~32ms）
+  const n = view[0];
+  if (ok === 'timed-out' || n <= 0) return null;
+  const bytes = new Uint8Array(sab, 4 * 4, n);
+  try {
+    return JSON.parse(Buffer.from(bytes).toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// ── 局面序列化 ────────────────────────────────────────────────────────────
+function levelToInt(level) {
+  return RANKS.indexOf(level); // '2'→0 ... 'A'→12
+}
+
+function gameToPayload(game, seat) {
+  const levelInt = levelToInt(game.level);
+  if (levelInt < 0) return null;
+  const hands = [0, 1, 2, 3].map((p) => {
+    const h = game.hands[p] || [];
+    return h.map((c) => cardToType(c, game.level)).filter((t) => t >= 0);
+  });
+  // last：上一手牌（若有且不是自己领出）
+  let last = null;
+  if (game.lastPlay && game.lastPlaySeat !== seat && game.lastPlay.cards?.length) {
+    last = game.lastPlay.cards.map((c) => cardToType(c, game.level)).filter((t) => t >= 0);
+  }
+  return {
+    level: levelInt,
+    current: seat,
+    hands,
+    last,
+  };
+}
+
+// ── 规则适配：校验 guandan-rl 返回的牌在本平台是否合法 ────────────────────
+// 差异 2：guandan-rl 允许「三同张 + 两张红桃级牌(百搭)」作三带二，本平台不支持。
+// 这里用本平台 identify() 校验：返回的牌必须能被识别、且与上一手同型/压得过。
+function sanitizeMove(game, seat, move) {
+  if (!move || !Array.isArray(move) || move.length < 3) return null;
+  const [kind, key, cards] = move;
+  // kind=0 是 pass（过牌），合法
+  if (kind === 0) return { action: 'pass' };
+  if (!Array.isArray(cards) || cards.length === 0) return null;
+
+  const hand = game.hands[seat] || [];
+  const myCards = typeToCards(cards, hand);
+  // 找不回的牌（编码映射失败）→ 回退
+  if (myCards.length !== cards.length) return null;
+
+  // 本平台 identify 校验
+  let info;
+  try {
+    info = identify(myCards, game.level);
+  } catch {
+    return null;
+  }
+  if (!info) return null; // 本平台不认这个牌型（含纯百搭对三带二）→ 回退
+
+  // 跟牌校验：必须能压过上一手（防御性兜底，guandan-rl 正常不会给出压不过的牌）
+  let prevInfo = game.lastPlay && game.lastPlaySeat !== seat ? game.lastPlay.info : null;
+  if (game.lastPlay && game.lastPlaySeat !== seat && !prevInfo && game.lastPlay.cards?.length) {
+    // 上一手 info 缺失（异常）→ 用本平台 identify 补算，保证 canBeat 仍生效
+    try { prevInfo = identify(game.lastPlay.cards, game.level); } catch { prevInfo = null; }
+  }
+  if (prevInfo && !canBeat(info, prevInfo)) return null; // 压不过 → 回退
+
+  return { action: 'play', cards: myCards, info };
+}
+
+// ── 统一决策接口 ──────────────────────────────────────────────────────────
+export function decide(game, seat, tier = 2, styleKnobs) {
+  // 1) 进贡/还贡阶段：不接 guandan-rl，回退内置（与 v1 行为一致，策略不变）
+  if (game.phase === PHASE.TRIBUTE && game.tributeTask && game.tributeTask.from === seat) {
+    const card = aiTributeCard(game, seat);
+    if (card) return { action: 'tribute', card, reason: '进贡强制交最大牌（v3 不接贡还策略）' };
+  }
+
+  // 2) 非出牌阶段：直接回退 v2
+  if (game.phase !== PHASE.PLAYING) {
+    return v2Decide(game, seat, tier, styleKnobs);
+  }
+
+  // 3) 出牌阶段：走 guandan-rl HTTP 决策
+  levelOfHand = game.level;
+  const payload = gameToPayload(game, seat);
+  if (!payload) return v2Decide(game, seat, tier, styleKnobs);
+
+  let result = null;
+  try {
+    result = syncDecide(payload);
+  } catch {
+    result = null;
+  }
+
+  if (result && result.move) {
+    const mv = sanitizeMove(game, seat, result.move);
+    if (mv) return mv; // 合法动作（play/pass）
+    // 非法动作（规则差异 2 等）→ 回退 v2
+  }
+
+  // 4) HTTP 失败/超时/非法 → 回退 v2（兜底）
+  return v2Decide(game, seat, tier, styleKnobs);
+}
+
+// 贡还阶段专用口：v3 不接策略，返回 null → ws.js 走内置 aiTributeCard
+export function decideTribute(game, seat) {
+  return null;
+}

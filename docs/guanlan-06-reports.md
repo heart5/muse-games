@@ -23,6 +23,7 @@
 | `reports/v2-cfg-decoupling-1214.md` | v2 专属档位表解耦（纯重构，零行为变化） | 新增 `engines/v2/cfg.js`（CFG/tierCfg/effectiveCfg 逐字快照自 shared/decision_base.js:18-64），v2.js/base.js import 改指 v2 本地表；双树哈希 13 项全一致 + 16/16 门禁 + 12/12 确定性 ⇒ 改 v1 档位不再影响 v2；遗留 base.js:188 shouldYield 仍指 v1 口径待独立 A/B |
 | `reports/v2-yield-switch-1214.md` | v2 MCTS 让权口径切换 A/B → 判负退役 | 门控期默认逐字节等价（digest b823ae23…）+ 差异探针证实非死开关；前置信号本机不可行（tier4 单决策≈6.2s、120 局需数小时），依据历史同类 fix-yield-bomb 负向定论（46.1%, p=0.028）lead 拍板不上集群、判负退役；删 flag 门控、policy.shouldYield 回退 v1 口径（本次净改动 0），账本转 retired+evidence、flag 移出权威清单；结论「v2 保持 v1 让权口径是有益配合」 |
 | `reports/v2-objective-decoupling-1214.md` | 两引擎彻底解耦 · v2 客观属性自有化 | v2/base.js 从 shared/decision_base.js import 的 3 符号（TYPE_HARDNESS/isBombType/shouldYieldToPartner）快照到新 v2/objective.js；base.test.js 的 effectiveCfg 改指 v2/cfg.js。mcts.js 早已不反向依赖 decision_base，无需改。v2 生产源码对 decision_base 零 import，该文件变 v1 独占；三符号语义全等 + 双树轨迹 SHA 7cb2fe34… 一致 + 16/16/14/14/12/12 门禁全绿；代价：shouldYield 两份快照不再自动同步 |
+| `reports/guandan-rl-v3-engine-1215.md` | **v3 潜渊（guandan-rl 学习型引擎）上线** | 引入 guandan-rl 作第四引擎 `engines/v3.js` + `v3_worker.js`（HTTP 调 HCX 常驻决策服务 :7101，systemd `gd-decide.service` 托管）；`sanitizeMove` 双校验（identify+canBeat）；用户可选（前端平铺三选默认 v1 + 平台 `get_engines`/`sanitizeEngineId` 白名单）；生产部署 6/6 端到端 + 契约 14/14 + 模块 16/16。附带报告：`guandan-rl-rule-diff-1215.md`（规则对齐）、`guandan-rl-hcx-preview-1215.md`（HCX 预演）、`guandan-rl-adapter-prototype-1215.md`（最小原型）、`v3-design-1215.md`（设计）、`v3-calibration-probe-1215.md`（校准探测） |
 
 ### 集群（dsh-cluster）
 

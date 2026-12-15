@@ -48,7 +48,7 @@
 
 | 方向 | 判定 | 依据 |
 |---|---|---|
-| 第三引擎 v4（case/反事实） | **否决**（2026-12-07） | 真人样本全特征重复率 5.5% vs 30% 门槛；结构性障碍非样本不足 |
+| 第三引擎 v4（case/反事实） | **否决**（2026-12-07） | 真人样本全特征重复率 5.5% vs 30% 门槛；结构性障碍非样本不足。**注：此否决仅限 v4 case 方向，不适用于 2026-12-15 上线的 v3 潜渊（guandan-rl 学习型，新方向）** |
 | v3net（神经网络） | **判死**（R2 重构） | registry 注销，仅存 `legacy/pre-genesis` tag |
 
 详见 `reports/game-platform-and-delivery.md`。
@@ -68,3 +68,8 @@ v1/v2 引擎文件全部移出契约、由引擎自有 A/B 门禁负责，遵循
 `engines/v1/compat.js` 临时桥已删，v2 零 v1 决策依赖。强度链：纯底座 45.6% → 注入 MCTS 53.4%
 （相对底座），合成 vs v1 约 48.6%；速度代价约 4.7×。生产已 pull 到 d7ed1e2、端到端 20/20。
 MCTS 全解见 [08 MCTS 讲透](guanlan-08-mcts.md)。若要做 aggressive，需刻意激进打法样本另做采集。
+**v3 潜渊已上线（2026-12-15，guandan-rl 学习型引擎，灰度可选）**：单步出牌走 HTTP 调 HCX 常驻决策服务
+（`gd_decide_server.py:7101`，systemd 用户服务 `gd-decide.service` 托管，崩溃自愈/开机自启）。引擎
+`engines/v3.js` + `engines/v3_worker.js`；用户可选（前端平铺三选、默认 v1；平台 `get_engines` +
+`sanitizeEngineId` 白名单）；生产部署 6/6 端到端 + 契约 14/14 + 模块 16/16。详见
+[guandan-rl-v3-engine-1215.md](../reports/guandan-rl-v3-engine-1215.md)。

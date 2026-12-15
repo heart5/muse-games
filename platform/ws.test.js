@@ -376,6 +376,43 @@ test('WS watch_room 拒绝在座玩家和不存在的房间', async () => {
   wsSafeClose(pws);
 });
 
+test('WS get_engines 返回 v1/v2/v3 三引擎', async () => {
+  const ws = await connect(makeUser('u_engines'));
+  const p = onceMessage(ws);
+  ws.send(JSON.stringify({ type: 'get_engines' }));
+  const msg = await p;
+  assert.equal(msg.type, 'engines', '应返回 engines 消息');
+  assert.ok(Array.isArray(msg.engines), 'engines 应是数组');
+  const ids = msg.engines.map((e) => e.id);
+  assert.ok(ids.includes('v1'), '应含 v1');
+  assert.ok(ids.includes('v2'), '应含 v2');
+  assert.ok(ids.includes('v3'), '应含 v3（guandan-rl 潜渊）');
+  ws.close();
+});
+
+test('WS create_room aiEngine=v3 → 房间 aiEngine 生效；非法 id 回退 v1', async () => {
+  const uid = makeUser('u_eng_sel');
+  const ws = await connect(uid);
+  const c = collect(ws);
+
+  // 合法 v3：房间应落到 v3
+  c.send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'v3' });
+  await c.until(() => c.log.some((m) => m.type === 'room_created'), 5000, 'room_created');
+  const rid = c.log.find((m) => m.type === 'room_created').roomId;
+  const room = lobby.get(rid);
+  assert.equal(room.engine, 'v3', '合法 v3 应生效');
+  assert.equal(room.publicState(uid).aiEngine, 'v3', 'publicState 应暴露 v3');
+
+  // 非法 id：应回退 v1，不抛错
+  c.send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'not-an-engine' });
+  await c.until(() => c.log.filter((m) => m.type === 'room_created').length >= 2, 5000, '第二间房');
+  const rid2 = c.log.filter((m) => m.type === 'room_created')[1].roomId;
+  const room2 = lobby.get(rid2);
+  assert.equal(room2.engine, 'v1', '非法引擎 id 应回退 v1');
+
+  wsSafeClose(ws);
+});
+
 test.after(() => {
   try { wss.close(); } catch {}
   try { server.close(); } catch {}

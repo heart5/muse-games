@@ -626,6 +626,7 @@ if (!AI_TIERS.some((t) => t.id === aiTier)) aiTier = 4;
 const AI_ENGINES = [
   { id: 'v1', name: '磐石 v1', desc: 'IS-MCTS + 启发式候选（当前稳定版）' },
   { id: 'v2', name: '谋定 v2', desc: '知识驱动：态势+贡还策略+残局求解（实验版）' },
+  { id: 'v3', name: '潜渊 v3', desc: 'guandan-rl 深度强化学习（实验版）' },
 ];
 let aiEngine = localStorage.getItem('aiEngine') || 'v1';
 if (!AI_ENGINES.some((e) => e.id === aiEngine)) aiEngine = 'v1';

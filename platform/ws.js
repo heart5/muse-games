@@ -3,7 +3,7 @@ import { WebSocketServer } from 'ws';
 import { verifyToken } from './auth.js';
 import { Lobby, DEFAULT_ROOM_STYLE } from './lobby.js';
 import { avatarChar } from './account.js';
-import { play, PHASE, submitTribute, aiTributeCard, decideWith, decideWithAxes, getEngine, normalizeStyle, identify } from '../games/guandan/index.js';
+import { play, PHASE, submitTribute, aiTributeCard, decideWith, decideWithAxes, getEngine, listEngines, normalizeStyle, identify } from '../games/guandan/index.js';
 import { captureSuggestion, captureHumanAction, cancelCapture } from './style_capture.js';
 import { snapshotDecisionContext, packDecisionContext } from '../games/guandan/decision_context.js';
 import { performance } from 'node:perf_hooks';
@@ -227,6 +227,11 @@ function handleMessage(ws, msg) {
 
       case 'list_rooms':
         send(ws, { type: 'rooms', rooms: lobby.list(ws.userId) });
+        break;
+
+      // 列出可选的 AI 引擎（v1/v2/v3），供客户端在创建房间/改设置时展示与选择。
+      case 'get_engines':
+        send(ws, { type: 'engines', engines: listEngines() });
         break;
 
       // 只读参观：只看进行中的牌局实况，绝不亮任何人的手牌。

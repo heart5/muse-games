@@ -1,5 +1,5 @@
 // 大厅与房间管理
-import { createGame, play, PHASE } from '../games/guandan/index.js';
+import { createGame, play, PHASE, listEngines } from '../games/guandan/index.js';
 import db from './db.js';
 import { snapshotRoom, restoreRoom } from './suspend.js';
 
@@ -33,6 +33,13 @@ const AI_NAMES = {
 
 // 掼蛋级数序列
 export const LEVEL_SEQ = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+
+// 合法 AI 引擎 id 白名单（与 games/guandan/engines 注册表同源，此处缓存一次避免每房间重复 listEngines）
+const VALID_ENGINE_IDS = new Set(listEngines().map((e) => e.id));
+// 引擎 id 校验：非法/未知 id 回退默认 'v1'（安全兜底，客户端应通过 get_engines 拿合法列表）
+export function sanitizeEngineId(id) {
+  return typeof id === 'string' && VALID_ENGINE_IDS.has(id) ? id : 'v1';
+}
 export function levelIndex(lv) {
   const i = LEVEL_SEQ.indexOf(String(lv));
   return i < 0 ? 0 : i;
@@ -80,7 +87,7 @@ export class Room {
     this.hostId = host.id;
     this.level = level;            // 本局（一局）打的级数
     this.aiTier = Math.max(1, Math.min(5, Number(aiTier) || 4));
-    this.engine = typeof aiEngine === 'string' && aiEngine ? aiEngine : 'v1'; // AI 引擎 id（默认 v1 磐石）
+    this.engine = sanitizeEngineId(aiEngine); // AI 引擎 id（默认 v1 磐石；非法 id 回退 v1）
     this.aiStyle = AI_STYLES.includes(aiStyle) ? aiStyle : DEFAULT_ROOM_STYLE; // AI 风格偏好（展示/命名，强度由档位决定）
     // L1-3（C 方案）：托管时是否按房间风格出牌。默认关。
     // 关：真人回合建议 + 托管都用中立 tier5（decideWith）；
@@ -365,7 +372,8 @@ export class Room {
       if (n !== this.aiTier) { this.aiTier = n; changed = true; }
     }
     if (aiEngine !== undefined && typeof aiEngine === 'string' && aiEngine) {
-      if (aiEngine !== this.engine) { this.engine = aiEngine; changed = true; }
+      const eng = sanitizeEngineId(aiEngine);
+      if (eng !== this.engine) { this.engine = eng; changed = true; }
     }
     if (aiStyle !== undefined) {
       if (inGame) {

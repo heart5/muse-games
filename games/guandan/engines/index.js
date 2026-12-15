@@ -2,6 +2,8 @@
 // v1 磐石（搜索驱动，冻结基线）与 v2 谋定（知识驱动，P1）并列可选。
 import * as v1 from './v1/index.js';
 import * as v2 from './v2.js';
+// v3 潜渊：guandan-rl 学习型引擎（HTTP 调 HCX 常驻决策服务）。变更 B 灰度，默认不注册为默认引擎。
+import * as v3 from './v3.js';
 // R2 重构：v3net 已判死（治理简报 §28），注销 registry；代码仅在 legacy/pre-genesis tag 中留档。
 import { strengthToTier, resolveStyleKnobs } from '../capabilities.js';
 
@@ -15,9 +17,10 @@ export function registerEngine(mod) {
   return mod;
 }
 
-// 默认注册 v1，且是唯一默认引擎；v2 以实验版并列。
+// 默认注册 v1，且是唯一默认引擎；v2 以实验版并列，v3 为学习型引擎（灰度可选）。
 registerEngine(v1);
 registerEngine(v2);
+registerEngine(v3);
 export const DEFAULT_ENGINE = v1.id;
 
 export function getEngine(id = DEFAULT_ENGINE) {
