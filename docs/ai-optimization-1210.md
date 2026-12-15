@@ -94,18 +94,51 @@
 
 **五报告清单**：ai-survey / v2-decision-map / v2-capability-gap / decoupling-depgraph / decoupling-impact / ai-split-design（6 份）。
 
-## 七、重构施工进度（2026-12-10 20:5x 起）
+## 七、重构施工进度（2026-12-10 完成）
 
-**基线已锁定**：determinism 12/12 + 客观函数哈希 `99ee94df073a3f400497541062f7bdd8b38a078a9398aabf3ccecd3590700a41`（/tmp/before-*.json）。
+**基线已锁定**：determinism 12/12 + 客观函数哈希 `99ee94df073a3f400497541062f7bdd8b38a078a9398aabf3ccecd3590700a41`。
 
 分工串行执行（用户选「派子代理分工」，Lead 逐一审核）：
-1. ✅ 代理A foundation：建 games/guandan/foundation/{rng,enumeration,endgame,belief}.js。Lead 复验哈希一致、foundation 对 v1 零 import、写入范围干净。
-2. 🔄 代理B v1决策层：建 engines/v1/{index,decision,ai_mcts,compat}.js。compat.js 是 v2 借 decide 的唯一妥协桥。
-3. ⏳ 代理C v2+注册表：v2.js import 改指 foundation + compat；v2/*.js 改 enumeration；engines/index.js 改注册路径。
-4. ⏳ Lead：59 条 import（tools/platform）+ check_style_axes:424 + CFG/RNG 单例验证 + 契约 20→22 + 账本 owner + 文档计数。
-5. ⏳ 全局验证 → 双端 commit-tree → 部署 → 落纸。
+1. ✅ 代理A foundation：games/guandan/foundation/{rng,enumeration,endgame,belief}.js。Lead 复验哈希一致、对 v1 零 import。
+2. ✅ 代理B v1决策层：engines/v1/{index,decision,ai_mcts,compat}.js。Lead 独立跑 36 组决策比对 mismatch=0。
+3. ✅ 代理C v2+注册表：v2.js 改指 foundation + compat；v2/*.js 改 enumeration；engines/index.js 改注册路径。代理自测 24/24 决策一致。
+4. ✅ Lead：批量改写 41 文件静态 import + 5 处动态 import + check_style_axes:424 源码扫描 + baseline hash 列表 + check_platform_style:565 K5 钩子；契约 20→14；账本 17 条 owner；文档 5 篇同步。
+5. ✅ 全局验证全部通过（见下）。
+6. ✅ 提交 `d56af3b`「refactor: 引擎解耦」，工作树干净。
+7. ⏳ 双端同步 + 部署（待用户确认）。
 
-**已知过渡风险**：阶段4前，tools 仍 import 旧 ai.js 的 CFG（单例）；改路径后必须确认 CFG 与新 decision.js 是同一对象，否则确定性崩。全局验证重点测此项。
+**零行为变化证据（全部实跑）**：
+- 客观函数快照哈希 `99ee94df…` 与基线逐字节一致
+- determinism 12/12 全字段一致；30 组 30/30 consistent
+- style_axes **29/29 通过**（含 F 组源码扫描改指 decision.js）
+- 契约 14/14、模块 16/16、experiments 严格校验通过、单测 89 个
+- 集群 worker 烟测 v1/v2 各 2 局 errs=0
+- 60 文件改动 180 插入/158 删除，绝大部分是 import 行
+
+**已知事实**：
+- style_axes 完整自检耗时约 12 分钟（proot 慢），不是死循环；串行跑门禁要留足时间。
+- 原内核文件（ai.js/ai_mcts.js/endgame.js/belief.js/engines/v1.js）保留原位不删——历史基准工具（endgame_bench/belief_bench/_eg2_bench/v3.mjs/check_platform_style 旧引用）仍在用。
+- v2 入口实际是 `engines/v2.js`（不是设计稿写的 v2/index.js），注册表指向 `./v2.js`。
+
+## 八、重构后的架构（当前事实）
+
+```
+games/guandan/
+├── foundation/{rng,enumeration,endgame,belief}.js   ← L0 客观底座（P-1，契约内）
+├── engines/
+│   ├── index.js        ← 注册表（契约内）
+│   ├── v1/{index,decision,ai_mcts,compat}.js  ← v1 磐石（不在契约）
+│   └── v2.js + v2/{situ,compo,role,mlbel,featB35,trib}.js ← v2 谋定（不在契约）
+├── [L0 底座] evaluation/rules/identify/actions/replay/capabilities/game/tribute
+└── L0_CONTRACT.json    ← 14 项，只锁基础设施
+```
+- 契约 14 = 原底座 10 + foundation 4。**v1/v2 引擎文件全部移出**，由引擎自有 A/B 门禁负责。
+- compat.js 是 v2 借 decide 的唯一桥，v2 长出自有决策核心后删除。
+
+## 九、下一步
+
+1. **部署确认**：重构已提交 dev（`d56af3b`），生产仍在 `9b39abb`。按 stepwise 纪律等用户明确说上线再走双端 commit-tree 同步 + 重启。
+2. **阶段二**：v2 决策独立——新建 tempo.js（炸弹时机）/ topguard.js（残局顶牌），断 compat 桥，然后复现错牌 + 集群 A/B。
 
 ## 六、错牌优化（重构完成后再做）
 
