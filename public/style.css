@@ -373,6 +373,13 @@ button.danger {
   vertical-align: middle; font-weight: 400;
 }
 
+/* 大厅：AI 引擎徽章（与档位并列，区分色凸显「用哪套算法」） */
+.room-engine {
+  display: inline-block; font-size: 11px; color: #bcd7ff;
+  background: #16283a; border-radius: 4px; padding: 1px 6px;
+  margin-left: 5px; vertical-align: middle; font-weight: 500;
+}
+
 /* 大厅：满员标记 */
 .room-full {
   display: inline-block; font-size: 11px; color: #d9c7a3;
@@ -617,6 +624,11 @@ button.danger {
   .rb-count b { font-size: 22px; }
   .rb-hint { font-size: 10px; padding: 2px 5px; }
   .rb-meta { font-size: 11px; }
+
+  /* 房间卡片：窄屏标题行徽章更紧凑，靠换行而非横向溢出 */
+  .room-item .title { line-height: 1.5; }
+  .room-tier, .room-engine { font-size: 10px; padding: 1px 5px; }
+  .room-engine { margin-left: 4px; }
 }
 
 /* ── 房间参观（只读实况）───────────────────────────── */

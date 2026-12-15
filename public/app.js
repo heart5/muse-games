@@ -902,11 +902,12 @@ function renderRooms(rooms) {
         // 满员时在标题旁给个提示，和按钮状态对应
         const fullTag = r.full && !r.mine ? '<span class="room-full">满</span>' : '';
         const tierName = AI_TIERS.find((t) => t.id === r.aiTier)?.name || '未知';
+        const engineName = AI_ENGINES.find((e) => e.id === r.aiEngine)?.name || r.aiEngine || 'v1';
         const aiCount = r.players - r.humans;
         return `
     <div class="room-item${r.mine ? ' mine' : ''}">
       <div class="info">
-        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} · <span class="room-tier">${tierName}</span>${mineTag}${fullTag}</div>
+        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} · <span class="room-tier">${tierName}</span><span class="room-engine">${engineName}</span>${mineTag}${fullTag}</div>
         <div class="meta">${statusText} · ${r.players}/4 人（真人 ${r.humans} · AI ${aiCount}）· 建桌 ${formatRoomAge(r.createdAt)}</div>
       </div>
       <button${btnData || ` data-join="${r.id}"${r.canResume ? ' data-resume="1"' : ''}`}${btnAttr}>${btnText}</button>
