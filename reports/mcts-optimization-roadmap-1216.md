@@ -5,6 +5,8 @@
 ## 一、结论先行
 
 1. **MCTS 已完成结构解耦**：方案 A 把 4 处引擎性格（payoff 六权、rolloutPolicy、blockOppLeftMax、topK）上移到 `DEFAULT_MCTS_PROFILE`，v1/v2 各持冻结 profile、默认逐字节等价。shared/mcts.js 现为纯客观算法积木，无反向依赖、无循环依赖（P-3 引擎积木，不在 L0 契约）。
+
+> **用户总纲补充（2026-12-16）**：v3 潜渊虽是派送（外包）代码，也必须像 v1/v2 一样纳入既有体系——复用底座、共享模块。**独立的是性格/策略，底座与公共设施必须共享**。这条与"三引擎独立发展"并不矛盾：解耦的是"怎么想"（各引擎性格），共享的是"用什么工具想"（L0 客观底座 + 共享模块）。v3 纳管方案另开评估（reports 后续 + v3-integrate 会话）。
 2. **旋钮微调已到边际尽头**：ABCD 四阶段中 A 完成、B 收尾——唯一正向旋钮 `maxSteps 80→40` 已采纳；topK<5 负向、topK>7 中性、worlds 12 中性、timeBudget 有意空白；C（风格进 rollout）49.4% 中性退役、D 各积木中性/负向退役。**别再重跑这些**。
 3. **两个 P1 中性是预期内的**：PASS_SAME_WORLD 修统计口径自洽、FIXED_BUDGET 修可复现性，都不必然改变棋力，用胜率 A/B 衡量本就不敏感。
 4. **本轮最重要的新发现——生产确实在墙钟预算路径上**：生产 systemd drop-in 设 `GD_MCTS_TIME_BUDGET=2000`（正数）+ `GD_V2_WORLDS=12`。故 P1-1 的确定性 bug（同 seed 跨负载采样世界数漂移）在生产**真实触发**，不是 no-op。它影响可复现性/复盘一致性，而非棋力。
@@ -60,8 +62,16 @@
 2. **P1-2 PASS_SAME_WORLD**：统计口径自洽，50.0% 中性，生产默认关即可，除非要消除"过/出不同世界"的逻辑瑕疵。
 > 两者都属"修可复现/口径"，非棋力；是否启用取决于治理要求，不取决于胜率。
 
-### P3 · v3 阶段2（需单独立项）
-把真实出牌历史喂给 RL：改 Rust `set_view`（py.rs:212/219 现强制清零 played/history）+ `gd_decide_server.py` + v3 `gameToPayload`（v3.js:118-136 现只发剩余手牌+上一手）。根因是模型 `encode_history` 吃历史序列却收到空历史 → 无端出大牌/压队友。工作量大、需重编译 _core 并重跑 400 对；让权补丁 37% 已证表层无效。
+### P3 · v3 纳管与阶段2（需单独立项）
+用户总纲：v3 虽为派送代码，须像 v1/v2 一样纳入体系（复用底座、共享模块；独立的是性格，共享的是工具）。只读评估（v3-integrate）结论：
+
+**v3 现状**：接口已统一（同 `engines/index.js` 工厂签名、复用 `identify`/`canBeat`/v2 兜底），registry 已登记、L0_CONTRACT 含 index.js。真正缺失：无专属单测、无 V3 profile/能力声明（风格轴对 RL 主路径实际无效）、未接 decision_base CFG、HTTP 桥接是 v3 私有协议。负向根因澄清：历史数据在 `game.history` 里**齐全**，断裂点是 v3 `gameToPayload`（v3.js:118-136）与 Python `set_view`（py.rs:212/219 强制清零）两处没传——是"v3 私有桥接没复用底座历史口径"，非 L0 缺能力。
+
+**A 类·结构性/默认等价（免 A/B，铁律15）**：A1 sanitizeMove 校验统一走 L0 evaluation/actions 口径；A2 v3 加冻结 profile 常量 + 能力声明（结构对齐 v1/v2，值取现有口径，不改决策）；A3 补 v3 专属单测（payload 往返、非法回退、超时回退 v2、同步接口签名）；A4 HTTP 桥接收敛为"出牌决策"单一积木 + 契约定性文档；A5 env/端口配置（GD_DECIDE_HOST/PORT/URL，默认 127.0.0.1:7101）进 L0 配置清单。
+
+**B 类·改行为（需默认关 flag + ≥400 对 A/B）**：B1（核心）阶段2 喂历史给 RL——改 Rust `set_view` 收 played/history + Python 透传 + v3 payload 补历史序列，根治无端出大牌/压队友；B2 让 styleKnobs 真正影响 RL 出牌；B3 用 L0 评价/枚举做 RL 候选后处理/预筛；B4 改超时回退目标/阈值。让权补丁 37% 已证伪，不做。
+
+**顺序**：先 A3/A1/A2/A5（快速"形似"体系 + 测试护栏）→ A4 定性 → 最后单独立项 B1（唯一能翻盘棋力，工作量大：Rust 重编 + 服务端 + 客户端 + A/B）。**保留同步外观**：不得让平台感知异步（ws.js "界面亮着=托管打出"不变量）。
 
 ## 六、推荐的下一步（请主控/用户拍板）
 

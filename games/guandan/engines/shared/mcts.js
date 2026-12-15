@@ -13,11 +13,11 @@
 //   · 收益信号用「我离走完还差几手」（estimateHands），而非「这手牌大不大」
 
 import { enumeratePlays, estimateHands } from '../../foundation/enumeration.js';
-import { setRng } from '../../foundation/rng.js';
 import { buildDeck } from '../../rules.js';
 import { powerOf } from '../../evaluation.js';
 import { play as gamePlay, PHASE } from '../../game.js';
 import { BELIEF_STATS, getBeliefNullRate } from '../../foundation/belief.js';
+import { normalizeMctsProfile } from './mcts_profile_schema.js';
 export { getBeliefNullRate };   // 透出给诊断/测试读取降级率
 // 注：绝对估值网络（value model）路线已被 A/B 实测判死（67.5%→25%），
 // 模型文件已 disabled；本模块不再保留任何 value 估值分支，rollout 始终走满步数 + payoff。
@@ -48,16 +48,25 @@ export const DEFAULT_MCTS_PROFILE = Object.freeze({
   topK: 5,
 });
 
+// ── 机制默认常量表（P0 ·「机制非性格」）────────────────────────────────
+// 与上面的 DEFAULT_MCTS_PROFILE 严格区分：profile 是「怎么想/怎么评价」的引擎
+// 性格（可注入、可调）；下表是搜索机制的固定口径（世界数/步数/种子/非法候选
+// 惩罚），不属于性格、不对外注入。逐项等于原先散落的写死字面值 → 替换后
+// 逐字节等价。
+const MECH_DEFAULTS = Object.freeze({
+  worlds: 50,        // 采样世界数（mctsRank / evalPass 的 ??50）
+  maxSteps: 40,      // rollout 步数上限（mctsRank / evalPass 的 ??40；rollout 签名默认也统一为此值）
+  seed: 20261130,    // 默认 PRNG 种子（??20261130）
+  illegalScore: -1000, // 非法候选/无法评估时的收益惩罚（-1000）
+});
+
 // 把调用方传入的 profile 与默认表逐段合并；只接受已知键，缺省项落回
 // 逐字节等价的默认口径。profile 不必完整（可只覆盖其中一段）。
 function resolveProfile(profile) {
-  if (!profile || typeof profile !== 'object') return DEFAULT_MCTS_PROFILE;
-  return {
-    payoff: { ...DEFAULT_MCTS_PROFILE.payoff, ...(profile.payoff || {}) },
-    rolloutPolicy: profile.rolloutPolicy ?? DEFAULT_MCTS_PROFILE.rolloutPolicy,
-    blockOppLeftMax: profile.blockOppLeftMax ?? DEFAULT_MCTS_PROFILE.blockOppLeftMax,
-    topK: profile.topK ?? DEFAULT_MCTS_PROFILE.topK,
-  };
+  // P0 schema 校验：合法 profile 原样使用（对 DEFAULT/v1/v2 为恒等变换 → 逐字节等价），
+  // 非法字段（rolloutPolicy 非法串 / topK 非正整数 / payoff 非有限数 / block 负或非整数）
+  // 单独回退默认。校验器定义在 mcts_profile_schema.js，默认表由本模块注入。
+  return normalizeMctsProfile(profile, DEFAULT_MCTS_PROFILE);
 }
 
 // 注：原 seedCfgFor(tier) 从 decision_base 取 CFG，属能力层对引擎配置表的反向依赖；
@@ -110,15 +119,31 @@ export function unknownPool(game, seat) {
   return fullDeck().filter((c) => !gone.has(c.id) && !mine.has(c.id));
 }
 
+// ── env knob 集中（P0 · 2026-12-16）──────────────────────────────────
+// 四个 env 直读点（LEAD_TOPK / PASS_SAME_WORLD / TIME_BUDGET / FIXED_BUDGET）
+// 统一从这里读取。默认参数 env = process.env → 与改动前逐字节等价；
+// 调用方可传自定义 env 对象，便于单测直接验证解析口径（免子进程隔离）。
+// 注意：解析逻辑逐字保留原读取点的口径，只把「从哪读」集中，不改任何判定。
+function resolveEnvConfig(env = process.env) {
+  const rawTopK = env.GD_MCTS_LEAD_TOPK;
+  const nTopK = rawTopK ? Number(rawTopK) : 0;
+  const leadTopK = Number.isInteger(nTopK) && nTopK > 0 ? nTopK : 0;
+  return {
+    leadTopK,
+    passSameWorld: env.GD_MCTS_PASS_SAME_WORLD === '1',
+    timeBudgetRaw: env.GD_MCTS_TIME_BUDGET,
+    fixedBudget: env.GD_MCTS_FIXED_BUDGET === '1',
+  };
+}
+// 单测/调试用导出：默认仍读 process.env，不改变任何生产路径。
+export { resolveEnvConfig };
+
 /**
- * 【性能 A】领出候选剪枝档位：每次调用动态读 process.env（治理 §11.1(c)）。
+ * 【性能 A】领出候选剪枝档位：每次调用动态读 env（治理 §11.1(c)）。
  * 默认 0 = 不剪枝（旧行为逐字节不变）；正整数 = 只评估「张数最多的前 N 个」候选。
  */
 function resolveLeadTopK() {
-  const raw = process.env.GD_MCTS_LEAD_TOPK;
-  if (!raw) return 0;
-  const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+  return resolveEnvConfig().leadTopK;
 }
 
 /**
@@ -130,7 +155,7 @@ function resolveLeadTopK() {
  * 每次决策读 env（per-decision），供 mirror-seed A/B 按座位切值。
  */
 function resolvePassSameWorld() {
-  return process.env.GD_MCTS_PASS_SAME_WORLD === '1';
+  return resolveEnvConfig().passSameWorld;
 }
 
 /**
@@ -228,7 +253,7 @@ export function setBudgetOverrideMs(ms) {
 }
 export function getBudgetOverrideMs() { return BUDGET_OVERRIDE_MS; }
 function resolveBudgetMs(v) {
-  const raw = process.env.GD_MCTS_TIME_BUDGET;
+  const raw = resolveEnvConfig().timeBudgetRaw;
   // 在线覆盖优先：env 提供启动基线，管理钩子可在进程内临时调值而不重启；
   // 覆盖值清空（setBudgetOverrideMs(null)）后立即回到 env 基线。
   if (BUDGET_OVERRIDE_MS !== null) return BUDGET_OVERRIDE_MS;
@@ -253,7 +278,7 @@ function resolveBudgetMs(v) {
 const MS_PER_EVAL = 4;
 function resolveFixedBudgetEvals(budgetMs) {
   if (budgetMs === Infinity || !Number.isFinite(budgetMs) || budgetMs <= 0) return Infinity;
-  if (process.env.GD_MCTS_FIXED_BUDGET !== '1') return Infinity; // flag 关：不启用固定计数
+  if (!resolveEnvConfig().fixedBudget) return Infinity; // flag 关：不启用固定计数
   return Math.max(1, Math.floor(budgetMs / MS_PER_EVAL));
 }
 
@@ -395,16 +420,11 @@ export function cheapMove(g, seat, shouldYield = null, blockOppLeftMax = DEFAULT
     const quick = fastFollow(hand, g.level, prev);
     if (quick) {
       const partner = (seat + 2) % 4;
-      const oppLeft = Math.min(
-        (g.hands[(seat + 1) % 4] || []).length,
-        (g.hands[(seat + 3) % 4] || []).length
-      );
       const prevSeat = g.lastPlaySeat;
       if (prevSeat === partner && shouldYield) {
         const y = shouldYield(g, seat, quick);
         if (y.pass) return { action: 'pass' };
       }
-      void oppLeft;
       return { action: 'play', cards: quick };
     }
     if (prev.type === 'single' || prev.type === 'pair' || prev.type === 'triple') {
@@ -559,7 +579,7 @@ export function payoff(g, seat, profile = null) {
 /**
  * 在给定世界里从当前局面跑到结束（或步数上限），返回最终收益
  */
-export function rollout(g, seat, maxSteps = 80, policy = null, rolloutPolicy = DEFAULT_MCTS_PROFILE.rolloutPolicy, shouldYield = null, profile = null) {
+export function rollout(g, seat, maxSteps = MECH_DEFAULTS.maxSteps, policy = null, rolloutPolicy = DEFAULT_MCTS_PROFILE.rolloutPolicy, shouldYield = null, profile = null, injectedPayoffFn = null) {
   // 绝对估值路线已判死：始终打满步数（未分胜负）后走 payoff，无 value 融合。
   const prof = resolveProfile(profile);
   const blockOppLeftMax = prof.blockOppLeftMax;
@@ -579,7 +599,8 @@ export function rollout(g, seat, maxSteps = 80, policy = null, rolloutPolicy = D
     if (res.finished || Object.keys(g.finishRank || {}).length > 0) break;
   }
 
-  return payoff(g, seat, profile);
+  // P0 可插拔插槽：默认 payoffFn = 本模块 payoff（逐字节等价）；由调用方经 opts 注入。
+  return (injectedPayoffFn ?? payoff)(g, seat, profile);
 }
 
 function cardPower(c, level) {
@@ -600,8 +621,8 @@ function cardPower(c, level) {
  */
 export function mctsRank(game, seat, cands, opts = {}) {
   const profile = resolveProfile(opts.profile);
-  const nWorlds = opts.worlds ?? 50;
-  const maxSteps = opts.maxSteps ?? 40;
+  const nWorlds = opts.worlds ?? MECH_DEFAULTS.worlds;
+  const maxSteps = opts.maxSteps ?? MECH_DEFAULTS.maxSteps;
   // 【L0 时钟修复 2026-12-06】时间预算 = 机器负载输入，同 seed 结果会随机器忙闲漂移。
   // 默认关闭（Infinity = 固定世界数）→ 完全可复现；需回退旧行为时显式设置
   // GD_MCTS_TIME_BUDGET=1（任何进程都生效，线上兜底用；离线工具/自检/对打台勿设）。
@@ -610,7 +631,7 @@ export function mctsRank(game, seat, cands, opts = {}) {
   // 【P1 固定预算】flag 开：把毫秒预算换算成固定的 world×candidate 评估计数上限；
   // flag 关（默认）：fixedCap=Infinity → budgetHit 走原 Date.now() 墙钟比较，逐字节等价。
   const fixedCap = resolveFixedBudgetEvals(budgetMs);
-  const rng = makeRng(opts.seed ?? 20261130);
+  const rng = makeRng(opts.seed ?? MECH_DEFAULTS.seed);
   const shouldYield = opts.policy?.shouldYield || null;
   // 【P1-2】flag 开时收集本轮采样世界，挂在返回数组上供 evalPass 复用
   //（与 worldsUsed 同模式）。flag 关时 result.sampleWorlds 为 undefined，
@@ -636,19 +657,21 @@ export function mctsRank(game, seat, cands, opts = {}) {
       const g = forkWorld(game, seat, world);
       // 我先出这个候选
       const r = gamePlay(g, seat, c.cards, 'play');
-      if (!r.ok) { c.mctsScore += -1000; c.mctsN++; continue; }
+      if (!r.ok) { c.mctsScore += MECH_DEFAULTS.illegalScore; c.mctsN++; continue; }
       let sc;
       if (r.finished) {
         sc = profile.payoff.rankFirst;              // 一手走完 = 最好（默认 100 = 逐字节等价）
       } else {
-        sc = rollout(g, seat, maxSteps, opts.policy, opts.rolloutPolicy ?? profile.rolloutPolicy, shouldYield, opts.profile);   // 继续 rollout
+        // P0 可插拔插槽：默认 rolloutFn=rollout / payoffFn=payoff（经 rollout 末行），逐字节等价。
+        const rolloutFn = opts.rolloutFn ?? rollout;
+        sc = rolloutFn(g, seat, maxSteps, opts.policy, opts.rolloutPolicy ?? profile.rolloutPolicy, shouldYield, opts.profile, opts.payoffFn ?? null);   // 继续 rollout
       }
       c.mctsScore += sc;
       c.mctsN++;
     }
   }
 
-  for (const c of result) c.mctsScore = c.mctsN ? c.mctsScore / c.mctsN : -1000;
+  for (const c of result) c.mctsScore = c.mctsN ? c.mctsScore / c.mctsN : MECH_DEFAULTS.illegalScore;
   result.worldsUsed = used;
   if (worldsOut) result.sampleWorlds = worldsOut;
   return result;
@@ -772,7 +795,9 @@ export function decideMCTS(game, seat, opts = {}) {
   // flag 关：ranked.sampleWorlds 为 undefined → evalPass 走旧异或种子世界。
   const ranked = mctsRank(game, seat, presorted, opts);
   ranked.sort((a, b) => b.mctsScore - a.mctsScore);
-  const passed = evalPass(game, seat, opts, ranked.sampleWorlds);
+  // P0 可插拔插槽：passEvaluator 默认 = evalPass（逐字节等价）。
+  const passEvaluator = opts.passEvaluator ?? evalPass;
+  const passed = passEvaluator(game, seat, opts, ranked.sampleWorlds);
   if (passed.score > ranked[0].mctsScore) {
     return { action: 'pass', source: 'mcts-pass' };
   }
@@ -786,14 +811,14 @@ export function decideMCTS(game, seat, opts = {}) {
  */
 export function evalPass(game, seat, opts = {}, worlds = null) {
   const shouldYield = opts.policy?.shouldYield || null;
-  const nWorlds = opts.worlds ?? 50;
-  const maxSteps = opts.maxSteps ?? 40;
+  const nWorlds = opts.worlds ?? MECH_DEFAULTS.worlds;
+  const maxSteps = opts.maxSteps ?? MECH_DEFAULTS.maxSteps;
   const budgetMs = resolveBudgetMs(opts.timeBudgetMs);
   const deadline = Date.now() + budgetMs;
   // 【P1 固定预算】evalPass 按 world 计数（每次循环 1 个 world×pass 评估）；
   // flag 关（默认）：fixedCap=Infinity → 走原 Date.now() 墙钟比较，逐字节等价。
   const fixedCap = resolveFixedBudgetEvals(budgetMs);
-  const rng = makeRng((opts.seed ?? 20261130) ^ 0x9e3779b9);
+  const rng = makeRng((opts.seed ?? MECH_DEFAULTS.seed) ^ 0x9e3779b9);
   let sum = 0, n = 0, evals = 0;
   const budgetHit = () => fixedCap !== Infinity
     ? evals >= fixedCap
@@ -805,9 +830,10 @@ export function evalPass(game, seat, opts = {}, worlds = null) {
     const world = (worlds && k < worlds.length) ? worlds[k] : sampleWorld(game, seat, rng, opts);
     const g = forkWorld(game, seat, world);
     const r = gamePlay(g, seat, null, 'pass');
-    if (!r.ok) { sum += -1000; n++; continue; }
-    sum += rollout(g, seat, maxSteps, opts.policy, opts.rolloutPolicy ?? resolveProfile(opts.profile).rolloutPolicy, shouldYield, opts.profile);
+    if (!r.ok) { sum += MECH_DEFAULTS.illegalScore; n++; continue; }
+    const rolloutFn = opts.rolloutFn ?? rollout;
+    sum += rolloutFn(g, seat, maxSteps, opts.policy, opts.rolloutPolicy ?? resolveProfile(opts.profile).rolloutPolicy, shouldYield, opts.profile, opts.payoffFn ?? null);
     n++;
   }
-  return { score: n ? sum / n : -1000, n };
+  return { score: n ? sum / n : MECH_DEFAULTS.illegalScore, n };
 }

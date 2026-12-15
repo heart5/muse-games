@@ -74,7 +74,7 @@ let origReady = false;
 function ensureOrig() {
   if (origReady) return;
   const src = readFileSync(MCTS, 'utf8');
-  const needle = "function resolvePassSameWorld() {\n  return process.env.GD_MCTS_PASS_SAME_WORLD === '1';\n}";
+  const needle = "function resolvePassSameWorld() {\n  return resolveEnvConfig().passSameWorld;\n}";
   assert.ok(src.includes(needle), '找到 flag 读取函数');
   const orig = src.replace(needle, 'function resolvePassSameWorld() { return false; }');
   writeFileSync(ORIG, orig);
