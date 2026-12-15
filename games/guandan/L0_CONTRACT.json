@@ -43,8 +43,8 @@
     "games/guandan/tribute.js": {
       "level": "P-2",
       "role": "L0 共享贡还规则（策略已抽到 capabilities/tribute_strategy.js 能力积木）",
-      "sha256": "35c19e4865d053232b7f045cbab74c15da26100677e6b9205b78552ac235900c",
-      "note": "2026-12-16 B5 修：还贡 given 比较由 naturalValue（王→0 致死锁）改为 cardValue 统一量纲；错误文案王映射为小王/大王（rankLabel）。"
+      "sha256": "fb0bd9b87c01fd7b7dd3de39af806a1ad1b29690699178efbda9d8a4d459fd95",
+      "note": "2026-12-16 B5 修：还贡 given 比较由 naturalValue（王→0 致死锁）改为 cardValue 统一量纲；错误文案王映射为小王/大王（rankLabel）；顺手修正 NV 注释（王=0 非 20/21）。"
     },
     "tools/bc_runtime.mjs": {
       "level": "P-2",

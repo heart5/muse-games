@@ -18,7 +18,7 @@ import { naturalValue, cardValue } from './rules.js';
 // chooseTributeAction，必须显式 import，否则 v2 还贡抛 ReferenceError 静默卡死。
 import { chooseTributeAction } from './capabilities/tribute_strategy.js';
 
-const NV = (c) => naturalValue(c); // 2→2 ... A→14，小王 20 大王 21
+const NV = (c) => naturalValue(c); // 顺子量纲：2→2 ... A→14，王→0（见 evaluation.js:43）；不可用于贡还比大小
 
 // 错误文案：把王的单字 rank 映射为可读文案（其它牌保持原 rank）。导出仅供测试口径核对。
 export const rankLabel = (rank) => (rank === '大' ? '大王' : rank === '小' ? '小王' : rank);
