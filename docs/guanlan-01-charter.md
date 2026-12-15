@@ -43,7 +43,7 @@ flowchart TD
 | 轴 | 英文 | 控制什么 | 当前状态 |
 |---|---|---|---|
 | 智力 | strength | 搜索深度、信念、残局求解（1–5 档） | ✅ 已生效 |
-| 引擎 | engine | v1 磐石（搜索）/ v2 谋定（知识，实验）；v4 case 路线已否决 | ✅ 可用 |
+| 引擎 | engine | v1 磐石（搜索，默认）/ v2 谋定（知识，实验）/ v3 潜渊（guandan-rl 学习，灰度）；v4 case 路线已否决 | ✅ 可用 |
 | 风格 | style | 6 个旋钮覆盖 CFG（保守/激进/均衡） | ✅ 通道打通，conservative 已填值 |
 
 **正交性判据**：三轴任一变化不应导致其他两轴的语义改变。
@@ -57,7 +57,7 @@ flowchart TD
 |---|---|---|
 | P-1 核心 | `foundation/{rng,enumeration,endgame,belief}.js`（L0 客观底座） | 事前声明 → 备份 → 同口径 A/B（≥400 局/配对镜像/空对照/归属自检）→ 双端门禁 → 更新契约 |
 | P-2 共享 | `evaluation.js` / `rules.js` / `identify.js` / `capabilities.js` 等 | 逐字等价验证 + identify 67/67；量纲变更全局审计 |
-| P-3 引擎（不在契约） | `engines/v1/*` / `engines/v2.js` / `engines/v2/*` | 引擎解耦重构后移出 L0 契约，由引擎自有 A/B 门禁负责 |
+| P-3 引擎（不在契约） | `engines/v1/*` / `engines/v2.js` / `engines/v2/*` / `engines/v3.js` / `engines/v3_worker.js` | 引擎解耦重构后移出 L0 契约，由引擎自有 A/B 门禁负责 |
 | P-3 普通 | 其余 | 常规 review + 门禁 |
 
 **铁律要点**（完整版见治理 §三）：

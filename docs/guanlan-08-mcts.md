@@ -19,7 +19,9 @@
 
 ## 1. 它在引擎里的位置：共享积木，两个大脑
 
-两个引擎**共用同一个 MCTS 积木**（`engines/shared/mcts.js`，零 v1 依赖），但各自注入自己的策略：
+两个引擎**共用同一个 MCTS 积木**（`engines/shared/mcts.js`，零 v1 依赖），但各自注入自己的策略。
+> 注：2026-12-15 上线的 v3 潜渊（guandan-rl 学习型）**不走 MCTS**（神经网络直出单步决策，经 HTTP 调
+> HCX 常驻服务），故不在本手册覆盖范围内；本手册的「两个引擎」指 v1/v2。
 
 ```mermaid
 flowchart LR
