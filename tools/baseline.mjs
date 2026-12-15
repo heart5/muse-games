@@ -7,6 +7,11 @@
 // 口径：调用集群调度器（mctsBudget=1e9 + 配对镜像 + 归属自检均由
 // arena_core.mjs / eval_core.mjs 保证），输出 tier 胜率 / 局数 / err / 代码 hash / 耗时。
 //
+// 断言局数口径（2026-12-15 修正）：局数 < 120 只做冒烟、不做门禁断言（统计噪声过大，
+// 40 局两次实测 52.5/55.0、120 局一次 40.0 均被误判为 FAIL）；局数 ≥ 120 才按
+// docs/baseline.json 的 ±5 做断言（保留原 assert 逻辑与退出码语义）。
+// --no-assert 可强制跳过断言（用于重立基线），此时任意局数均不断言。
+//
 // 调度器二选一（2026-12-08 切换）：
 //   默认 = dsh-cluster 公用件（/root/workspace/dsh-cluster/bin/cluster.mjs），快约 15%；
 //   --cluster-bin legacy = 旧的 tools/cluster.mjs（回退路径，保留不删）。
@@ -29,6 +34,7 @@ const GAMES = arg('games', '480');
 const TIERS = arg('tiers', '3,5');
 const AS_JSON = process.argv.includes('--json');
 const NO_ASSERT = process.argv.includes('--no-assert');
+const MIN_ASSERT_GAMES = 120; // 局数门槛：<120 仅冒烟、不做门禁断言（统计噪声过大）
 
 // ── 调度器选择（2026-12-08 从 tools/cluster.mjs 切到 dsh-cluster 公用件）──
 // DSH_CLUSTER_BIN 环境变量同 --cluster-bin 等效；'legacy' 回退旧包。
@@ -99,7 +105,14 @@ const result = {
   codeHash: HASH, seconds: Number(sec),
 };
 
-if (card && !NO_ASSERT && card.tiers?.split(',').map(Number).join() === [lo, hi].map(Number).join()) {
+if (result.games < MIN_ASSERT_GAMES) {
+  // 小样本只冒烟：跳过断言，并在输出里显式提示，避免噪声被误判为强度退化/没问题。
+  result.assertSkipped = {
+    reason: `局数不足 ${MIN_ASSERT_GAMES}，仅冒烟、不做断言`,
+    games: result.games,
+    threshold: MIN_ASSERT_GAMES,
+  };
+} else if (card && !NO_ASSERT && card.tiers?.split(',').map(Number).join() === [lo, hi].map(Number).join()) {
   const diff = Math.abs(rateNum - card.lowWinRate);
   result.assert = {
     authority: card.lowWinRate,
@@ -119,7 +132,9 @@ if (AS_JSON) {
   console.log(`err        ${errs}`);
   console.log(`代码hash   ${HASH}`);
   console.log(`耗时       ${sec}s`);
-  if (result.assert) {
+  if (result.assertSkipped) {
+    console.log(`门禁       ⚠ ${result.assertSkipped.reason}（本次 ${result.assertSkipped.games} 局 < ${result.assertSkipped.threshold} 局，仅冒烟）`);
+  } else if (result.assert) {
     const a = result.assert;
     console.log(`门禁       权威 ${a.authority}% ±${a.tolerance} → 偏差 ${a.diff} ${a.passed ? 'PASS' : 'FAIL'}`);
   }

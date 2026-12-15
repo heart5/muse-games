@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import db from './db.js';
 import { requireAuth } from './auth.js';
 import { verifyCode } from './email.js';
+import { validateNickname } from './validation.js';
 
 const router = express.Router();
 
@@ -42,11 +43,9 @@ router.get('/me', requireAuth, (req, res) => {
 
 // 改昵称
 router.patch('/me/nickname', requireAuth, (req, res) => {
-  const nickname = String(req.body?.nickname || '').trim();
-  if (nickname.length < 1 || nickname.length > 16) {
-    return res.status(400).json({ error: '昵称需 1-16 个字符' });
-  }
-  db.prepare('UPDATE users SET nickname = ? WHERE id = ?').run(nickname, req.uid);
+  const check = validateNickname(req.body?.nickname);
+  if (!check.ok) return res.status(400).json({ error: check.error });
+  db.prepare('UPDATE users SET nickname = ? WHERE id = ?').run(check.value, req.uid);
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.uid);
   res.json({ ok: true, user: publicUser(row) });
 });

@@ -2499,12 +2499,27 @@ function fillResultTotals(mask, room) {
   box.innerHTML = html;
   api('/api/rankings?game=guandan')
     .then((d) => {
-      // /api/rankings 当前不返回 user_id（见 platform/server.js），只能按 nickname 建索引；
-      // 重名无法区分，遗留给服务端加 id 后改为按座位 userId 查。此处对昵称做 esc 防注入。
-      const byName = new Map((d.rankings || []).map((r) => [r.nickname, r.score]));
+      // 定位键：新接口带 user_id 且座位下发了 userId → 所有座位都按 userId 精确取分，
+      // 查不到就不显示、不回退 nickname（否则重名会串分）；老接口或座位无 userId → 回退 nickname。
+      // 昵称仅作展示，始终 esc 防注入。
+      const byUserId = new Map();
+      const byName = new Map();
+      for (const r of d.rankings || []) {
+        if (r.user_id !== undefined && r.user_id !== null) byUserId.set(Number(r.user_id), r.score);
+        if (r.nickname !== undefined && r.nickname !== null) byName.set(r.nickname, r.score);
+      }
+      const hasUserId = byUserId.size > 0;
       const histLines = rowSeats
         .map((s) => {
-          const sc = byName.get(s.name);
+          let sc;
+          // 每个座位：新接口 + 该座位有 userId 时，只用 userId 精确取分（含队友/对手座位）；
+          // 查不到就不显示、不回退 nickname，避免重名串分。
+          if (hasUserId && s.userId !== undefined && s.userId !== null) {
+            sc = byUserId.get(Number(s.userId));
+          } else {
+            // 老接口或座位无 userId（如 AI / 老版本 publicState）：回退按 nickname 匹配。
+            sc = byName.get(s.name);
+          }
           return sc === undefined ? '' : `${esc(s.name)}：${sc} 分`;
         })
         .filter(Boolean);

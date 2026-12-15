@@ -2,6 +2,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import db from './db.js';
+import { validateNickname, validateUsername } from './validation.js';
 
 const router = express.Router();
 
@@ -125,21 +126,18 @@ router.post('/claim', requireAuth, async (req, res) => {
   if (!row.is_guest) return res.status(400).json({ error: '当前账号已是正式账号，无需转正' });
 
   const { username, nickname, password } = req.body || {};
-  // nickname/password 校验沿用 register 的规则
-  if (!nickname || nickname.length < 1 || nickname.length > 16) {
-    return res.status(400).json({ error: '昵称需 1-16 个字符' });
-  }
+  // nickname/password 校验沿用 register 的规则（含字符白名单，防 API 直调写脏数据）
+  const nickCheck = validateNickname(nickname);
+  if (!nickCheck.ok) return res.status(400).json({ error: nickCheck.error });
   if (!password || password.length < 6) {
     return res.status(400).json({ error: '密码至少 6 位' });
   }
-  // username 可选：给了就按注册同口径校验（3-20 字符）
+  // username 可选：给了就按注册同口径校验（3-20 字符 + 字符白名单）
   let newUsername = null;
   if (username !== undefined && username !== null && String(username) !== '') {
-    const u = String(username);
-    if (u.length < 3 || u.length > 20) {
-      return res.status(400).json({ error: '用户名需 3-20 个字符' });
-    }
-    newUsername = u;
+    const nameCheck = validateUsername(username);
+    if (!nameCheck.ok) return res.status(400).json({ error: nameCheck.error });
+    newUsername = nameCheck.value;
   }
   const hash = await bcrypt.hash(String(password), 10);
 
@@ -158,9 +156,9 @@ router.post('/claim', requireAuth, async (req, res) => {
     }
     const info = newUsername
       ? db.prepare('UPDATE users SET is_guest = 0, username = ?, nickname = ?, password_hash = ? WHERE id = ? AND is_guest = 1')
-        .run(newUsername, nickname, hash, req.uid)
+        .run(newUsername, nickCheck.value, hash, req.uid)
       : db.prepare('UPDATE users SET is_guest = 0, nickname = ?, password_hash = ? WHERE id = ? AND is_guest = 1')
-        .run(nickname, hash, req.uid);
+        .run(nickCheck.value, hash, req.uid);
     if (!info.changes) {
       db.exec('ROLLBACK');
       return res.status(400).json({ error: '当前账号已是正式账号，无需转正' });
@@ -185,19 +183,26 @@ router.post('/claim', requireAuth, async (req, res) => {
 // 注册
 router.post('/register', async (req, res) => {
   const { username, password, nickname } = req.body || {};
-  if (!username || username.length < 3 || username.length > 20) {
-    return res.status(400).json({ error: '用户名需 3-20 个字符' });
-  }
-  if (!password || password.length < 6) {
+  // 先 String() 再校验（原代码 username.length 对 number 无效，会挂死请求）
+  const nameCheck = validateUsername(username);
+  if (!nameCheck.ok) return res.status(400).json({ error: nameCheck.error });
+  if (!password || String(password).length < 6) {
     return res.status(400).json({ error: '密码至少 6 位' });
   }
-  const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+  // nickname 可选，但一旦提供就走与 claim 一致的字符白名单（原来完全没校验）
+  let finalNickname = nameCheck.value;
+  if (nickname !== undefined && nickname !== null && String(nickname) !== '') {
+    const nickCheck = validateNickname(nickname);
+    if (!nickCheck.ok) return res.status(400).json({ error: nickCheck.error });
+    finalNickname = nickCheck.value;
+  }
+  const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(nameCheck.value);
   if (exists) return res.status(409).json({ error: '用户名已被占用' });
 
-  const hash = await bcrypt.hash(password, 10);
+  const hash = await bcrypt.hash(String(password), 10);
   const info = db
     .prepare('INSERT INTO users (username, password_hash, nickname) VALUES (?, ?, ?)')
-    .run(username, hash, nickname || username);
+    .run(nameCheck.value, hash, finalNickname);
   const user = db.prepare('SELECT id, username, nickname, avatar FROM users WHERE id = ?').get(info.lastInsertRowid);
   const sid = makeSessionId();
   recordSession(user.id, sid, req);

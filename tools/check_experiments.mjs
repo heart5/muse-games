@@ -45,7 +45,7 @@ try {
 // 治理实验开关权威清单（口径统一，2026-12-15 治理收尾）：
 // - §11.3 原表为 2026-12-08 扫描的 20 组（C1~C4 合并成 1 组行），随阶段推进持续增补；
 // - 本数组 = 治理清单（含历次新增/退役登记项，C1~C4 独立计 4 个 flag）+ EG_MAX4：现 34 个独立 flag；
-// - 账本 dsh.experiments.json 共 39 条（28 active + 11 retired），其中 5 个为清单外补充登记
+// - 账本 dsh.experiments.json 共 40 条（29 active + 11 retired），其中 5 个为清单外补充登记
 //   （GD_V2_WORLDS/GD_STYLE_ROLLOUT/GD_MCTS_BLOCK_AT/GD_V2_YIELD_V2/GD_MCTS_TRIBUTE_PINS，NOTE 提示）。
 // 数字口径以本数组与账本实测为准，不再沿用旧自述的「20 组/22 flag/23 组/25 flag」。
 const AUTHORITATIVE_FLAGS = [
@@ -69,6 +69,8 @@ const AUTHORITATIVE_FLAGS = [
   'GD_BELIEF_ESS',
   // 2026-12-15 A 路径：领出候选剪枝旋钮（默认 0 不剪枝=旧行为；12=前12个算 estimateHands）
   'GD_MCTS_LEAD_TOPK',
+  // 2026-12-16 C1：残局 handKey 花色串键修复开关（默认 0=旧行为逐字节等价）
+  'GD_ENDGAME_SUIT_KEY',
 ];
 
 // 已知「非实验」生产 env（部署/运维配置，不属治理实验开关，不进账本）：
@@ -125,7 +127,7 @@ for (const [key, e] of entries) {
 }
 
 // 权威清单覆盖：治理 §11.3 全量（含新增/退役登记项）+ P1-stageC 的 GD_EG_MAX4。
-// 口径：AUTHORITATIVE_FLAGS 现 34 个独立 flag；账本 39 条（含 5 个清单外补充登记，NOTE 提示）。
+// 口径：AUTHORITATIVE_FLAGS 现 35 个独立 flag；账本 40 条（含 5 个清单外补充登记，NOTE 提示）。
 const expected = new Set(AUTHORITATIVE_FLAGS);
 const govFlags = AUTHORITATIVE_FLAGS.filter((f) => f !== 'GD_EG_MAX4');
 for (const f of expected) if (!seen.has(f)) failures.push(`权威清单漏登记：${f}`);

@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import db from './db.js';
 import { sendCode, verifyCode, validEmail, isDevMode } from './email.js';
 import { SECRET, makeSessionId, recordSession } from './auth.js';
+import { validateNickname, validateUsername } from './validation.js';
 
 const router = express.Router();
 
@@ -32,9 +33,17 @@ router.post('/register', async (req, res) => {
   const { email, code, username, password, nickname } = req.body || {};
   const addr = validEmail(email);
   if (!addr) return res.status(400).json({ error: '邮箱格式不正确' });
-  const uname = String(username || '').trim();
-  if (uname.length < 3 || uname.length > 20) return res.status(400).json({ error: '用户名需 3-20 个字符' });
+  const nameCheck = validateUsername(username);
+  if (!nameCheck.ok) return res.status(400).json({ error: nameCheck.error });
+  const uname = nameCheck.value;
   if (!password || String(password).length < 6) return res.status(400).json({ error: '密码至少 6 位' });
+  // nickname 可选，但一旦提供就走字符白名单（原来 nickname 完全没校验）
+  let finalNickname = uname;
+  if (nickname !== undefined && nickname !== null && String(nickname) !== '') {
+    const nickCheck = validateNickname(nickname);
+    if (!nickCheck.ok) return res.status(400).json({ error: nickCheck.error });
+    finalNickname = nickCheck.value;
+  }
 
   const v = await verifyCode(addr, 'bind', code);
   if (!v.ok) return res.status(400).json({ error: v.error });
@@ -49,7 +58,7 @@ router.post('/register', async (req, res) => {
   const hash = await bcrypt.hash(String(password), 10);
   const info = db
     .prepare('INSERT INTO users (username, password_hash, nickname, email) VALUES (?,?,?,?)')
-    .run(uname, hash, nickname || uname, addr);
+    .run(uname, hash, finalNickname, addr);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
   res.json(issueToken(user, req));
 });

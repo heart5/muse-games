@@ -24,6 +24,31 @@ const STARTED_AT = new Date().toISOString();
 
 app.use(express.json({ limit: '256kb' }));
 
+// A1-2 安全纵深：全局 CSP 响应头（报告/宽松起步，避免误伤现有前端）。
+// 静态检查依据（public/ 只读 grep）：
+//  - index.html 无 inline <script>，脚本均为 /xxx.js?v= 同源；app.js 的动态 import()
+//    也是同源 /replay-core.js /analyze_turn.js → script-src 'self' 足够。
+//  - index.html 有大量 style="display:none" 内联样式属性 → style-src 需 'unsafe-inline'。
+//  - WebSocket 走同源 ws(s):// 同 host → connect-src 显式加 ws: wss: 兜底。
+//  - 无 iframe/object/embed/base 用法 → object-src 'none'、frame-ancestors 'none'、base-uri 'self'。
+// 统一给所有响应设头（CSP 对 JSON/静态 JS/CSS 无害），放在 /api 路由之前。
+export const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self' https: ws: wss:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+export function cspMiddleware(req, res, next) {
+  res.setHeader('Content-Security-Policy', CSP_POLICY);
+  next();
+}
+app.use(cspMiddleware);
+
 // 反代时拿到真实 IP
 app.set('trust proxy', true);
 
@@ -56,7 +81,7 @@ app.use('/api/email-auth', emailAuthRouter);
 app.get('/api/rankings', (req, res) => {
   const game = req.query.game || 'guandan';
   const rows = db.prepare(
-    `SELECT r.game, r.wins, r.losses, r.score, u.nickname, u.username
+    `SELECT r.game, r.wins, r.losses, r.score, u.id AS user_id, u.nickname, u.username
      FROM rankings r JOIN users u ON u.id = r.user_id
      WHERE r.game = ? ORDER BY r.score DESC, r.wins DESC LIMIT 50`
   ).all(game);

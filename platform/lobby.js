@@ -464,6 +464,7 @@ export class Room {
         liveEditable: this.hostId === forUserId && this.status === 'playing',
         seats: this.seats.map((s, i) => ({
           seat: i,
+          userId: s?.userId ?? null,
           name: s?.name ?? null,
           avatar: s?.avatar ?? null,
           isAI: s?.isAI ?? false,
@@ -500,6 +501,7 @@ export class Room {
       aiStyleOnTimeout: !!this.aiStyleOnTimeout,
       seats: this.seats.map((s, i) => ({
         seat: i,
+        userId: s?.userId ?? null,
         name: s?.name,
         avatar: s?.avatar ?? null,
         isAI: s?.isAI,

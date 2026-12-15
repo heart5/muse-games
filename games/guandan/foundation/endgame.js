@@ -36,7 +36,23 @@ const ENDGAME_MAX_HANDS = 3;
 export const ENDGAME_STATS = { calls: 0, gateRejected: 0, solved: 0 };
 
 // 手牌签名（点数+王，忽略花色 id，压缩状态数）
-function handKey(hand) {
+//
+// 【C1 花色串键修复 2026-12-16】旧口径只按 rank→count 计数，忽略花色：
+// 含红桃级牌（万能牌）或可能组成同花顺时，不同花色的手牌会共享同一 memo key，
+// minHands 给出错误手数（实测 level='7' ♥7♠7♣7♠8♥6♣4♠5 误报 score 2，
+// 走 straight 剩 ♥7♣7 真实 cost 3；正确应走 pair77 剩 5 张 1 手 → cost 2）。
+// 新增实验开关 GD_ENDGAME_SUIT_KEY（默认 0）：
+//   关（默认）：沿用旧口径逐字节等价，保护既有 400 对结论与契约语义；
+//   开：key 由每张牌的 suit+rank 排序拼接，区分花色，修复 memo 串键。
+// 注意：开关必须经 solveEndgame 在调用时读 env（模块级 const 会在 import 时定型，
+// 同进程切 env 无效），与 A2 的 GD_EG_NODE_BUDGET 跟改同理。
+function handKey(hand, suitKey) {
+  if (suitKey) {
+    return hand
+      .map((c) => (c.isJoker ? (c.isBig ? 'BJ' : 'SJ') : c.suit + c.rank))
+      .sort()
+      .join('|');
+  }
   const cnt = new Map();
   for (const c of hand) {
     const k = c.isJoker ? (c.isBig ? 'BJ' : 'SJ') : c.rank;
@@ -46,9 +62,9 @@ function handKey(hand) {
 }
 
 // 精确求「从这手牌出完最少需要几手」（假设始终领出，无待压限制）
-function minHands(hand, level, memo, budget) {
+function minHands(hand, level, memo, budget, suitKey) {
   if (!hand.length) return 0;
-  const key = handKey(hand);
+  const key = handKey(hand, suitKey);
   if (memo.has(key)) return memo.get(key);
   // 确定性预算：只看已展开节点数，不看墙上时钟
   if (budget && ++budget.n > budget.max) throw new Error('budget');
@@ -60,7 +76,7 @@ function minHands(hand, level, memo, budget) {
   for (const p of sorted) {
     if (p.cards.length === hand.length) { best = 1; break; }
     const rest = hand.filter((c) => !p.cards.some((x) => x.id === c.id));
-    const c = 1 + minHands(rest, level, memo, budget);
+    const c = 1 + minHands(rest, level, memo, budget, suitKey);
     if (c < best) best = c;
   }
   memo.set(key, best >= BIG ? BIG : best);
@@ -79,6 +95,8 @@ export function solveEndgame(game, seat, level) {
   if (others.some((s) => (game.hands[s] || []).length > 12)) return null;
 
   const budget = { n: 0, max: Number(process.env.GD_EG_NODE_BUDGET) || 6000 };
+  // C1 花色串键修复开关：默认 0 保留旧口径；GD_ENDGAME_SUIT_KEY=1 启用花色敏感 key。
+  const suitKey = process.env.GD_ENDGAME_SUIT_KEY === '1';
   const prevInfo = game.lastPlay && game.lastPlaySeat !== seat ? game.lastPlay.info : null;
   const plays = enumeratePlays(hand, level, prevInfo);
   if (plays.length <= 1) return null;
@@ -93,7 +111,7 @@ export function solveEndgame(game, seat, level) {
         cost = 0;
       } else {
         // 后续仍可能有待压牌，但残局近似按领出算；用 minHands 求下界
-        const remain = minHands(rest, level, memo, budget);
+        const remain = minHands(rest, level, memo, budget, suitKey);
         cost = remain >= BIG ? BIG : 1 + remain;
       }
       // 同成本优先出更多张（甩牌更快、少给对手压牌机会）
@@ -113,7 +131,7 @@ export function solveEndgame(game, seat, level) {
   // 依据：bench 31:34 微负、对打持平 67.5%，根因是 minHands 只算单方出清速度。
   let totalHands;
   try {
-    totalHands = minHands(hand.slice(), level, new Map(), { n: budget.n, max: budget.max });
+    totalHands = minHands(hand.slice(), level, new Map(), { n: budget.n, max: budget.max }, suitKey);
   } catch (e) {
     return null;
   }

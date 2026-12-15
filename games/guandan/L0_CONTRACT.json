@@ -71,8 +71,8 @@
     "games/guandan/foundation/endgame.js": {
       "level": "P-1",
       "role": "L0 共享残局求解（目标函数纯事实）",
-      "sha256": "ad7e6c53af50629e5bf253f229e60cc037d551b25168d4bef1beed3b1426191a",
-      "note": "2026-12-14 §11.2 退役 GD_V2_EG2：删双方对抗解 solveEndgame2/duelRec/EG2_STATS 及配套 bench，仅保留单方 solveEndgame（默认轨迹与改前逐字节等价）。"
+      "sha256": "d175ce3978576ab44d36e6f85174cc2c692ae281320b88949b79cf08957d8b0d",
+      "note": "2026-12-16 C1 花色串键修复：新增实验开关 GD_ENDGAME_SUIT_KEY（默认 0=旧口径逐字节等价；开=handKey 按 suit+rank 区分花色，修复万能牌/同花顺导致的 memo 串键错解）。其余客观逻辑不变。"
     },
     "games/guandan/foundation/belief.js": {
       "level": "P-1",
