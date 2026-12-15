@@ -33,8 +33,13 @@
 - `npm test` 231/231、契约 14/14、L0 模块 16/16、账本自洽；`check_determinism --groups 12` 12/12。
 - 改动文件：`engines/shared/mcts.js`、`engines/v1/decision.js`、`engines/v2/base.js`，加 3 个测试文件（pass_world/time_budget/profile）、4 份报告，及治理文件（dsh.experiments.json/dsh.cluster.json/check_experiments.mjs）。未 commit，未碰生产端口/配置源。
 
-## 五、下一步（待主控）
+## 五、部署与冒烟（已完成）
 
-- 这轮 MCTS 改动全部未提交、未部署。因默认逐字节等价，部署不改变线上棋力，主要是结构/治理收益。
+- 已提交 `3695de1` 并部署生产（23/23 端到端验证通过，HEAD/进程时间核对无误）。因默认逐字节等价，线上棋力不变。
+- **实战冒烟**（集群 120 对 bench，tier3 vs tier5，v1）：满额 120 局，低档胜率 **45.0%**（54:66），err=0，6 节点产出（腾讯云 Win 过载跳过、Pixel6Pro 回退跳板成功），耗时 190.5s。与权威基线 45.7%±5 一致（偏差 0.7pp）——方案 A 的默认等价在实战中确认，无崩溃无异常。
+
+## 六、下一步（待主控）
+
+- 这轮 MCTS 改动已部署；因默认逐字节等价，线上棋力不变，收益是结构/治理层面。
 - 若将来要启用两个 P1 flag：需按各自场景（设正数时间预算 / 关注过牌质量）补 v2 独立 A/B。
 - 方案 A 后，v1/v2 profile 初值相同；若要真正"各自优化"，下一步是给某个引擎单独调 profile 参数并跑 A/B（属新实验）。
