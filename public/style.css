@@ -156,6 +156,24 @@ button.big { padding: 15px; font-size: 16px; }
 .match-item .mdelta.plus { color: #4ade80; }
 .match-item .mdelta.minus { color: #f87171; }
 
+/* 战绩页：场次（整场）列表 + 可展开的每局明细 */
+.sec-title {
+  font-size: 12px; color: var(--muted); font-weight: 600;
+  margin: 14px 4px 8px; letter-spacing: .5px;
+}
+.sec-title:first-child { margin-top: 4px; }
+.session-detail {
+  margin: -4px 0 10px; padding: 8px 12px;
+  background: #14201a; border-radius: 9px;
+}
+.session-round {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 13px; color: var(--muted); padding: 4px 0;
+}
+.session-round .mdelta { font-weight: 700; }
+.session-round .mdelta.plus { color: #4ade80; }
+.session-round .mdelta.minus { color: #f87171; }
+
 /* 牌桌布局见 table.css（避免重复定义冲突） */
 
 /* 牌 */

@@ -1008,10 +1008,19 @@ export function recordMatchStart(room) {
   if (!g) return null;
   const N = (v) => (v === undefined || v === null ? null : v);
   try {
+    // 整场（从 2 打到过 A）的场次 id：一局第一次开局时创建，之后同一场沿用。
+    // 场次是「回溯/累计分」的归属：/api/sessions 按它把每一局的明细聚成一场。
+    if (!room.sessionId) {
+      const sess = db.prepare(
+        'INSERT INTO match_sessions (game, room_id, started_at, ended_at, passed, final_scores, players) VALUES (?,?,?,NULL,0,NULL,?)'
+      ).run('guandan', N(room.id), N(g.startedAt || new Date().toISOString()),
+        JSON.stringify(room.seats.map((p, i) => (p ? { seat: i, userId: p.userId ?? null, name: p.name || '未知' } : null)).filter(Boolean)));
+      room.sessionId = Number(sess.lastInsertRowid);
+    }
     const info = db.prepare(
-      'INSERT INTO matches (game, room_id, started_at, ended_at, seed, level_start, round_no, tribute, result) VALUES (?,?,?,NULL,?,?,?,?,NULL)'
+      'INSERT INTO matches (game, room_id, started_at, ended_at, seed, level_start, round_no, tribute, result, session_id) VALUES (?,?,?,NULL,?,?,?,?,NULL,?)'
     ).run('guandan', N(room.id), N(g.startedAt || new Date().toISOString()), N(g.seed),
-      N(levelToNum(g.level)), N(room.roundNo ?? 0), N(JSON.stringify(g.tributeLog || [])));
+      N(levelToNum(g.level)), N(room.roundNo ?? 0), N(JSON.stringify(g.tributeLog || [])), N(room.sessionId));
     const matchId = Number(info.lastInsertRowid);
     room.matchId = matchId;
     // 座位信息开局就写（结束时名次才可知，先留空）
@@ -1110,6 +1119,18 @@ export function recordMatch(room) {
     const isWin = deltas[seatIdx] > 0;
     const delta = deltas[seatIdx] ?? 0;
     upsert.run('guandan', p.userId, isWin ? 1 : 0, isWin ? 0 : 1, delta);
+  }
+
+  // 整场（场次）结算：只在这一场打完（过 A 通关）时把 final_scores 落库。
+  // 没打完的场次保持 ended_at=NULL，之后续场继续累加到同一行。
+  if (room.sessionId && room.passed) {
+    try {
+      db.prepare(
+        'UPDATE match_sessions SET ended_at=?, passed=1, final_scores=? WHERE id=?'
+      ).run(endedAt, JSON.stringify(room.matchScores || []), room.sessionId);
+    } catch (e) {
+      console.error('[recordMatch session update error]', e.message);
+    }
   }
 }
 

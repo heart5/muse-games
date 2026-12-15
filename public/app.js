@@ -362,6 +362,7 @@ function enterLobby() {
   connectWS();
   loadRankings();
   loadMyMatches();
+  loadSessions();
 }
 
 function connectWS() {
@@ -787,6 +788,7 @@ $('#btn-refresh').onclick = () => {
   sendWS({ type: 'list_rooms' });
   loadRankings();
   loadMyMatches();
+  loadSessions();
   stampLobbyUpdated();
   toast('已刷新房间、排行榜和战绩');
   setTimeout(() => {
@@ -999,7 +1001,7 @@ $$('.tab').forEach((t) => {
     $(`#panel-${t.dataset.panel}`).classList.add('active');
     // 切入排行榜/战绩时每次重新拉取，保证看到最新数据；房间 tab 无额外加载。
     if (t.dataset.panel === 'rankings') loadRankings();
-    if (t.dataset.panel === 'matches') loadMyMatches();
+    if (t.dataset.panel === 'matches') { loadMyMatches(); loadSessions(); }
   };
 });
 
@@ -1057,6 +1059,59 @@ function loadMyMatches() {
       });
     })
     .catch(() => {});
+}
+
+// 场次列表（整场：从 2 打到过 A）——回溯入口：点开看这一场每局明细
+function loadSessions() {
+  api('/api/sessions')
+    .then((d) => {
+      const el = $('#session-list');
+      if (!el) return;
+      if (!d.sessions.length) return (el.innerHTML = '<div class="empty">还没有场次记录</div>');
+      el.innerHTML = d.sessions
+        .map((s) => {
+          const my = s.myScore;
+          const chip = my === null || my === undefined ? '' : `${my >= 0 ? '+' : ''}${my * 10} 筹码`;
+          return `<div class="match-item session-item" data-sid="${s.id}">
+            <div class="grow">
+              <div>第 ${s.id} 场 · ${s.rounds} 局${s.passed ? ' · 已通关' : ''}</div>
+              <div class="sub">${fmtMatchTime(s.startedAt)}</div>
+            </div>
+            ${chip ? `<span class="mdelta ${my > 0 ? 'plus' : my < 0 ? 'minus' : ''}">${chip}</span>` : ''}
+            <span style="color:var(--gold);font-size:13px">明细 ›</span>
+          </div>`;
+        })
+        .join('');
+      el.querySelectorAll('[data-sid]').forEach((n) => {
+        n.onclick = () => toggleSessionDetail(n.dataset.sid, n);
+      });
+    })
+    .catch(() => {});
+}
+
+// 展开某一场的每局明细（再点收起）
+function toggleSessionDetail(sid, node) {
+  const next = node.nextElementSibling;
+  if (next && next.classList.contains('session-detail')) return next.remove();
+  api(`/api/sessions/${sid}`)
+    .then((d) => {
+      const rows = (d.rounds || [])
+        .map((r) => {
+          const rk = r.finishRank;
+          const nm = rk === 1 ? '头游' : rk === 2 ? '二游' : rk === 3 ? '三游' : '末游';
+          const dv = r.delta ?? 0;
+          return `<div class="session-round">
+            <span>第 ${r.roundNo} 局 · ${nm}</span>
+            <span class="mdelta ${dv > 0 ? 'plus' : dv < 0 ? 'minus' : ''}">${dv >= 0 ? '+' : ''}${dv} 分</span>
+          </div>`;
+        })
+        .join('');
+      const box = document.createElement('div');
+      box.className = 'session-detail';
+      box.innerHTML = rows || '<div class="empty">暂无明细</div>';
+      node.after(box);
+    })
+    .catch(() => toast('场次明细加载失败'));
 }
 
 /* ---------- 牌桌 ---------- */
@@ -1587,9 +1642,9 @@ function seatBlock(s, g, rel, pos) {
     sub = '空位';
   }
 
-  // 本场累计分小徽标（≥1 或 <0 才显示，第一局前不占位）
+  // 本场累计筹码小徽标（1 分 = 10 筹码；0 不占位）
   const ms = Array.isArray(g.matchScores) ? Number(g.matchScores[s.seat]) || 0 : 0;
-  const msTag = ms ? `<span class="match-score${ms > 0 ? ' plus' : ' minus'}">${ms > 0 ? '+' : ''}${ms}</span>` : '';
+  const msTag = ms ? `<span class="match-score${ms > 0 ? ' plus' : ' minus'}">${ms > 0 ? '+' : ''}${ms * 10}</span>` : '';
 
   // 摊牌已移到桌心四向槽（见 renderPlaySlots），座位下不再重复
   return `<div class="${cls}${active}" data-seat="${s.seat}">
@@ -1647,9 +1702,9 @@ function renderSelfSeat(g) {
   }
   if (playBox) playBox.classList.toggle('finished', !!rank && !!playHtml);
 
-  // 本场累计分小徽标
+  // 本场累计筹码小徽标（1 分 = 10 筹码）
   const myMs = Array.isArray(g.matchScores) ? Number(g.matchScores[mySeat]) || 0 : 0;
-  const myMsTag = myMs ? `<span class="match-score${myMs > 0 ? ' plus' : ' minus'}">${myMs > 0 ? '+' : ''}${myMs}</span>` : '';
+  const myMsTag = myMs ? `<span class="match-score${myMs > 0 ? ' plus' : ' minus'}">${myMs > 0 ? '+' : ''}${myMs * 10}</span>` : '';
 
   // 头像条：留在底部，只显示身份与张数
   const html = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
@@ -2378,7 +2433,8 @@ function fillResultTotals(mask, room) {
     .map((s) => {
       const v = ms[s.seat];
       if (v === undefined || v === null) return '';
-      return `${s.name}：${v >= 0 ? '+' : ''}${v} 分`;
+      const chip = Number(v) * 10;
+      return `${s.name}：${v >= 0 ? '+' : ''}${v} 分 · ${chip >= 0 ? '+' : ''}${chip} 筹码`;
     })
     .filter(Boolean);
   let html = '';

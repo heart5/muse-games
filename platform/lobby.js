@@ -97,6 +97,7 @@ export class Room {
     this.teamLevels = [level, level]; // 两队级数：0=东/西(偶数位) 1=南/北(奇数位)
     this.roundNo = 0;              // 本场已打局数（一场 = 从 2 打到过 A）
     this.matchScores = [0, 0, 0, 0]; // 本场每人累计分（按座位；整场累加，restartMatch 清零）
+    this.sessionId = null;         // 所属「一场」的 id（match_sessions）
     this.lastResult = null;        // 上局结果，用于进贡
     this.lastWinTeam = null;
     this.passed = false;           // 是否已通关
@@ -282,6 +283,7 @@ export class Room {
     this.levelBefore = undefined;
     this.roundNo = 0;
     this.matchScores = [0, 0, 0, 0];   // 新的一场：清零本场累计分
+    this.sessionId = null;             // 新的一场：换新的场次 id（下次开局时创建）
     this.lastResult = null;
     this.lastWinTeam = null;
     this.passed = false;

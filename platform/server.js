@@ -94,6 +94,68 @@ app.get('/api/matches', (req, res) => {
   res.json({ matches: decorated });
 });
 
+// 我的场次（一场 = 从 2 打到过 A 的一整场）：按我参与过的 match_sessions 列出
+app.get('/api/sessions', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
+  const payload = token ? verifyToken(token) : null;
+  if (!payload) return res.status(401).json({ error: '未登录' });
+
+  const rows = db.prepare(
+    `SELECT s.id, s.room_id, s.started_at, s.ended_at, s.passed, s.final_scores, s.players
+     FROM match_sessions s
+     JOIN matches m ON m.session_id = s.id
+     JOIN match_players mp ON mp.match_id = m.id
+     WHERE mp.user_id = ?
+     GROUP BY s.id
+     ORDER BY s.id DESC LIMIT 50`
+  ).all(payload.uid);
+
+  const sessions = rows.map((r) => {
+    let scores = [];
+    try { scores = JSON.parse(r.final_scores || '[]'); } catch {}
+    let players = [];
+    try { players = JSON.parse(r.players || '[]'); } catch {}
+    const mine = players.find((p) => p.userId === payload.uid);
+    const myScore = mine ? (scores[mine.seat] ?? null) : null;
+    const rounds = db.prepare('SELECT COUNT(*) AS n FROM matches WHERE session_id = ?').get(r.id)?.n ?? 0;
+    return {
+      id: r.id, roomId: r.room_id, startedAt: r.started_at, endedAt: r.ended_at,
+      passed: !!r.passed, rounds, myScore,
+    };
+  });
+  res.json({ sessions });
+});
+
+// 场次明细：这一场的每局（含每局名次与±分）+ 累计
+app.get('/api/sessions/:id', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
+  const payload = token ? verifyToken(token) : null;
+  if (!payload) return res.status(401).json({ error: '未登录' });
+
+  const sess = db.prepare('SELECT * FROM match_sessions WHERE id = ?').get(req.params.id);
+  if (!sess) return res.status(404).json({ error: '场次不存在' });
+  const matches = db.prepare(
+    `SELECT m.id, m.started_at, m.ended_at, m.round_no, m.result, mp.finish_rank, mp.seat
+     FROM matches m JOIN match_players mp ON mp.match_id = m.id
+     WHERE m.session_id = ? AND mp.user_id = ? ORDER BY m.id ASC`
+  ).all(sess.id, payload.uid);
+  if (!matches.length) return res.status(403).json({ error: '无权查看' });
+
+  const rounds = matches.map((m) => {
+    let delta = 0;
+    try {
+      const result = m.result ? JSON.parse(m.result) : null;
+      if (result?.ranks && result?.winnerSeat !== undefined) {
+        delta = scoreDeltas({ finishRank: result.ranks, result: { winnerSeat: result.winnerSeat } })[Number(m.seat)] ?? 0;
+      }
+    } catch {}
+    return { id: m.id, roundNo: m.round_no, startedAt: m.started_at, finishRank: m.finish_rank, delta };
+  });
+  res.json({ session: { ...sess, final_scores: sess.final_scores ? JSON.parse(sess.final_scores) : null }, rounds });
+});
+
 // 复盘：取单局全部动作
 app.get('/api/matches/:id', (req, res) => {
   const auth = req.headers.authorization || '';

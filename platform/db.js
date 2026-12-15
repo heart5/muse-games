@@ -92,6 +92,17 @@ CREATE TABLE IF NOT EXISTS suspended_rooms (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS match_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  game TEXT NOT NULL,
+  room_id TEXT,
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  ended_at TEXT,
+  passed INTEGER NOT NULL DEFAULT 0,   -- 是否打通（过 A）
+  final_scores TEXT,                    -- 本场每人的累计积分（JSON：seat -> score）
+  players TEXT                          -- 本场参与者快照（JSON：[{seat,user_id,name}]）
+);
+
 CREATE TABLE IF NOT EXISTS rankings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   game TEXT NOT NULL,
@@ -137,6 +148,7 @@ try {
   add('match_players', 'ai_tier', 'INTEGER');
   add('matches', 'round_no', 'INTEGER DEFAULT 0');
   add('matches', 'tribute', 'TEXT');
+  add('matches', 'session_id', 'INTEGER');   // 所属「一场」（从2打到过A）的 id
 } catch (e) {
   console.error('[db] 牌局归因字段迁移失败', e.message);
 }
