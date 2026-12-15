@@ -447,12 +447,14 @@ button.danger {
   .match-item, .rank-list .rank-item { min-height: 44px; }
   #em-code-row button { min-height: 44px; }
 
-  /* 账户弹窗：360px 不横向溢出，安全区留白，头像网格改 4 列 */
+  /* 账户弹窗：360px 不横向溢出，安全区留白 */
   .sheet { max-height: 90vh; max-height: 90dvh; padding-bottom: env(safe-area-inset-bottom, 0px); }
   .sheet-body { padding: 12px 14px calc(26px + env(safe-area-inset-bottom, 0px)); }
   .sheet-head { padding: 14px 14px; }
-  .acct-avatars { grid-template-columns: repeat(4, 1fr); }
-  .acct-av { min-height: 48px; }
+  /* 头像网格窄屏保持桌面 8 列小格子，不要 4 列撑大：
+     min-height:48px 会顶掉 aspect-ratio 的意图，1fr 把头像撑到 82px，
+     16 个头像铺 4 行撑满整屏。这里改回紧凑排列，触控靠间距而非尺寸。 */
+  .acct-av { min-height: 0; }
   .acct-tab { min-height: 44px; font-size: 13px; }
   .acct-tier, .tier-btn { min-height: 44px; }
   .acct-row { flex-wrap: wrap; }
