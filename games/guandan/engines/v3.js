@@ -22,10 +22,6 @@ import { RANKS, SUITS } from '../rules.js';
 import { identify, canBeat } from '../identify.js';
 import { PHASE, aiTributeCard } from '../game.js';
 import { decide as v2Decide } from './v2.js';
-// 基座硬规则补接（2026-12-15）：v3 原来只做合法性校验，没接 v1/v2 的队友让权/大牌纪律，
-// 导致「压队友 / 无端出大牌」。这两条是硬规则，凌驾于 RL 输出之上（合作收益模型算不出来）。
-// 默认关闭（env 不设）= 与既有行为逐字节等价；开启才注入。
-import { shouldYieldToPartner } from './shared/decision_base.js';
 
 export const id = 'v3';
 export const name = '潜渊 Abyss';
@@ -201,16 +197,7 @@ export function decide(game, seat, tier = 2, styleKnobs) {
 
   if (result && result.move) {
     const mv = sanitizeMove(game, seat, result.move);
-    if (mv) {
-      // 基座硬规则补接 A：队友让权（GD_V3_TEAMPLAY=1 才启用，默认逐字节等价）。
-      // v1/v2 靠 shouldYieldToPartner 兜底「绝不炸队友 / 队友安全 / 队友快走完」，
-      // v3 原来没有 → 会压队友。这里在合法动作之上再过一道硬规则。
-      if (process.env.GD_V3_TEAMPLAY === '1' && mv.action === 'play') {
-        const y = shouldYieldToPartner(game, seat, mv.cards);
-        if (y.pass) return { action: 'pass', reason: `v3让权(${y.reason})` };
-      }
-      return mv; // 合法动作（play/pass）
-    }
+    if (mv) return mv; // 合法动作（play/pass）
     // 非法动作（规则差异 2 等）→ 回退 v2
   }
 
