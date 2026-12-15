@@ -2,6 +2,7 @@
 import { createGame, play, PHASE, listEngines } from '../games/guandan/index.js';
 import db from './db.js';
 import { snapshotRoom, restoreRoom } from './suspend.js';
+import { scoreDeltas } from '../games/guandan/scoring.js';
 
 // ── 房间默认风格（业务默认值）────────────────────────────────────────
 // DEFAULT_ROOM_STYLE = 「用户没选过风格时，房间用哪个风格」——这是一个**业务选择**，
@@ -95,6 +96,7 @@ export class Room {
     this.aiStyleOnTimeout = !!aiStyleOnTimeout;
     this.teamLevels = [level, level]; // 两队级数：0=东/西(偶数位) 1=南/北(奇数位)
     this.roundNo = 0;              // 本场已打局数（一场 = 从 2 打到过 A）
+    this.matchScores = [0, 0, 0, 0]; // 本场每人累计分（按座位；整场累加，restartMatch 清零）
     this.lastResult = null;        // 上局结果，用于进贡
     this.lastWinTeam = null;
     this.passed = false;           // 是否已通关
@@ -158,8 +160,15 @@ export class Room {
       return { ok: true, seat: target };
     }
 
-    // 换座：先腾出原座位
+    // 换座：先腾出原座位。本场累计分是「按座位」存的，人换了座位就得跟着走，
+    // 否则新坐下的人会显示前任的累计分。
     if (current >= 0) this.seats[current] = null;
+    if (current >= 0 && Array.isArray(this.matchScores)) {
+      this.matchScores[target] = this.matchScores[current];
+      this.matchScores[current] = 0;
+    } else if (Array.isArray(this.matchScores)) {
+      this.matchScores[target] = 0;   // 新坐下的人从 0 起算
+    }
 
     // 若目标座位上只有 AI，把 AI 赶走
     this.seats[target] = { userId, name, avatar: avatar || null, isAI: false, connected: true };
@@ -242,6 +251,13 @@ export class Room {
       this.status = 'finished';
       return;
     }
+    // 本场累计分：每局结束按 scoring.js 的规则把本局±分加到座位上（含 AI，供结算展示）。
+    if (!Array.isArray(this.matchScores)) this.matchScores = [0, 0, 0, 0];
+    const deltas = scoreDeltas(g);
+    for (const [seat, d] of Object.entries(deltas)) {
+      const s = Number(seat);
+      this.matchScores[s] = (Number(this.matchScores[s]) || 0) + (Number(d) || 0);
+    }
     const winTeam = Number(r.winnerSeat) % 2;
     const up = Number(r.up) || 1;
     const before = this.teamLevels[winTeam] || this.level;
@@ -265,6 +281,7 @@ export class Room {
     this.level = '2';
     this.levelBefore = undefined;
     this.roundNo = 0;
+    this.matchScores = [0, 0, 0, 0];   // 新的一场：清零本场累计分
     this.lastResult = null;
     this.lastWinTeam = null;
     this.passed = false;
@@ -419,6 +436,7 @@ export class Room {
         mySeat: this.seatOf(forUserId),
         teamLevels: this.teamLevels,
         roundNo: this.roundNo,
+        matchScores: this.matchScores || [0, 0, 0, 0],
         passed: !!this.passed,
         lastWinTeam: this.lastWinTeam,
         aiTier: this.aiTier,
@@ -470,6 +488,7 @@ export class Room {
         ? this.turnSuggestion : null,
       teamLevels: this.teamLevels,
       roundNo: this.roundNo,
+      matchScores: this.matchScores || [0, 0, 0, 0],
       nextLevel: this.level,
       passed: !!this.passed,
       lastWinTeam: this.lastWinTeam,

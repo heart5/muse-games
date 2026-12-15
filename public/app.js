@@ -1587,11 +1587,15 @@ function seatBlock(s, g, rel, pos) {
     sub = '空位';
   }
 
+  // 本场累计分小徽标（≥1 或 <0 才显示，第一局前不占位）
+  const ms = Array.isArray(g.matchScores) ? Number(g.matchScores[s.seat]) || 0 : 0;
+  const msTag = ms ? `<span class="match-score${ms > 0 ? ' plus' : ' minus'}">${ms > 0 ? '+' : ''}${ms}</span>` : '';
+
   // 摊牌已移到桌心四向槽（见 renderPlaySlots），座位下不再重复
   return `<div class="${cls}${active}" data-seat="${s.seat}">
     <div class="avatar">${avatarHtml(s)}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
     <div class="pname">${s.name || '空位'}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
-    <div class="pcount">${sub}</div>
+    <div class="pcount">${sub}${msTag}</div>
   </div>`;
 }
 
@@ -1643,11 +1647,15 @@ function renderSelfSeat(g) {
   }
   if (playBox) playBox.classList.toggle('finished', !!rank && !!playHtml);
 
+  // 本场累计分小徽标
+  const myMs = Array.isArray(g.matchScores) ? Number(g.matchScores[mySeat]) || 0 : 0;
+  const myMsTag = myMs ? `<span class="match-score${myMs > 0 ? ' plus' : ' minus'}">${myMs > 0 ? '+' : ''}${myMs}</span>` : '';
+
   // 头像条：留在底部，只显示身份与张数
   const html = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
     <span class="self-avatar">${me.avatar && !me.isAI ? `<span class="av-emoji">${me.avatar}</span>` : (me.name || '我').slice(0, 1)}</span>
     <span class="self-name">${me.name || '我'}</span>
-    <span class="self-status">${status}</span>
+    <span class="self-status">${status}${myMsTag}</span>
   </div>`;
   if (box.dataset.sig === html) return;   // 没变就不动 DOM（治闪烁）
   box.dataset.sig = html;
@@ -2348,31 +2356,52 @@ function showResult(room) {
     };
   }
   document.body.appendChild(mask);
-  // 累计总分：异步拉排行榜，把本局每人当前总分补到结算卡片上。
-  fillResultTotals(mask);
+  // 累计分：本场累计（房间内）直接展示，历史总分（排行榜）异步补齐。
+  fillResultTotals(mask, g);
 }
 
-// 结算卡片累计分：按昵称匹配排行榜里的当前总分（本局已落库，含本局变动）。
-function fillResultTotals(mask) {
+// 结算卡片累计分：
+//   · 本场累计 = 这一房（从 2 打到过 A 的一场）里每人累计的积分，服务端 room.matchScores，直接同步展示
+//   · 历史总分 = 排行榜里跨房间、跨场的总积分，异步补齐
+function fillResultTotals(mask, room) {
+  const box = mask.querySelector('.result-total');
+  if (!box) return;
+  const seats = (room && room.seats) || [];
+  const ms = (room && room.matchScores) || [];
+  const rowSeats = [...mask.querySelectorAll('.result-row')]
+    .map((el) => {
+      const nm = el.querySelector('.rn')?.textContent.replace(/（你）| 🏅/g, '').trim();
+      return seats.find((x) => x && x.name === nm) || null;
+    })
+    .filter(Boolean);
+  const localLines = rowSeats
+    .map((s) => {
+      const v = ms[s.seat];
+      if (v === undefined || v === null) return '';
+      return `${s.name}：${v >= 0 ? '+' : ''}${v} 分`;
+    })
+    .filter(Boolean);
+  let html = '';
+  if (localLines.length) {
+    html += `<div class="result-total-title">本场累计</div>${localLines
+      .map((l) => `<div class="result-total-item">${l}</div>`)
+      .join('')}`;
+  }
+  box.innerHTML = html;
+  const rowNames = rowSeats.map((s) => s.name);
   api('/api/rankings?game=guandan')
     .then((d) => {
-      const box = mask.querySelector('.result-total');
-      if (!box) return;
       const byName = new Map((d.rankings || []).map((r) => [r.nickname, r.score]));
-      const names = [...mask.querySelectorAll('.result-row .rn')].map((el) =>
-        el.textContent.replace(/（你）| 🏅/g, '').trim()
-      );
-      const lines = names
+      const histLines = rowNames
         .map((n) => {
           const sc = byName.get(n);
-          return sc === undefined ? '' : `${n}：${sc >= 0 ? sc : sc} 分`;
+          return sc === undefined ? '' : `${n}：${sc} 分`;
         })
         .filter(Boolean);
-      if (lines.length) {
-        box.innerHTML = `<div class="result-total-title">累计总分</div>${lines
-          .map((l) => `<div class="result-total-item">${l}</div>`)
-          .join('')}`;
-      }
+      if (!histLines.length) return;
+      box.innerHTML += `<div class="result-total-title">历史总分</div>${histLines
+        .map((l) => `<div class="result-total-item">${l}</div>`)
+        .join('')}`;
     })
     .catch(() => {});
 }

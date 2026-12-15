@@ -46,6 +46,7 @@ export function snapshotRoom(room) {
     matchId: room.matchId ?? null,   // 进行中对局的数据库行，恢复后继续更新同一行
     teamLevels: room.teamLevels,
     roundNo: room.roundNo,
+    matchScores: room.matchScores ?? [0, 0, 0, 0],
     lastResult: room.lastResult ?? null,
     lastWinTeam: room.lastWinTeam ?? null,
     passed: !!room.passed,
@@ -84,6 +85,7 @@ export function restoreRoom(snap, RoomClass) {
   room.matchId = snap.matchId ?? null;
   room.teamLevels = snap.teamLevels || [snap.level, snap.level];
   room.roundNo = snap.roundNo || 0;
+  room.matchScores = snap.matchScores || [0, 0, 0, 0];   // 旧快照没有 → 0 起步
   room.lastResult = snap.lastResult ?? null;
   room.lastWinTeam = snap.lastWinTeam ?? null;
   room.passed = !!snap.passed;
