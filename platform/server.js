@@ -9,6 +9,7 @@ import emailAuthRouter from './emailauth.js';
 import { attachWebSocket, lobby, resumeRestoredRoom, cleanupSweptRooms } from './ws.js';
 import { auditOrphanMatches } from './lobby.js';
 import { getEngine, listEngines } from '../games/guandan/index.js';
+import { scoreDeltas } from '../games/guandan/scoring.js';
 import db from './db.js';
 
 // 生产环境安全启动校验：secret 缺失/默认值/过短时立即退出（dev/test 不受影响）
@@ -74,7 +75,23 @@ app.get('/api/matches', (req, res) => {
      FROM matches m JOIN match_players mp ON mp.match_id = m.id
      WHERE mp.user_id = ? ORDER BY m.id DESC LIMIT 30`
   ).all(payload.uid);
-  res.json({ matches: rows });
+
+  // 每局本局积分变动：由 result 里的 finishRank/winnerSeat 重建（规则见 scoring.js）。
+  const decorated = rows.map((r) => {
+    let delta = 0;
+    try {
+      const result = r.result ? JSON.parse(r.result) : null;
+      if (result?.ranks && result?.winnerSeat !== undefined) {
+        const game = {
+          finishRank: result.ranks,
+          result: { winnerSeat: result.winnerSeat },
+        };
+        delta = scoreDeltas(game)[Number(r.seat)] ?? 0;
+      }
+    } catch { /* result 缺字段时 delta 留 0 */ }
+    return { ...r, delta };
+  });
+  res.json({ matches: decorated });
 });
 
 // 复盘：取单局全部动作

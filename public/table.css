@@ -622,6 +622,38 @@
 .result-row.win .rk { color: var(--gold); }
 .result-row .rn { flex: 1; text-align: left; }
 .result-row .rt { font-size: 12px; color: var(--muted); }
+.result-row .rs {
+  min-width: 34px;
+  text-align: right;
+  font-weight: 700;
+  font-size: 14px;
+}
+.result-row .rs.plus { color: #4ade80; }
+.result-row .rs.minus { color: #f87171; }
+.result-legend {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 4px 0 12px;
+  text-align: center;
+  opacity: .85;
+}
+.result-total {
+  margin: 2px 0 12px;
+  padding: 10px 12px;
+  background: rgba(0,0,0,.18);
+  border-radius: 9px;
+  text-align: left;
+  font-size: 13px;
+}
+.result-total:empty { display: none; }
+.result-total-title {
+  color: var(--gold);
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.result-total-item { color: var(--muted); line-height: 1.6; }
+.result-total-item b { color: var(--text); font-weight: 600; }
 .result-close {
   margin-top: 14px;
   width: 100%;

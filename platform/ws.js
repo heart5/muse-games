@@ -4,6 +4,7 @@ import { verifyToken } from './auth.js';
 import { Lobby, DEFAULT_ROOM_STYLE } from './lobby.js';
 import { avatarChar } from './account.js';
 import { play, PHASE, submitTribute, aiTributeCard, decideWith, decideWithAxes, getEngine, listEngines, normalizeStyle, identify } from '../games/guandan/index.js';
+import { scoreDeltas } from '../games/guandan/scoring.js';
 import { captureSuggestion, captureHumanAction, cancelCapture } from './style_capture.js';
 import { snapshotDecisionContext, packDecisionContext } from '../games/guandan/decision_context.js';
 import { performance } from 'node:perf_hooks';
@@ -1093,9 +1094,7 @@ export function recordMatch(room) {
   });
 
   // 更新排行榜（只统计真人）
-  const firstSeat = g.result?.winnerSeat;
-  const partnerSeat = firstSeat !== undefined ? (firstSeat + 2) % 4 : null;
-  const winners = [firstSeat, partnerSeat].filter((s) => s !== null && s !== undefined);
+  const deltas = scoreDeltas(g);
   const upsert = db.prepare(`
     INSERT INTO rankings (game, user_id, wins, losses, score, updated_at)
     VALUES (?, ?, ?, ?, ?, datetime('now'))
@@ -1108,12 +1107,8 @@ export function recordMatch(room) {
   for (let seatIdx = 0; seatIdx < room.seats.length; seatIdx++) {
     const p = room.seats[seatIdx];
     if (!p || !p.userId) continue; // 跳过 AI 和无主座位
-    const isWin = winners.includes(seatIdx);
-    let delta = 0;
-    if (seatIdx === firstSeat) delta = 3;
-    else if (isWin) delta = 2;
-    else if (g.finishRank[seatIdx] === 2) delta = -1;
-    else delta = -2;
+    const isWin = deltas[seatIdx] > 0;
+    const delta = deltas[seatIdx] ?? 0;
     upsert.run('guandan', p.userId, isWin ? 1 : 0, isWin ? 0 : 1, delta);
   }
 }

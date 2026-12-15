@@ -147,10 +147,14 @@ button.big { padding: 15px; font-size: 16px; }
 .rank-item .idx { width: 26px; color: var(--muted); font-weight: 700; }
 .rank-item .idx.top1 { color: var(--gold); }
 .rank-item .nm { flex: 1; }
-.rank-item .sc { color: var(--gold); font-weight: 600; }
+.rank-item .wins { font-size: 12px; color: var(--muted); }
+.rank-item .sc { color: var(--gold); font-weight: 600; min-width: 34px; text-align: right; }
 .match-item { cursor: pointer; }
 .match-item .grow { flex: 1; }
 .match-item .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.match-item .mdelta { font-weight: 700; font-size: 14px; }
+.match-item .mdelta.plus { color: #4ade80; }
+.match-item .mdelta.minus { color: #f87171; }
 
 /* 牌桌布局见 table.css（避免重复定义冲突） */
 

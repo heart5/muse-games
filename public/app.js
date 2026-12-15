@@ -973,12 +973,14 @@ function loadRankings() {
     .then((d) => {
       const el = $('#rank-list');
       if (!d.rankings.length) return (el.innerHTML = '<div class="empty">还没有战绩</div>');
+      const medal = ['🥇', '🥈', '🥉'];
       el.innerHTML = d.rankings
         .map(
           (r, i) => `
         <div class="rank-item">
-          <span class="idx ${i === 0 ? 'top1' : ''}">${i + 1}</span>
+          <span class="idx ${i === 0 ? 'top1' : ''}">${medal[i] || i + 1}</span>
           <span class="nm">${r.nickname}</span>
+          <span class="wins">${r.wins}胜${r.losses}负</span>
           <span class="sc">${r.score}</span>
         </div>`
         )
@@ -1036,11 +1038,15 @@ function loadMyMatches() {
           const ongoing = !m.ended_at;
           const res = ongoing ? '进行中'
             : rank === 1 ? '头游' : rank === 2 ? '二游' : rank === 3 ? '三游' : '末游';
+          const d = m.delta ?? 0;
+          const dTxt = ongoing ? '' : d > 0 ? `+${d}` : `${d}`;
+          const dCls = ongoing ? '' : d > 0 ? 'plus' : d < 0 ? 'minus' : '';
           return `<div class="match-item" data-mid="${m.id}">
             <div class="grow">
               <div>第 ${m.id} 局 · ${res}</div>
               <div class="sub">${fmtMatchTime(m.started_at)}</div>
             </div>
+            ${dTxt ? `<span class="mdelta ${dCls}">${dTxt}</span>` : ''}
             <span style="color:var(--gold);font-size:13px">复盘 ›</span>
           </div>`;
         })
@@ -2239,6 +2245,22 @@ function showResult(room) {
     sub = `对方拿了头游，你在 ${rankName[myRank] || ''}`;
   }
 
+  // 本局积分：规则固定（头游+3/队友+2/第二-1/其余-2），前端本地算，即时亮分。
+  const firstForDelta = first;
+  const deltaOf = {};
+  for (const k of Object.keys(rankOf)) {
+    const s = Number(k);
+    const r = rankOf[s];
+    let d = 0;
+    if (firstForDelta !== undefined) {
+      if (s === firstForDelta) d = 3;
+      else if (s === (firstForDelta + 2) % 4) d = 2;
+      else if (r === 2) d = -1;
+      else d = -2;
+    }
+    deltaOf[s] = d;
+  }
+
   const rows = [1, 2, 3, 4]
     .map((rk) => {
       const seat = Object.keys(rankOf).find((k) => rankOf[k] === rk);
@@ -2247,10 +2269,14 @@ function showResult(room) {
       const name = g.seats.find((x) => x.seat === sNum)?.name || '座位' + sNum;
       const isMe = sNum === mySeat;
       const win = isMyTeam(sNum);
+      const d = deltaOf[sNum] ?? 0;
+      const dTxt = d > 0 ? `+${d}` : `${d}`;
+      const dCls = d > 0 ? 'plus' : d < 0 ? 'minus' : '';
       return `<div class="result-row ${win ? 'win' : ''}">
         <span class="rk">${rk}</span>
         <span class="rn">${name}${isMe ? '（你）' : ''}${win ? ' 🏅' : ''}</span>
         <span class="rt">${rankName[rk] || ''}</span>
+        <span class="rs ${dCls}">${dTxt}</span>
       </div>`;
     })
     .join('');
@@ -2276,11 +2302,14 @@ function showResult(room) {
 
   const mask = document.createElement('div');
   mask.className = 'result-mask';
+  const legend = `<div class="result-legend">本局积分：头游 +3 · 队友 +2 · 第二 −1 · 其余 −2</div>`;
   if (passed) {
     mask.innerHTML = `<div class="result-card">
       <h2>🏆 通关！</h2>
       <div class="rsub">${myTeam === winTeam ? '你们' : '对方'}过 A 通关，本场到此结束</div>
       ${rows}
+      ${legend}
+      <div class="result-total"></div>
       ${teamLine}
       <button class="result-next">再来一场（重新从 2 打起）</button>
       <button class="result-close ghost-link">先看看牌桌</button>
@@ -2290,6 +2319,8 @@ function showResult(room) {
       <h2>${title}</h2>
       <div class="rsub">${sub}</div>
       ${rows}
+      ${legend}
+      <div class="result-total"></div>
       ${teamLine}
       <button class="result-next">开始下一局 · 打${ownerOfNext(g)}${nextLv}</button>
       <button class="result-close ghost-link">先看看牌桌</button>
@@ -2316,4 +2347,31 @@ function showResult(room) {
     };
   }
   document.body.appendChild(mask);
+  // 累计总分：异步拉排行榜，把本局每人当前总分补到结算卡片上。
+  fillResultTotals(mask);
+}
+
+// 结算卡片累计分：按昵称匹配排行榜里的当前总分（本局已落库，含本局变动）。
+function fillResultTotals(mask) {
+  api('/api/rankings?game=guandan')
+    .then((d) => {
+      const box = mask.querySelector('.result-total');
+      if (!box) return;
+      const byName = new Map((d.rankings || []).map((r) => [r.nickname, r.score]));
+      const names = [...mask.querySelectorAll('.result-row .rn')].map((el) =>
+        el.textContent.replace(/（你）| 🏅/g, '').trim()
+      );
+      const lines = names
+        .map((n) => {
+          const sc = byName.get(n);
+          return sc === undefined ? '' : `${n}：${sc >= 0 ? sc : sc} 分`;
+        })
+        .filter(Boolean);
+      if (lines.length) {
+        box.innerHTML = `<div class="result-total-title">累计总分</div>${lines
+          .map((l) => `<div class="result-total-item">${l}</div>`)
+          .join('')}`;
+      }
+    })
+    .catch(() => {});
 }
