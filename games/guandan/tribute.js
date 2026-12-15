@@ -20,6 +20,9 @@ import { chooseTributeAction } from './capabilities/tribute_strategy.js';
 
 const NV = (c) => naturalValue(c); // 2→2 ... A→14，小王 20 大王 21
 
+// 错误文案：把王的单字 rank 映射为可读文案（其它牌保持原 rank）。导出仅供测试口径核对。
+export const rankLabel = (rank) => (rank === '大' ? '大王' : rank === '小' ? '小王' : rank);
+
 // ── 通用工具（纯函数） ──────────────────────────────────────────────
 const isJoker = (c) => !!c.isJoker;
 const isLevel = (c, level) => !c.isJoker && String(c.rank) === String(level);
@@ -72,8 +75,12 @@ export function validateTribute(game, seat, card, kind, hand, given) {
     // B5（2026-12-15）：还贡牌必须**严格小于**所收贡牌。旧实现只校验 ≤10，
     // 导致「贡 10 还 10」等违规还贡被接受。given 由 game.js 从 t.given 透传；
     // 缺省时不校验以保持向后兼容（旧调用方只传 5 参）。
-    if (given && NV(card) >= NV(given)) {
-      return { ok: false, error: `还贡的牌必须小于所收贡牌（${given.rank}）` };
+    // 2026-12-16 修：统一用 cardValue 量纲比较（王 900/1000、级牌 800、普通牌 2–14）。
+    // 旧用 naturalValue（王→0），王作贡牌时 NV(card)>=0 恒真导致还贡永远被拒死锁；
+    // 改用 cardValue 后，王作贡牌时任何合法普通还贡牌都更小，约束自然成立；
+    // 普通点数贡牌仍保持「严格小于」语义不变。量纲一致，根治混用。
+    if (given && cardValue(card, lv) >= cardValue(given, lv)) {
+      return { ok: false, error: `还贡的牌必须小于所收贡牌（${rankLabel(given.rank)}）` };
     }
     if (NV(card) > 10) {
       const lvStr = String(lv);

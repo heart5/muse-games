@@ -3,24 +3,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { createGame, play, submitTribute, PHASE } from './game.js';
-import { validateTribute } from './tribute.js';
+import { validateTribute, rankLabel } from './tribute.js';
 import { inferLevel } from './actions.js';
 import { LEVEL_CARD_VALUE } from './evaluation.js';
 
 const card = (suit, rank, dup = 0) =>
   ({ id: `${suit}${rank}_${dup}`, rank, suit, isJoker: false });
 
+// 王牌对象：小王 rank='小'/isBig=false，大王 rank='大'/isBig=true（buildDeck 同口径）。
+const joker = (isBig, dup = 0) => ({
+  id: `joker_${isBig ? 'big' : 'small'}_${dup}`,
+  rank: isBig ? '大' : '小', suit: '王', isJoker: true, isBig,
+});
+
 // ─────────────────────────────────────────────────────────
 // B5：还贡必须小于所收贡牌
 // ─────────────────────────────────────────────────────────
 
-function tributeGame({ level = '2', givenRank = '10' } = {}) {
+function tributeGame({ level = '2', givenRank = '10', givenCard = null } = {}) {
   // 手工构造一个处于 return 阶段的最小对局：t.to=1 需要还贡给 0。
+  // givenCard 可显式传入王牌等任意牌对象；不传则按 givenRank 造普通牌（保持既有测试不变）。
   const g = createGame({ seed: 1, level, players: [
     { seat: 0 }, { seat: 1 }, { seat: 2 }, { seat: 3 },
   ] });
   g.phase = PHASE.TRIBUTE;
-  const given = card('♠', givenRank, 0);
+  const given = givenCard || card('♠', givenRank, 0);
   g.tributeTask = {
     pairs: [[1, 0]], index: 0, kind: 'return',
     from: 1, to: 0, given,
@@ -69,6 +76,50 @@ test('B5 无 given 时（兼容旧调用）不做大小校验，保持向后兼�
   const check = validateTribute(g, 1, ten, 'return', g.hands[1]);
   assert.equal(check.ok, true);
 });
+
+// ─────────────────────────────────────────────────────────
+// B5 回归（2026-12-16）：王作贡牌时还贡死锁 + 错误文案可读性
+// 根因：旧用 naturalValue（王→0）比大小，NV(card)>=0 恒真 → 还贡永远被拒。
+// 正解：统一 cardValue 量纲（王 900/1000），普通还贡牌均更小，约束自然成立。
+// ─────────────────────────────────────────────────────────
+
+for (const { label, givenCard, expectLabel } of [
+  { label: '小王', givenCard: joker(false), expectLabel: '小王' },
+  { label: '大王', givenCard: joker(true), expectLabel: '大王' },
+]) {
+  test(`B5 王作贡牌（${label}）：普通还贡牌不再被「小于贡牌」规则拒绝`, () => {
+    const { g, given } = tributeGame({ level: '2', givenCard });
+    // 3 / 10 / A 三档普通牌：cardValue ≤14，远小于王的 900/1000，
+    // 绝不应再触发「还贡的牌必须小于所收贡牌」这条死锁错误。
+    // 注意 A(14)>10 仍可能被另一条独立的「≤10」规则拒绝（合法约束），
+    // 故此处断言的是「错误不是小于贡牌规则」，而非整体一定通过。
+    for (const rank of ['3', '10', 'A']) {
+      const ret = card('♣', rank, 1);
+      const check = validateTribute(g, 1, ret, 'return', [...g.hands[1], ret], given);
+      assert.ok(
+        !/小于所收贡牌/.test(check.error || ''),
+        `贡 ${label} 时还 ${rank} 不应被「小于贡牌」规则拒绝（实际：${check.error}）`,
+      );
+    }
+    // 3 / 10 在 ≤10 范围内，应整体通过；A 单独验证不应死锁即可。
+    for (const rank of ['3', '10']) {
+      const ret = card('♣', rank, 1);
+      assert.equal(
+        validateTribute(g, 1, ret, 'return', [...g.hands[1], ret], given).ok,
+        true,
+        `贡 ${label} 时还 ${rank} 应被接受`,
+      );
+    }
+  });
+
+  test(`B5 王作贡牌（${label}）：错误文案映射为「${expectLabel}」而非裸单字`, () => {
+    // 修复后王作贡牌时任何合法普通还贡牌都通过（见上一条），比较拒绝分支不再可达；
+    // 文案可读性由 rankLabel 保证，直接断言映射口径：大→大王、小→小王、其它→原 rank。
+    assert.equal(rankLabel(givenCard.rank), expectLabel);
+    assert.ok(!/^小$|^大$/.test(rankLabel(givenCard.rank)), '不应输出裸单字');
+    assert.equal(rankLabel('10'), '10', '普通牌保持原 rank');
+  });
+}
 
 // ─────────────────────────────────────────────────────────
 // B6：play() 必须用手中真实牌对象识别，不能信客户端伪造牌面
