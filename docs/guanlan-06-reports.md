@@ -3,6 +3,9 @@
 > 定位：把历史阶段报告合并整理后的**正式文档导航表**。
 > 2026-12-09 起，原 60 篇阶段报告已合并为 6 篇正式文档（用户授权的收尾整理）；
 > 本文只做索引，结论与细节以正式文档为准。
+> **2026-12-16 口径**：本轮新增 14 份报告已按主题登记如下（1215 治理收尾 3 + 1216 MCTS/收尾 7，
+> 另 4 份此前已在"2026-12-15 新增"节登记）；加原有 1215 报告，本轮报告总数口径 **29 份**
+> （清单以 `reports/` 目录为单一来源）。报告正文不重复，细节回原报告查。
 
 ## 正式文档（6 篇，按边界分家）
 
@@ -41,6 +44,28 @@
 
 > 提交注记：以上 1215 系列中 `v3-multinode-ab-launch`、`mcts-perf-closeout`、`v2-lead-topk-cap`
 > 与会话 1–5 四份报告为未跟踪新文件，须与引用它们的账本/文档一并提交，否则干净 clone 上引用悬空。
+
+### 2026-12-15 治理收尾（新增，按主题）
+
+| 文档 | 主题 | 一句话结论 |
+|---|---|---|
+| `reports/governance-closeout-1215.md` | 治理 | flag 反向扫描、账本/报告一致性修复与文档同步收尾；工作区未提交 |
+| `reports/a1a2-security-closeout-1215.md` | L2/L3 安全 | A1 服务端白名单 + CSP、A2 排行榜按 user_id 定位落地（纯 L2 + L3 一段，未碰三引擎） |
+| `reports/b-class-closeout-1215.md` | 工具/平台 | A3 重名串分彻底修（userId）+ B1 baseline 口径（<120 局只冒烟、≥120 才断言）+ B2 dsh-cluster 源头清理，见 `guanlan-04-platform.md` |
+
+### 2026-12-16 MCTS / C1 / 方案 A（按主题）
+
+| 文档 | 主题 | 一句话结论 |
+|---|---|---|
+| `reports/endgame-suit-key-c1-1216.md` | L0（C1） | `GD_ENDGAME_SUIT_KEY` 默认关逐字节等价，修残局 handKey 花色串键（客观结构性修复，账本 active） |
+| `reports/mcts-sharing-diagnosis-1216.md` | L1（诊断） | "共享工具 vs 引擎性格"分类判据：endgame 客观题可共享，搜索策略应注入；只读分析 |
+| `reports/mcts-p1-pair-closeout-1216.md` | L1（治理） | 两个 P1 带 flag 默认关 + 方案 A 上移性格三件事收口；均未改默认行为、未 commit |
+| `reports/mcts-pass-world-p1-1216.md` | L1（P1-2） | `GD_MCTS_PASS_SAME_WORLD` 默认关逐字节等价；集群 400 对 50.0%（400:400）中性/inconclusive，不启用 |
+| `reports/mcts-time-budget-p1-1216.md` | L1（P1-1） | `GD_MCTS_FIXED_BUDGET` 默认关逐字节等价；集群 400 对中性/inconclusive，不启用 |
+| `reports/mcts-profile-planA-1216.md` | L1（方案 A） | 4 处写死性格上移到 v1/v2 独立 profile、默认等价（三路输出=旧基线），不新增 flag |
+| `reports/mcts-planA-closeout-1216.md` | L1（收尾） | 方案 A 集群 120 对冒烟 45.0%/err=0 与基线一致；已提交 `3695de1` 部署生产（23/23 端到端通过） |
+
+> 细节回原报告查，本表只登记不复制结论全文。
 
 ### 集群（dsh-cluster）
 

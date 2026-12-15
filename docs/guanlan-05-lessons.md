@@ -133,3 +133,28 @@ prod 只核对 HEAD / env / 进程启动时间 / health。
 
 HCX 部署期间多次 `Connection refused`，用带 sleep 的重试循环解决。
 走 Clash 代理会 Broken pipe，用 `-o ProxyCommand=none` 直连。
+
+## 六、2026-12-16 新增（共享边界 / 安全改动范式 / 集群 A/B）
+
+### 23. "共享的是工具还是性格"——先分类再决定是否共享
+
+判断一处共享代码该不该留在 shared，先问：它的输出是**客观题**还是**带偏好的策略**？
+- 客观题（如残局 handKey 花色表示、世界采样、PRNG、牌力计算）有唯一正确答案，可共享；
+- 搜索策略/启发式参数（topK、rollout 深度、让权口径）是"引擎性格"，写死在 shared 会让三引擎悄悄同化。
+- 正解：shared 只留客观算法，性格参数上移到各引擎 profile 注入、默认逐项回落旧值；
+  v1/v2 各持一份独立 profile，结构分离为将来各自调参铺路。见 `reports/mcts-sharing-diagnosis-1216.md`、
+  `reports/mcts-profile-planA-1216.md`。
+
+### 24. P-1 安全改动范式：默认关 flag + 快照等价证据
+
+改 P-1 共享层又不想重跑棋力实验时，用"默认关 flag + 快照/deepEqual 等价"：
+- flag 默认 `'0'` 保证旧分支逐字节等价（对应治理铁律 15 的"结构性修复"）；
+- 必须给出改动前快照与多路径输出全等证据（不传 profile / 传 shared 默认 / 传各引擎 profile）；
+- 若真正改变行为（非等价），仍须先过 400 对 A/B——信念层重构就是这样才上线。
+- 注意：默认等价不算棋力实验、无需新 A/B，但仍走事前声明 + `npm run test:full`。见治理 §三 铁律 15。
+
+### 25. 集群 A/B 快、本机慢；掉线不补局要核对局数
+
+同一 400 对 A/B，集群约 1 分钟、本机要几十分钟——别在本机硬跑，走集群。
+集群跑前先 `--probe` 探活；节点掉线**不补局**，必须核对结果 JSON 的 `games` 字段是否等于请求局数
+（少一局就重跑，不要拿残缺数据判定）。见 `guanlan-04-platform.md` §五 与 `reports/mcts-p1-pair-closeout-1216.md`。

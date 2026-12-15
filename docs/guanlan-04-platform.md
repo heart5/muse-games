@@ -53,6 +53,16 @@ curl localhost:7002/api/health
 **铁律**：磁盘 hash 对了不代表内存是新代码。必须核对**进程启动时间晚于提交时间**。
 （L1 曾出事故：报告写「prod 全绿」但服务没重启，进程内存仍是旧代码。）
 
+### 近期生产部署历史（2026-12-15～16，三批，均 23/23 端到端验证通过）
+
+| 批次 | HEAD | 内容 | 验证 |
+|---|---|---|---|
+| 1 | `a5d5f6c` | 首轮全层修复（L0 牌型 / L1 信念 / L2 权限 / L3 注入 / 治理收尾） | 23/23 端到端，HEAD/进程时间核对无误 |
+| 2 | `ecbda81` | A/B/C 类治理收尾（安全纵深 + 工具链 + endgame 花色修复） | 23/23 端到端 |
+| 3 | `3695de1` | MCTS 两 P1 带 flag 修复 + 性格参数上移方案 A（默认逐字节等价，棋力不变） | 23/23 端到端，见 `reports/mcts-planA-closeout-1216.md` |
+
+> 当前 HEAD / 前端 `?v=` 的**现状快照以 `INDEX.md` 为单一来源**，本表只记历史批次、不复述当前值。
+
 ## 四、分工：dev 跑计算，prod 只落地核对
 
 | 环境 | 跑什么 |
@@ -76,6 +86,10 @@ curl localhost:7002/api/health
 - HCX 自托管用 hostname 检查跳过（否则本地与远端写同一目录 `~/dshcluster/<hash>` 冲突，
   40 局跑出 52.5% 错误结果，加 hostname skip 后恢复 47.5%）。
 - 节点掉线不补局，门禁看 JSON 的 `games` 字段是否等于请求局数。
+- 集群 400 对 A/B 约 1 分钟、本机要几十分钟；跑前先 `--probe` 探活，结果 `games` 缺局即重跑，不拿残缺数据判定。
+- **baseline 断言口径（2026-12-15 修正）**：`tools/baseline.mjs` 对 **<120 局只冒烟、不断言胜率**；
+  **≥120 局**才按权威值 45.7%±5 做 ±5 断言。旧「40 局必断言」口径作废（详见 `reports/b-class-closeout-1215.md` §二）。
+- `dsh-cluster` 源头 `config/tasks.json` 已清 4 个 retired flag、补 `GD_MCTS_LEAD_TOPK`；生成物 `dsh.cluster.json` 已同步。
 - 旧 `tools/cluster.mjs` 保留作回退（已标 deprecated），归档文档历史引用不改。
 
 ## 六、测试隔离（强制）
@@ -89,7 +103,7 @@ curl localhost:7002/api/health
 ## 七、前端资源版本号（红线）
 
 改了 `public/` 下的 js/css **必须**先执行 `tools/bump-assets.sh` 升级 `?v=` 版本号，否则手机端
-24 小时长缓存导致「部署了但效果没出来」。当前 `?v=` 值见 `public/index.html`。
+24 小时长缓存导致「部署了但效果没出来」。当前 `?v=` 值**以 `INDEX.md` 为单一来源**（部署核对时读该口径，本文不复述当前值）；实现位置在 `public/index.html`。
 
 > **2026-12-15 实测再踩**：积分亮分部署（`7647ed5`）漏跑 bump，用户「恢复牌局打完不出分」——
 > 计分其实已落库（rankings 已更新），是浏览器仍跑旧 app.js 的结算浮层。根因是 `deploy.sh`

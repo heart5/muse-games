@@ -42,6 +42,10 @@
 **新增铁律 12（本期）**：L0 共享服务的数值口径唯一出口是 evaluation.js；任何脚本/工具/引擎不得内联牌力数值字面量（legacy 归档除外）。
 **新增铁律 13（本期）**：受保护模块的改动必须同步更新 L0_CONTRACT.json 的 hash，否则契约检查失败。
 
+**新增铁律 15（2026-12-16，结构性修复与棋力实验分流）**：
+- **默认逐字节等价的改动属"结构性修复"，不算棋力实验、无需新 A/B**，但必须附"改动前快照 + deepEqual/逐字节等价证据"（不传 profile、传 shared 默认、传各引擎 profile 多路径输出全等）；**若触及 P-1 共享层，仍须走事前声明 + `npm run test:full`**。典型：本轮 `GD_ENDGAME_SUIT_KEY` 默认关逐字节等价、MCTS 方案 A（性格参数上移 profile）默认等价、两个 P1 带 flag 默认关（见 §11.3 与 `reports/{endgame-suit-key-c1-1216,mcts-p1-pair-closeout-1216,mcts-profile-planA-1216}.md`）。
+- **P-1 共享层的行为改动必须 A/B**（信念层重构先过 400 对中性 A/B 才上线，见 `reports/l1-belief-refactor-1215.md` §五）；只有"默认等价的结构性修复"可免新 A/B，二者不可混为一谈。
+
 ## 四、契约机制（把铁律变成机器门禁）
 
 - `games/guandan/L0_CONTRACT.json`：登记受保护模块 + 共享服务的当前 SHA-256、级别、允许变更条件。
@@ -327,16 +331,17 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 
 唯一例外：退役后结论被推翻需重新实验，可报告重启准入。
 
-### 11.3 实验开关清单（2026-12-08 首扫，2026-12-15 治理收尾统一口径）
+### 11.3 实验开关清单（2026-12-08 首扫，2026-12-16 MCTS/治理收尾统一口径）
 
 > 来源：`grep -rhoP 'GD_[A-Z0-9_]+' --include='*.js' --include='*.mjs' . | sort -u`
 > 排除工具脚本占位符 `GD_X` 和一次性工具开关。**数字口径（以此为准，不再沿用旧自述）**：
 > - 下表首扫为 2026-12-08 的 **20 组**（C1~C4 合并成 1 组行），随阶段推进持续增补与退役；
-> - 门禁 `tools/check_experiments.mjs` 的权威清单 `AUTHORITATIVE_FLAGS` 现为 **34 个独立 flag**
->   （治理清单全部 + EG_MAX4；C1~C4 按 4 个独立 flag 计）；
-> - 账本 `dsh.experiments.json` 共 **39 条**（28 active + 11 retired），其中 5 个为清单外补充登记
+> - 门禁 `tools/check_experiments.mjs` 的权威清单 `AUTHORITATIVE_FLAGS` 现为 **37 个独立 flag**
+>   （含 C1~C4 四个独立 flag、EG_MAX4，以及本轮新增的 `GD_ENDGAME_SUIT_KEY`/`GD_MCTS_PASS_SAME_WORLD`/`GD_MCTS_FIXED_BUDGET` 与本轮前已入列的 `GD_MCTS_LEAD_TOPK`）；
+> - 账本 `dsh.experiments.json` 共 **42 条**（31 active + 11 retired），其中 5 个为清单外补充登记
 >   （`GD_V2_WORLDS`/`GD_STYLE_ROLLOUT`/`GD_MCTS_BLOCK_AT`/`GD_V2_YIELD_V2`/`GD_MCTS_TRIBUTE_PINS`，门禁 NOTE 提示）。
-> 旧文档/脚本里的「22 flag / 23 组 / 25 flag / 33 flag」均为不同阶段自述，已统一到上述实测值。
+> 旧文档/脚本里的「22 flag / 23 组 / 25 flag / 33 flag / 34 flag / 39 条」均为不同阶段自述，已统一到上述实测值。
+> 本文件为治理规则的单一来源；**新增/退役 flag 的登记状态以 `dsh.experiments.json` 为单一来源**（本表只指向、不复制全文）。
 > 位置列为 2026-12-08 扫描时的路径；引擎解耦重构（2026-12-10）后生产路径已改指
 > `engines/v1/decision.js`（GD_SEED_TIER/GD_STYLE_DEBUG）、`engines/v1/ai_mcts.js`（GD_MCTS_TIME_BUDGET）、
 > `engines/v1/index.js`（GD_V1_TRIBUTE）、`foundation/endgame.js`（GD_EG_NODE_BUDGET）；
@@ -358,6 +363,10 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | | `GD_V2_MLBEL_PMIN` | `0.3` | `engines/v2/mlbel.js:65` | ML 信念阈值参数 |
 | | `GD_V2_ROLE_NARROW` | `'0'` | `engines/v2/role.js:60` | R1narrow 收窄实验 |
 | | `GD_V2_C1`–`GD_V2_C4` | 全开（`!== '0'`） | `engines/v2/compo.js:17–20` | 心法四条逐条消融 |
+| | `GD_MCTS_LEAD_TOPK` | `0`（不剪枝，逐字节等价） | `engines/shared/mcts.js` | 领出候选剪枝旋钮（A 路径，K=12 命中全量最优 92.5%；`reports/v2-lead-topk-cap-1215.md`，账本 active） |
+| | `GD_ENDGAME_SUIT_KEY` | `'0'`（旧行为逐字节等价） | `games/guandan/foundation/endgame.js` | 残局 handKey 花色串键修复（C1，客观题结构性修复、默认等价免新 A/B，须快照/deepEqual 证据；`reports/endgame-suit-key-c1-1216.md`，账本 active） |
+| | `GD_MCTS_PASS_SAME_WORLD` | `'0'`（异或种子旧行为逐字节等价） | `engines/shared/mcts.js` | P1-2 过/出同世界比较修复；400 对 50.0%（400:400）中性/inconclusive、默认关不启用（`reports/mcts-pass-world-p1-1216.md`，账本 active） |
+| | `GD_MCTS_FIXED_BUDGET` | `'0'`（旧行为逐字节等价） | `engines/shared/mcts.js` | P1-1 墙钟预算破坏确定性修复；400 对中性/inconclusive、默认关不启用（`reports/mcts-time-budget-p1-1216.md`，账本 active） |
 | **诊断兜底** | `GD_STYLE_DEBUG` | `'0'` | `ai.js:63` | 风格调试日志 |
 | | `GD_EG_NODE_BUDGET` | `6000` | `endgame.js:27` | 残局节点预算覆盖（测试调参） |
 | | `GD_CAPTURE_STYLE` | `'0'` | `platform/style_capture.js:23` | L1-4 风格采集链路，prod 已开 |
@@ -369,5 +378,6 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 
 **分类说明（口径：下表为 2026-12-08 首扫分类；实际账本状态以 `dsh.experiments.json` 为准）**：
 - 首扫表内分类：已退役 3 条（`GD_ROLLOUT_MULTI` 中性 / `GD_BOMB_TIMING` 负收益 / `GD_EG_MAX4` 中性，2026-12-09 A4 三清理完成）、活跃研究 13 开关 + 4 子开关 = 17 条、诊断兜底 6 条、机制必需 2 条。
-- 后续批次（2026-12-10～12-15）陆续新增/退役后，**账本实际为 39 条 = 28 active + 11 retired**（门禁 `--list` 可查）。active 中含新增研究（`GD_MCTS_LEAD_TOPK` 等）与诊断/机制型项；retired 11 条均按 §11.2 三清理、结论与证据见账本 `evidence` 字段。
+- 后续批次（2026-12-10～12-16）陆续新增/退役后，**账本实际为 42 条 = 31 active + 11 retired**（门禁 `--list` 可查）。active 中含新增研究（`GD_MCTS_LEAD_TOPK`、`GD_ENDGAME_SUIT_KEY`、`GD_MCTS_PASS_SAME_WORLD`、`GD_MCTS_FIXED_BUDGET` 等）与诊断/机制型项；retired 11 条均按 §11.2 三清理、结论与证据见账本 `evidence` 字段。
+- `dsh-cluster` 源头 `config/tasks.json` 已清 4 个 retired flag、补 `GD_MCTS_LEAD_TOPK`；生成物 `dsh.cluster.json` 已同步（含本轮 2 个新 flag 手动加）。flag 登记状态以账本与权威清单为准，本表不复制全文。
 - 新增生产 env（`GD_DECIDE_*` v3 连接配置、`GD_MCTS_ADMIN*` 本地管理钩子）属**非实验配置**，不进账本，由 `check_experiments.mjs` 反向扫描白名单排除，不占上述分类数。

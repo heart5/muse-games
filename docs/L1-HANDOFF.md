@@ -1,7 +1,10 @@
 # L1 交接卡（新会话开工必读）
 
 > 本文件只放**事实与命令**，不放叙事。新会话先读这里，再从任务指令开始做。
-> L0 已收官：dev/prod 双端 HEAD 相同，契约 14/14、模块自检 16/16、identify 67/67、基线 40 局 47.5%。
+> L0 已收官：dev/prod 双端代码一致，契约 14/14、模块自检 16/16、identify 67/67、单测 231/231、
+> 账本 42 条（权威 37 flag）、端到端 23/23。
+> 基线口径（2026-12-15 修正）：40 局现在只做冒烟、不做门禁断言（`tools/baseline.mjs` 局数门槛已改为 ≥120）；
+> ≥120 局才按权威 45.7%±5 断言。1215-1216 全层修复已部署；当前 HEAD 与三轴现状见 §7。
 
 ## 0. 位置与身份
 
@@ -17,7 +20,9 @@ cd /root/workspace/MUSE/guandan/muse-games    # 开发库
 node tools/check_contract.mjs        # 契约（现 14 项，改动契约内文件后必须更新 sha256）
 node tools/check_l0_modules.mjs      # L0 模块自检 16/16（含 identify 67/67）
 node tools/check_determinism.mjs     # 确定性自检 12/12（同 seed 连跑两次逐字节一致）
-node tools/baseline.mjs --games 40   # 基线；门禁=权威 45.7% ±5
+node tools/baseline.mjs --games 40   # 冒烟（<120 局只冒烟、不断言）；门禁断言需 ≥120 局，口径权威 45.7% ±5
+node tools/check_experiments.mjs     # 实验账本 42 条 / 权威清单 37 flag（治理 36 + EG_MAX4），新增旗必须登记
+node --test                          # 单测 231/231
 ```
 
 **引擎解耦重构（2026-12-10）**：契约只锁基础设施 14 项（原底座 10 + foundation 新增 4）；
@@ -30,7 +35,8 @@ node tools/baseline.mjs --games 40   # 基线；门禁=权威 45.7% ±5
 
 **铁律 11 升级（2026-12-06）**：任何基线出数必须**同时**附「确定性自检通过」证据。
 只报胜率不报确定性 = 不完整交付。规则来源见治理文档第八节。
-基线口径：`mctsBudget=1e9` + 配对镜像 + 归属自检。当前权威 40 局=47.5%，120 局=44.2%。
+基线口径：`mctsBudget=1e9` + 配对镜像 + 归属自检。权威值 45.7%±5（窗口未放松）；
+40 局仅冒烟不断言（历史参考值 47.5%），≥120 局才做门禁断言（历史参考值 44.2%）。
 
 ### 验证分工（总控 2026-12-06 拍板，勿再双端重算）
 
@@ -141,11 +147,27 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 
 ## 7. 三轴现状（L1 要动的部分）
 
+**快照口径（2026-12-16）**：当前 HEAD `095b68b`（本地 dev；1215-1216 全层修复均已部署）；
+前端资源 `?v=1797351406885`；契约 14/14、L0 模块 16/16、单测 231/231、账本 42 条（权威 37 flag）、
+端到端 23/23，公网 health ok。现状只在本节与 `guanlan-03-axes.md` 维护，别处只写指向。
+
 | 轴 | 位置 | 现状 |
 |---|---|---|
-| 智力 strength | `ai.js` CFG 五档 | ✅ 已生效 |
-| 引擎 engine | `engines/index.js` registry | ✅ v1磐石(搜索,默认) / v2谋定(知识,实验) / v3潜渊(学习,保留但不建议启用：400 对 A/B 44.8% 显著负向，见 `reports/v3-ab-final-1215.md`) |
-| 风格 style | `capabilities.js` STYLE_PRESETS | ✅ 通道全线打通（内核→决策→平台→前端）；**conservative 已填值**（`bombFloor:0.8, noise:0.16`，362 条真人样本校准，L1-4）；balanced 恒等 `{}`；aggressive 仍空占位（数据不足，拒绝猜值）→ 线上 conservative 与另外两者不同 |
+| 智力 strength | `ai.js` CFG 五档 | ✅ tier1-5 已生效，五档能力矩阵以 `capabilities.js` 为准（1-3 档启发式 / 4-5 档 IS-MCTS+信念+残局求解） |
+| 引擎 engine | `engines/index.js` registry | ✅ v1 磐石（默认，线上）；v2 谋定（实验，profile 注入已独立）；v3 潜渊（保留但不建议启用：400 对 A/B 44.8% 显著负向；100 对让权补丁 37% 无正向已 revert，见 `reports/v3-ab-final-1215.md` / `reports/governance-closeout-1215.md`） |
+| 风格 style | `capabilities.js` STYLE_PRESETS | ✅ 通道全线打通（内核→决策→平台→前端）；**conservative 已填值**（`{bombFloor:0.8, noise:0.16}`，362+382=744 条真人样本交叉复证，L1-4；详见 `guanlan-03-axes.md` §3.2）；balanced 恒等 `{}`；aggressive 空占位（禁止猜值）→ 线上 conservative 与另外两者不同 |
+
+**近期改动（1215-1216，均已部署；细节回 `reports/` 原报告）**：
+L0 牌型硬错修复；L1 信念层守恒重构（守恒违反归零，A/B 46.5% 中性可上线，`reports/l1-belief-refactor-1215.md`）；
+L2 权限/生命周期、L3 注入防护、安全纵深（服务端白名单 + CSP + userId）；
+endgame 花色 flag（`GD_ENDGAME_SUIT_KEY`）；MCTS 两个 P1（`GD_MCTS_PASS_SAME_WORLD` / `GD_MCTS_FIXED_BUDGET`，默认关，
+集群 400 对中性未启用）+ 性格参数上移 v1/v2 profile（方案 A，默认逐字节等价，集群 120 对冒烟 45.0% 与基线一致，
+`reports/mcts-planA-closeout-1216.md`）。以上为快照摘要，结论以单一来源与报告为准。
+
+**下一步（2026-12-16，与 `guanlan-03-axes.md` §六 同步）**：
+1. 引擎轴：v1/v2 profile 各自调参并跑 A/B（方案 A 后初值相同，属新实验）；两 P1 flag 按需启用前须补 v2 独立 A/B。
+2. 风格轴：aggressive 需刻意激进打法真人样本，另做采集/A/B（禁止猜值）。
+3. v3 是否从生产选项撤掉由用户拍板，当前不回滚。
 
 - `capabilities.js` 的 `resolveStyleKnobs(style)`：balanced→`{}`（恒等），未知值回退 balanced 且按值只 warn 一次；返回新对象不与预设共享引用；**任何脏值都不抛错**（L1-3 加固，决策热路径）。
 - `STYLE_KNOBS` = `bombFloor, blockAt, teamplay, thrift, noise, topNext`；`STYLE_CFG_KNOBS` = 另 5 个（不含 `topNext`，见治理 §七）。
@@ -180,6 +202,13 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
     离线实测：对手剩 ≤3 张的「出单张送牌」**是空集**，v2 缺的是统一的顶牌概念、
     不是某个 bug，因此本层收益只能靠 A/B 定，不作离线结论。
   - 回归工具：`tools/v2_mistake_repro.mjs`（只读，重跑真实样本并统计两类错误）。
+
+- **2026-12-16 新增三旗**（均已在 `dsh.experiments.json` 登记、`tools/check_experiments.mjs` 纳入权威清单，
+  `dsh.cluster.json` env 透传已同步；默认 0 = 旧行为逐字节等价）：
+  - `GD_ENDGAME_SUIT_KEY`：残局 `handKey` 花色串键修复（C1，见 `reports/endgame-suit-key-c1-1216.md`）。
+  - `GD_MCTS_PASS_SAME_WORLD`：MCTS 过/出同世界比较修复（P1-2，集群 400 对 50.0% 中性，未启用）。
+  - `GD_MCTS_FIXED_BUDGET`：MCTS 固定预算替代墙钟（P1-1，集群 400 对 47.6% 中性，未启用）。
+  两 P1 若将来启用需按各自场景补 v2 独立 A/B；详见 `reports/mcts-planA-closeout-1216.md` §二/§六。
 
 ## 8. 文档
 

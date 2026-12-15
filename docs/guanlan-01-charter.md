@@ -46,6 +46,9 @@ flowchart TD
 | 引擎 | engine | v1 磐石（搜索，默认）/ v2 谋定（知识，实验）/ v3 潜渊（guandan-rl 学习，灰度）；v4 case 路线已否决 | ✅ 可用 |
 | 风格 | style | 6 个旋钮覆盖 CFG（保守/激进/均衡） | ✅ 通道打通，conservative 已填值 |
 
+> 三引擎独立发展的落地形态：v1/v2 各自持有一份 MCTS profile（引擎性格参数），shared 只保留客观算法工具；
+> 改一个引擎的搜索策略不再影响另一个（2026-12-16 方案 A，见 `reports/mcts-profile-planA-1216.md`）。
+
 **正交性判据**：三轴任一变化不应导致其他两轴的语义改变。
 例如改风格不应改变档位的强度排序；换引擎不应改变风格的旋钮含义。
 
@@ -59,6 +62,10 @@ flowchart TD
 | P-2 共享 | `evaluation.js` / `rules.js` / `identify.js` / `capabilities.js` 等 | 逐字等价验证 + identify 67/67；量纲变更全局审计 |
 | P-3 引擎（不在契约） | `engines/v1/*` / `engines/v2.js` / `engines/v2/*` / `engines/v3.js` / `engines/v3_worker.js` | 引擎解耦重构后移出 L0 契约，由引擎自有 A/B 门禁负责 |
 | P-3 普通 | 其余 | 常规 review + 门禁 |
+
+**架构纪律补充**：三引擎独立发展通过 v1/v2 各自的 MCTS profile 落地——搜索策略是引擎性格、随引擎走，
+shared 只留客观工具（世界采样/PRNG/牌力）；默认逐字节等价的 profile 注入属结构性修复，无需新 A/B，
+但要附快照/deepEqual 等价证据（治理 §三 铁律 15）。
 
 **铁律要点**（完整版见治理 §三）：
 - 铁律 1：受保护文件改动走声明制

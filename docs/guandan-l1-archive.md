@@ -318,4 +318,33 @@ noise:     0.6 → 39.7%   0.3 → 43.2%    0.16/0.08 → 44.5%   0 → 45.2% �
 
 ---
 
+## 8. 2026-12-15/16 信念层重构与 MCTS 治理（补档）
+
+> 本节补记风格轴（L1）之后的全层治理成果。**结论与现状快照以 `L1-HANDOFF.md` §七为单一来源**；
+> 这里只留结论、踩坑与报告指向，不重复报告全文。
+
+### 8.1 结论速览
+
+| 项 | 结论 | 报告 |
+|---|---|---|
+| L0 牌型六处硬错（B1–B6） | 级牌炸按 `LEVEL_CARD_VALUE=800`（复用 evaluation，未复制定义）、同级炸弹先比张数、连对/钢板拒 joker、还贡校验小于所收贡牌、出牌按 id 回查真实牌；identify/game/tribute 契约哈希已同步 | `reports/l0-rules-hardfix-1215.md` |
+| **L1 信念层重构** | 达成守恒不变式「每家粒子张数 == 该家真实剩余手牌张数」；守恒违反 927,832→**0**，beliefWorld null 率 63–69%→**0%**，座位张数错 10,150→**0**；新增 `BELIEF_STATS` 可观测 | `reports/l1-belief-refactor-1215.md` |
+| endgame 花色 key | `handKey` 含花色，修万能牌/同花顺串键；`GD_ENDGAME_SUIT_KEY` 默认 0 逐字节等价；契约 endgame 哈希已同步 | `reports/endgame-suit-key-c1-1216.md` |
+| MCTS 两 P1 | `GD_MCTS_PASS_SAME_WORLD`（过/出同批世界）、`GD_MCTS_FIXED_BUDGET`（墙钟→固定计数）均默认关；A/B 50.0% / 47.6% 中性 → 不启用 | `reports/mcts-p1-pair-closeout-1216.md` |
+| MCTS 方案 A | shared 4 处性格（payoff 权重/rollout 档/必压阈值/topK）改为 profile 注入，v1/v2 各有冻结 `V1/V2_MCTS_PROFILE`，默认逐字节等价；集群 120 对冒烟 45.0% 与基线一致 | `reports/mcts-planA-closeout-1216.md`、`reports/mcts-profile-planA-1216.md` |
+| v3 潜渊 | 400 对 A/B 44.8% 负向、100 对让权补丁 37% 无正向已 revert（`42efa8d`→`095b68b`）；默认 v1，v3 保留但不建议启用 | `reports/v3-ab-final-1215.md` |
+
+### 8.2 踩坑与教训（补）
+
+- **信念守恒的正确修法**：粒子由 `splitPool` 无放回切分、各家互斥——旧 `updateBelief` 的 owner 分支把一手牌从最多 4 家粒子各扣一遍，才是守恒破坏根因。正解是**只扣出牌方自己的粒子**，owner 出牌/pass 不动粒子，冲突粒子降权 + `repairCount` 对齐；⑤ 收尾 `repairCountTo` 兜底。首调 `seq` 从 `max(0,hist.length-1)` 改为 `hist.length`（createBelief 已按当前手牌建池）。pass 软似然要用历史条目自带 `prevInfo`，不能向前回放最近一手 play。
+- **降级不可观测**要补统计钩子：`BELIEF_STATS` + `getBeliefNullRate()` 让 null/回退可监控；降级行为本身不变。
+- **MCTS 共用边界**：endgame 共享的是「答案」（客观题、唯一解），MCTS 只共享「工具」（采样/复制/PRNG/rollout 骨架/牌力转调），性格经 profile 注入——详见 `reports/mcts-sharing-diagnosis-1216.md` 与 `guanlan-08-mcts.md` §11。
+- **动默认会污染基准**：两个 P1 若直接改默认，v1/v2 同时变强度，既有 400 对 A/B 失去归因基准 —— 故一律默认关 flag + 逐字节等价方案。
+
+### 8.3 验收基线（本轮末次）
+
+`npm test` 231/231、契约 14/14、L0 模块 16/16、账本 42 条自洽、`check_determinism --groups 12` 12/12。本轮已部署生产（HEAD `3695de1`，默认逐字节等价，线上棋力不变）。
+
+---
+
 L1-TECH-ARCHIVE
