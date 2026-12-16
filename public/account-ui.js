@@ -50,16 +50,16 @@ window.refreshAcctSettings = function refreshAcctSettings() {
   } catch (e) { /* 面板刷新失败不影响主流程 */ }
 };
 
-window.openAccount = function openAccount() {
+window.openAccount = function openAccount(tab) {
   $('#account-mask').style.display = '';
-  renderAccount();
+  renderAccount(tab);
 };
 
 function closeAccount() {
   $('#account-mask').style.display = 'none';
 }
 
-async function renderAccount() {
+async function renderAccount(initTab) {
   const body = $('#account-body');
   body.innerHTML = '<div class="acct-loading">加载中…</div>';
   try {
@@ -84,6 +84,7 @@ async function renderAccount() {
         <button class="acct-tab on" data-acct-tab="profile">资料</button>
         <button class="acct-tab" data-acct-tab="settings">设置</button>
         <button class="acct-tab" data-acct-tab="security">安全</button>
+        <button class="acct-tab" data-acct-tab="rules">规则说明</button>
       </nav>
 
       <div class="acct-pane on" data-acct-pane="profile">
@@ -214,8 +215,21 @@ async function renderAccount() {
         <button id="acct-del" class="danger small">永久注销</button>
       </section>
       </div>
+
+      <div class="acct-pane" data-acct-pane="rules">
+      <section class="acct-sec">
+        <h4>本局积分规则</h4>
+        <div class="acct-hint">每局按名次结算，四人积分零和：</div>
+        <div class="acct-rule-line">头游 <b>+3 分</b></div>
+        <div class="acct-rule-line">二游（头游队友）<b>+1 分</b></div>
+        <div class="acct-rule-line">三游（输队靠前）<b>−1 分</b></div>
+        <div class="acct-rule-line">末游 <b>−3 分</b></div>
+        <div class="acct-hint">若头游不是你的队友，则头游 +3、其队友 −1、对方 +1、你（末游）−3；级数随每局结果升降，先过 A 通关。</div>
+      </section>
+      </div>
     `;
     bindAcctTabs(body);
+    if (initTab) body.querySelector(`.acct-tab[data-acct-tab="${initTab}"]`)?.click();
     renderAcctTiers();
     renderAcctEngines();
     renderAcctStyles();
@@ -231,7 +245,7 @@ async function renderAccount() {
   }
 }
 
-// 账户菜单分页：资料 / 设置 / 安全
+// 账户菜单分页：资料 / 设置 / 安全 / 规则说明
 function bindAcctTabs(root) {
   const tabs = root.querySelectorAll('.acct-tab');
   // 资料页右上角「编辑」→ 跳到设置页

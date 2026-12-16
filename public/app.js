@@ -2413,7 +2413,7 @@ function showResult(room) {
 
   const mask = document.createElement('div');
   mask.className = 'result-mask';
-  const legend = `<div class="result-legend">本局积分（零和）：头游 +3 · 队友 +1 · 输队靠前 −1 · 末游 −3</div>`;
+  const legend = `<div class="result-legend"><button class="result-rules-link" type="button">查看规则 ›</button></div>`;
   if (passed) {
     mask.innerHTML = `<div class="result-card">
       <h2>🏆 通关！</h2>
@@ -2439,6 +2439,9 @@ function showResult(room) {
   }
 
   mask.querySelector('.result-close').onclick = () => mask.remove();
+  mask.querySelector('.result-rules-link')?.addEventListener('click', () => {
+    window.openAccount?.('rules');
+  });
   const nextBtn = mask.querySelector('.result-next');
   if (nextBtn) {
     const retryText = passed ? '重试：再来一场' : '重试：开始下一局';
@@ -2458,13 +2461,12 @@ function showResult(room) {
     };
   }
   document.body.appendChild(mask);
-  // 累计分：本场累计（房间内）直接展示，历史总分（排行榜）异步补齐。
+  // 累计分：本场累计（房间内）直接展示。
   fillResultTotals(mask, g);
 }
 
-// 结算卡片累计分：
-//   · 本场累计 = 这一房（从 2 打到过 A 的一场）里每人累计的积分，服务端 room.matchScores，直接同步展示
-//   · 历史总分 = 排行榜里跨房间、跨场的总积分，异步补齐
+// 结算卡片累计分：本场累计 = 这一房（从 2 打到过 A 的一场）里每人累计的积分，
+// 服务端 room.matchScores，直接同步展示。
 function fillResultTotals(mask, room) {
   const box = mask.querySelector('.result-total');
   if (!box) return;
@@ -2484,41 +2486,9 @@ function fillResultTotals(mask, room) {
     .filter(Boolean);
   let html = '';
   if (localLines.length) {
-    html += `<div class="result-total-title">本场累计</div>${localLines
+    html += `<div class="result-total-title">本场累计</div><div class="result-total-grid">${localLines
       .map((l) => `<div class="result-total-item">${l}</div>`)
-      .join('')}`;
+      .join('')}</div>`;
   }
   box.innerHTML = html;
-  api('/api/rankings?game=guandan')
-    .then((d) => {
-      // 定位键：新接口带 user_id 且座位下发了 userId → 所有座位都按 userId 精确取分，
-      // 查不到就不显示、不回退 nickname（否则重名会串分）；老接口或座位无 userId → 回退 nickname。
-      // 昵称仅作展示，始终 esc 防注入。
-      const byUserId = new Map();
-      const byName = new Map();
-      for (const r of d.rankings || []) {
-        if (r.user_id !== undefined && r.user_id !== null) byUserId.set(Number(r.user_id), r.score);
-        if (r.nickname !== undefined && r.nickname !== null) byName.set(r.nickname, r.score);
-      }
-      const hasUserId = byUserId.size > 0;
-      const histLines = rowSeats
-        .map((s) => {
-          let sc;
-          // 每个座位：新接口 + 该座位有 userId 时，只用 userId 精确取分（含队友/对手座位）；
-          // 查不到就不显示、不回退 nickname，避免重名串分。
-          if (hasUserId && s.userId !== undefined && s.userId !== null) {
-            sc = byUserId.get(Number(s.userId));
-          } else {
-            // 老接口或座位无 userId（如 AI / 老版本 publicState）：回退按 nickname 匹配。
-            sc = byName.get(s.name);
-          }
-          return sc === undefined ? '' : `${esc(s.name)}：${sc} 分`;
-        })
-        .filter(Boolean);
-      if (!histLines.length) return;
-      box.innerHTML += `<div class="result-total-title">历史总分</div>${histLines
-        .map((l) => `<div class="result-total-item">${l}</div>`)
-        .join('')}`;
-    })
-    .catch(() => {});
 }
