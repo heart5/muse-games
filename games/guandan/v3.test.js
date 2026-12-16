@@ -15,7 +15,7 @@ import {
 import { V1_MCTS_PROFILE } from './engines/v1/decision.js';
 import { V2_MCTS_PROFILE } from './engines/v2/base.js';
 import { V3_CAPABILITIES } from './capabilities.js';
-import { decideWithAxes, getEngine } from './engines/index.js';
+import { decideWithAxes, getEngine, DEFAULT_ENGINE } from './engines/index.js';
 import { decide as v2Decide } from './engines/v2.js';
 
 // ── 固定场景：按 id 排序发牌（与 check_determinism 口径一致）────────────
@@ -184,8 +184,11 @@ test('工厂接口：decideWithAxes("v3", ...) 存在且参数校验生效（不
   assert.equal(typeof decideWithAxes, 'function');
   // style 必传：漏传应抛 TypeError（引擎层统一校验，不涉及 Python）
   assert.throws(() => decideWithAxes('v3', mkGame(), 0, 2), /style 必传/);
-  // 未知 id 回退默认引擎（v1），不抛错
-  assert.equal(getEngine('__nope__').id, 'v1');
+  // 默认引擎：2026-12-16 用户拍板切 v3（对 v1 92.3% / v2 90.5%）
+  assert.equal(DEFAULT_ENGINE, 'v3');
+  assert.equal(getEngine().id, 'v3', 'getEngine() 无参应返回默认引擎 v3');
+  // 未知 id 回退默认引擎（v3），不抛错
+  assert.equal(getEngine('__nope__').id, 'v3');
 });
 
 // ── 6. 阶段2：历史上下文（GD_V3_HISTORY） ─────────────────────────────────

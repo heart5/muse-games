@@ -83,12 +83,12 @@ function maxUsedRoomSeq() {
 }
 
 export class Room {
-  constructor({ host, level = '2', aiTier = 4, aiEngine = 'v1', aiStyle = DEFAULT_ROOM_STYLE, aiStyleOnTimeout = false }) {
+  constructor({ host, level = '2', aiTier = 4, aiEngine = 'v3', aiStyle = DEFAULT_ROOM_STYLE, aiStyleOnTimeout = false }) {
     this.id = `room_${roomSeq++}`;
     this.hostId = host.id;
     this.level = level;            // 本局（一局）打的级数
     this.aiTier = Math.max(1, Math.min(5, Number(aiTier) || 4));
-    this.engine = sanitizeEngineId(aiEngine); // AI 引擎 id（默认 v1 磐石；非法 id 回退 v1）
+    this.engine = sanitizeEngineId(aiEngine); // AI 引擎 id（默认 v3，与 registry DEFAULT_ENGINE 同源；非法 id 回退 v1 安全兜底）
     this.aiStyle = AI_STYLES.includes(aiStyle) ? aiStyle : DEFAULT_ROOM_STYLE; // AI 风格偏好（展示/命名，强度由档位决定）
     // L1-3（C 方案）：托管时是否按房间风格出牌。默认关。
     // 关：真人回合建议 + 托管都用中立 tier5（decideWith）；

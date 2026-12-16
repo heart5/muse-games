@@ -85,7 +85,7 @@ test('A1 start_game：非房主（不在座）开局被拒，房间不进入 pla
   const intruder = makeUser('p0_a1_intruder');
   const wh = await connect(host);
   const ch = collect(wh);
-  ch.send({ type: 'create_room', level: '2', aiTier: 2 });
+  ch.send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'v1' });
   await ch.until(() => ch.log.some((m) => m.type === 'room_created'), 5000, 'room_created');
   const rid = ch.log.find((m) => m.type === 'room_created').roomId;
 
@@ -103,7 +103,7 @@ test('A2 start_game：在座非房主开局被拒（仅 seat 0 房主可开）',
   const guest = makeUser('p0_a2_guest');
   const wh = await connect(host);
   const ch = collect(wh);
-  ch.send({ type: 'create_room', level: '2', aiTier: 2 });
+  ch.send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'v1' });
   await ch.until(() => ch.log.some((m) => m.type === 'room_created'), 5000, 'room_created');
   const rid = ch.log.find((m) => m.type === 'room_created').roomId;
 
@@ -120,7 +120,7 @@ test('A2 start_game：在座非房主开局被拒（仅 seat 0 房主可开）',
 });
 
 test('A3 start_game：封盘房被拒并提示先恢复；Room.start 本身也挡 paused', async () => {
-  const room = new Room({ host: { id: 7001 } });
+  const room = new Room({ host: { id: 7001 }, aiEngine: 'v1' });
   room.seats[0] = { userId: 7001, name: 'H', isAI: false, connected: true };
   room.start(11);
   const seedBefore = room.game.seed;
@@ -143,7 +143,7 @@ test('B1 restart_match：在座非房主被拒，不能清空封盘/整场进度
   const guest = makeUser('p0_b1_guest');
   const wh = await connect(host);
   const ch = collect(wh);
-  ch.send({ type: 'create_room', level: '2', aiTier: 2 });
+  ch.send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'v1' });
   await ch.until(() => ch.log.some((m) => m.type === 'room_created'), 5000, 'room_created');
   const rid = ch.log.find((m) => m.type === 'room_created').roomId;
   const wg = await connect(guest);
@@ -164,7 +164,7 @@ test('B1 restart_match：在座非房主被拒，不能清空封盘/整场进度
 });
 
 test('B2 restartMatch：paused 时拒绝（模型层防线）', () => {
-  const room = new Room({ host: { id: 7002 } });
+  const room = new Room({ host: { id: 7002 }, aiEngine: 'v1' });
   room.seats[0] = { userId: 7002, name: 'H', isAI: false };
   room.start(12);
   room.suspend(7002, 'H');
@@ -319,7 +319,7 @@ test('F1 非对象 JSON（null / 数字 / 字符串）回 error，不被 uncaugh
 
 // ── G：sit seat 整数校验 ────────────────────────────────────────────
 test('G1 Room.sit 拒绝非整数 seat（2.5 / -1 / 1.2），座位表不产生自有键', () => {
-  const room = new Room({ host: { id: 7300 } });
+  const room = new Room({ host: { id: 7300 }, aiEngine: 'v1' });
   for (const bad of [2.5, 1.2, NaN, Infinity]) {
     const r = room.sit(7301, 'X', bad);
     assert.equal(r.ok, false, `seat=${bad} 应被拒绝`);

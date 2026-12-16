@@ -15,7 +15,7 @@ process.env.DB_PATH = path.join(tmpDir, 'test.db');
 const { Room } = await import('./lobby.js');
 
 test('publicState 开局前分支：seats 带 userId（真人原值、AI 为 null）', () => {
-  const room = new Room({ host: { id: 1001 } });
+  const room = new Room({ host: { id: 1001 }, aiEngine: 'v1' });
   room.sit(1001, '张三', 0);
   room.sit(1002, '李四', 2);
   room.fillWithAI(); // 座位 1、3 补 AI
@@ -30,7 +30,7 @@ test('publicState 开局前分支：seats 带 userId（真人原值、AI 为 nul
 });
 
 test('publicState 对局中分支：seats 带 userId（真人原值、AI 为 null）', () => {
-  const room = new Room({ host: { id: 2001 } });
+  const room = new Room({ host: { id: 2001 }, aiEngine: 'v1' });
   room.sit(2001, '王五', 0);
   room.sit(2002, '赵六', 1);
   room.start(20261215); // 进入 playing，game != null

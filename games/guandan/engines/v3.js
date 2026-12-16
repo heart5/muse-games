@@ -137,6 +137,9 @@ function ensureWorker() {
   if (worker) return;
   sab = new SharedArrayBuffer(SAB_SIZE * 4);
   worker = new Worker(fileURLToPath(new URL('./v3_worker.js', import.meta.url)));
+  // Worker 不阻止进程退出：测试/短命脚本里 lazy 创建的 worker 不应挂住事件循环。
+  // 生产 server 有其他监听句柄保活，Atomics.wait 期间 worker 作为消息目标仍正常工作。
+  worker.unref?.();
 }
 
 // 同步 HTTP 调用：返回 { move:[kind,key,cards] } 或 null（失败/超时）

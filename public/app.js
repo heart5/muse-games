@@ -677,11 +677,11 @@ if (!AI_TIERS.some((t) => t.id === aiTier)) aiTier = 4;
 // ── AI 引擎选择（v1 磐石；未来新引擎并列）────────────────────
 // 档位决定「多强」，引擎决定「用哪套算法」。默认 v1，与历史行为一致。
 const AI_ENGINES = [
-  { id: 'v1', name: '磐石 v1', desc: 'IS-MCTS + 启发式候选（当前稳定版）' },
+  { id: 'v1', name: '磐石 v1', desc: 'IS-MCTS + 启发式候选（稳定基线）' },
   { id: 'v2', name: '谋定 v2', desc: '知识驱动：态势+贡还策略+残局求解（实验版）' },
-  { id: 'v3', name: '潜渊 v3', desc: 'guandan-rl 深度强化学习（实验版）' },
+  { id: 'v3', name: '潜渊 v3', desc: 'guandan-rl 深度强化学习（默认，对 v1/v2 胜率约 91%）' },
 ];
-let aiEngine = localStorage.getItem('aiEngine') || 'v1';
+let aiEngine = localStorage.getItem('aiEngine') || 'v3'; // 新用户默认潜渊 v3（2026-12-16 用户拍板）；老用户 localStorage 显式选择保持
 if (!AI_ENGINES.some((e) => e.id === aiEngine)) aiEngine = 'v1';
 
 // ── AI 风格偏好（展示/命名；强度由档位决定）──────────────────────
