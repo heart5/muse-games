@@ -7,17 +7,20 @@
 // 设计铁律：
 //   1. 不自己实现 A/B 统计：镜像对局走 ab_core.runMirrored（eval_core 的 collideSeed /
 //      aggregate 口径），CI 公式沿用 ab_seedtier.mjs 的 Wald ±1.96√(0.25/N)。
-//   2. 默认 profile 值恒为对照组（baseline）：候选写入 ON 臂 flag，默认写入 OFF 臂，
-//      镜像翻转座位，ON 胜率即「候选 vs 默认」的胜率。绝不跳过归属自检 / probe。
+//   2. 默认 profile 值恒为对照组（baseline）：候选写入 ON 臂 flag，OFF 臂不写 env
+//      （= 冻结默认 profile），镜像翻转座位，ON 胜率即「候选 vs 默认」的胜率。
+//      绝不跳过归属自检 / probe。
 //   3. 临时 spec 不落盘：用 ab_core.getExperiment(id, overrides) 在内存派生
 //      pairing/readTiming/arms/selfcheck，不碰 dsh.experiments.json 本体。
 //   4. 真实大样本不自己跑：--cluster 模式打印/执行 dsh-cluster bin/cluster.mjs --task ab
 //      命令；--engine --tier --games 原样透传，主控验收登记后再真跑。
 //   5. --dry-run 只解析配置 + 打印每个候选将执行的命令，不产生任何对局。
+//   6. profile 只在 MCTS 档（tier4/5）生效：tier<4 恒 50% 空对照，默认 tier=4 且 fail-fast
+//      （仅 --no-selfcheck 工具链自检可放行）。
 //
 // CLI：
 //   node tools/profile_sweep.mjs --engine v1|v2 --key payoff.rankFirst|rolloutPolicy|
-//        blockOppLeftMax|topK --values 100,60,120 --games 400 --tier 3
+//        blockOppLeftMax|topK --values 100,60,120 --games 400 --tier 4
 //        [--base <baselineLabel>] [--spec <experimentId>] [--cluster]
 //        [--out <file>] [--no-selfcheck] [--dry-run]
 //
@@ -71,7 +74,7 @@ const has = (name) => process.argv.includes(`--${name}`);
 function usage() {
   return [
     '用法: node tools/profile_sweep.mjs --engine v1|v2 --key <profile键> --values v1,v2,...',
-    '      --games 400 --tier 3 [--base default] [--spec <experimentId>] [--cluster]',
+    '      --games 400 --tier 4 [--base default] [--spec <experimentId>] [--cluster]',
     '      [--out <file>] [--no-selfcheck] [--dry-run]',
     '',
     '支持的 --key: ' + SUPPORTED_KEYS.join(' | '),
@@ -80,6 +83,9 @@ function usage() {
     '  blockOppLeftMax 非负整数（如 2,3,4）',
     '  topK            正整数（如 3,5,7）',
     '',
+    '--tier 默认 4：profile 只在 MCTS 档（tier4/5）生效，tier<4 恒 50% 空对照 → fail-fast 拒绝；',
+    '  仅 --no-selfcheck 工具链自检模式放行 --tier<4。rankFirst 决策不敏感（不建议做棋力主键），',
+    '  敏感键用 topK / rolloutPolicy / blockOppLeftMax。',
     '判据: 正向 rate>=0.53 且 ciLow>0.50；负向 rate<=0.47 且 ciHigh<0.50；否则 inconclusive。',
     '--dry-run 只打印命令不跑；--cluster 用 dsh-cluster --task ab 跑大样本（默认内建镜像 A/B）。',
   ].join('\n');
@@ -187,11 +193,23 @@ function setPath(obj, key, value) {
 }
 
 // ── 命令生成（供 --dry-run 打印 / --cluster 执行）───────────────────────
-// ON=候选 profile 覆盖；OFF=默认 profile（对照组）。baselineLabel 只作登记标签。
+// ON=候选 profile 覆盖（JSON 串本身作 --on 值）；OFF 臂不传 --off：集群侧由
+// ab_worker/ab_collide 按 onValue 推导 offValue='0'（非 JSON → resolveV*Profile 回冻结默认），
+// 即 OFF 臂 = 默认 profile（对照组）。baselineLabel 只作登记标签。
+//
+// 传输：--on 必须传 JSON 串本身（如 --on '{"topK":1}'），不能传 1——arena_core.setFlag
+// 逐座位把 process.env[flag] 覆盖成 even/odd 值，resolveV*Profile 对非 JSON 回默认，
+// 传 1 会退化成空对照恒 50%（探路报告 §4c）。dsh-cluster 侧已做 shell 单引号转义，
+// JSON 口径能安全透传到远端 worker。
+function shellArg(s) {
+  const str = String(s);
+  return /^[A-Za-z0-9_./:=+-]+$/.test(str) ? str : `'${str.replace(/'/g, `'\\''`)}'`;
+}
 function clusterCommand({ engine, key, value, games, tier, specId, baselineLabel, noSelfcheck, out }) {
   const profileObj = setPath({}, key, value);
-  const profileEnv = `GD_MCTS_PROFILE_${engine.toUpperCase()}=${JSON.stringify(profileObj)}`;
-  const parts = [
+  const profileJson = JSON.stringify(profileObj);
+  const profileEnv = `GD_MCTS_PROFILE_${engine.toUpperCase()}=${profileJson}`;
+  const args = [
     'node', CLUSTER_BIN,
     '--root', ROOT,
     '--task', 'ab',
@@ -199,11 +217,11 @@ function clusterCommand({ engine, key, value, games, tier, specId, baselineLabel
     '--tier', String(tier),
     '--engine', engine,
     '--flag', profileEnvFor(engine),
-    '--on', '1',
+    '--on', profileJson,
     '--spec', specId,
   ];
-  if (noSelfcheck) parts.push('--no-selfcheck');
-  return { env: profileEnv, cmd: parts.join(' '), profile: profileObj };
+  if (noSelfcheck) args.push('--no-selfcheck');
+  return { env: profileEnv, args, cmd: args.map(shellArg).join(' '), profile: profileObj };
 }
 
 // ── 本地内建镜像 A/B（未登记 / 小样本验证用）：直接复用 ab_core.runMirrored ──
@@ -212,13 +230,16 @@ function clusterCommand({ engine, key, value, games, tier, specId, baselineLabel
 // ⚠ 本工具不改引擎源码，而现有引擎只从冻结的 *_MCTS_PROFILE 读 profile、不读
 //   GD_MCTS_PROFILE_* env。所以"本地模式"只能在「主控注入钩子已落地」的前提下
 //   才是合法 A/B：注入钩子按座位读 flag 值 → 候选 patch 覆盖 ON 侧 profile、
-//   默认 profile 覆盖 OFF 侧。钩子未落地时 runMirrored 的探针虽能记 flag 写入、
+//   OFF 侧 offValue=null（arena_core.setFlag 删除 env → resolveV*Profile 返回冻结默认）。
+//   钩子未落地时 runMirrored 的探针虽能记 flag 写入、
 //   但 profile 不变 → 空对照恒 50%，此路径仅用于工具链自检/小样本验证，不能出棋力结论。
 //   正式 400 对大样本请用 --cluster（同样要求先登记 flag + 注入钩子）。
 async function runLocalMirrored(sp, { games, tier, engine, key, value, noSelfcheck }) {
   const { runMirrored, emitResult } = await import('./ab_core.mjs');
   const onValue = JSON.stringify(candidatePatch(key, value));
-  const offValue = JSON.stringify(candidatePatch(key, defaultOf(key))); // 默认 profile（对照组）
+  // OFF 臂 = 默认 profile = 不写 env（setFlag 对 null 执行 delete process.env[flag]，
+  // resolveV*Profile 无 env → 冻结默认同一对象）。不写默认 patch，避免依赖 schema 归一化。
+  const offValue = null;
   const result = await runMirrored(sp, {
     start: 0, count: games, tier, engine,
     onValue, offValue,
@@ -238,7 +259,7 @@ async function main() {
   const key = arg('key', null);
   const rawValues = arg('values', null);
   const games = Number(arg('games', '400'));
-  const tier = Number(arg('tier', '3'));
+  const tier = Number(arg('tier', '4'));
   const baselineLabel = arg('base', 'default');
   const specId = arg('spec', defaultSpecId(engine));
   const out = arg('out', null);
@@ -251,6 +272,13 @@ async function main() {
   if (!rawValues) throw new Error('--values 必填，逗号分隔候选值');
   if (!Number.isInteger(games) || games <= 0) throw new Error(`--games 必须正整数（收到 ${games}）`);
   if (!Number.isInteger(tier) || tier < 1) throw new Error(`--tier 必须正整数（收到 ${tier}）`);
+  // profile 只在 MCTS 档（tier4/5）被消费：decision_base.js CFG 仅 tier4/5 置 mcts:true，
+  // tier<4 走启发式路径、resolveV*Profile 从不被调用 → 恒 50% 空对照（探路报告 §4）。
+  // 仅 --no-selfcheck 工具链自检模式放行，避免误跑浪费算力。
+  if (tier < 4 && !noSelfcheck) {
+    throw new Error(`--tier ${tier} 不支持：profile 只在 MCTS 档（tier4/5）生效，`
+      + `tier${tier} 恒 50% 空对照。请用 --tier 4（或 5）；仅工具链自检可加 --no-selfcheck 放行。`);
+  }
   if (cluster && !existsSync(CLUSTER_BIN)) {
     throw new Error(`未找到 dsh-cluster 调度器：${CLUSTER_BIN}（--cluster 需要它）`);
   }
@@ -265,7 +293,7 @@ async function main() {
   const preamble = [
     `# profile sweep: engine=${engine} key=${key} base=${baselineLabel}(默认=${JSON.stringify(baseline)})`,
     `# candidates=${values.map(String).join(',')} games=${games} tier=${tier} spec=${specId}`,
-    `# 对照组=默认 profile；candidate 为 ON 臂，默认值为 OFF 臂；mirror-seed + 归属自检/ probe 强制开启`,
+    `# 对照组=默认 profile（OFF 臂不写 env=冻结默认）；candidate 为 ON 臂（--on 传候选 JSON 串）；mirror-seed + 归属自检/ probe 强制开启`,
     `# 临时 spec（不落盘）= ${JSON.stringify({ id: sp.id, flag: sp.flag, pairing: sp.pairing,
       readTiming: sp.readTiming, arms: sp.arms, selfcheck: sp.selfcheck })}`,
   ].join('\n');
@@ -291,7 +319,7 @@ async function main() {
     let result;
     if (cluster) {
       const c = clusterCommand({ engine, key, value: v, games, tier, specId, baselineLabel, noSelfcheck, out });
-      const [bin, ...args] = c.cmd.split(' ');
+      const [bin, ...args] = c.args;
       console.error(`[sweep] ${key}=${v} → ${c.cmd}`);
       const r = spawnSync(bin, args, {
         cwd: ROOT, encoding: 'utf8',

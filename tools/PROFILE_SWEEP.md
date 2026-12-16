@@ -23,7 +23,7 @@
 
 ```
 node tools/profile_sweep.mjs --engine v1|v2 --key <profile键> \
-     --values 100,60,120 --games 400 --tier 3 \
+     --values 100,60,120 --games 400 --tier 4 \
      [--base <baselineLabel>] [--spec <experimentId>] \
      [--cluster] [--out <file>] [--no-selfcheck] [--dry-run]
 ```
@@ -34,7 +34,7 @@ node tools/profile_sweep.mjs --engine v1|v2 --key <profile键> \
 | `--key` | 支持 `payoff.rankFirst/rankSecond/rankLose/oppFinish/rankStep/handDiffWeight`、`rolloutPolicy`、`blockOppLeftMax`、`topK` |
 | `--values` | 逗号分隔候选值；数值键用数字，`rolloutPolicy` 用 `tier2\|tier3\|greedy\|heuristic`；非法值 fail-fast |
 | `--games` | 镜像对局数（每对 2 局），默认 400 |
-| `--tier` | 单个档位，默认 3；与 `--task ab` 同口径 |
+| `--tier` | 单个档位，默认 **4**；profile 只在 MCTS 档（tier4/5）生效，**tier<4 fail-fast 拒绝**（恒 50% 空对照，仅 `--no-selfcheck` 工具链自检放行）；与 `--task ab` 同口径 |
 | `--base` | 对照组标签（登记用，默认 `default`）；**对照组恒为默认 profile 值，不随此标签改变** |
 | `--spec` | 专用实验 spec id，默认 `profile-sweep-v1/v2`；未登记时工具用内存骨架回退 |
 | `--cluster` | 真实大样本走 `/root/workspace/dsh-cluster/bin/cluster.mjs --task ab`；不加则走内建 `ab_core.runMirrored` |
@@ -42,28 +42,34 @@ node tools/profile_sweep.mjs --engine v1|v2 --key <profile键> \
 | `--no-selfcheck` | 仅供工具链自检，跳过归属探针；**禁止用于棋力结论** |
 | `--dry-run` | 只解析配置 + 打印每个候选将执行的命令/spec，不产生任何对局 |
 
+**生效范围（重要）**：profile 六键只在 MCTS 分支被消费——`decision_base.js` 的 CFG 只有 **tier4/5** 置 `mcts:true`（`v1/decision.js` / `v2/base.js` 的 `resolveV*Profile()` 只在 `if (cfg.mcts)` 内传给 `mctsDecide()`）；tier3 走启发式路径、从不读 profile → **任何 tier3 profile 值恒 50% 空对照**。所以 sweep 默认 `--tier 4`，`--tier<4` 报错退出。
+
+**传输方式**：`--on` 必须传候选 profile 的 **JSON 字符串本身**（如 `--on '{"topK":1}'`），不能传 `1`——`arena_core.setFlag` 逐座位把 `process.env[flag]` 覆盖成 even/odd 值，`resolveV*Profile` 读到非 JSON 会回默认（空对照恒 50%）。`dsh-cluster` 侧已对 `argTemplate` 参数做 shell 单引号转义，JSON 能安全透传到远端 worker。OFF 臂**不写 env**（不传 `--off`；本地内建路径 `offValue=null`，集群侧 offValue 由 worker 推导为 `'0'`，非 JSON → 回冻结默认 profile），即对照组=默认 profile。
+
+**敏感性提示**：`payoff.rankFirst` **决策不敏感**（100→7 的 MCTS 决策差分 changed=false），只适合验证钩子管道，**不建议做棋力 A/B 主键**；敏感键用 `topK` / `rolloutPolicy` / `blockOppLeftMax`（探路报告 §4b 实测 `topK 1→2` 决策改变、tier4 本地 topK=1 得 38.8% 非 50%）。
+
 **dry-run 示例**：
 
 ```
-node tools/profile_sweep.mjs --engine v1 --key payoff.rankFirst \
-  --values 100,60,120 --games 400 --tier 3 --base default --dry-run
+node tools/profile_sweep.mjs --engine v1 --key topK \
+  --values 1,2 --games 400 --tier 4 --base default --dry-run
 ```
 
 输出（每候选一段）：
 
 ```
-# profile sweep: engine=v1 key=payoff.rankFirst base=default(默认={"payoff":{"rankFirst":100}})
-# candidates=100,60,120 games=400 tier=3 spec=profile-sweep-v1
-# 对照组=默认 profile；candidate 为 ON 臂，默认值为 OFF 臂；mirror-seed + 归属自检/ probe 强制开启
+# profile sweep: engine=v1 key=topK base=default(默认={"topK":5})
+# candidates=1,2 games=400 tier=4 spec=profile-sweep-v1
+# 对照组=默认 profile（OFF 臂不写 env=冻结默认）；candidate 为 ON 臂（--on 传候选 JSON 串）；mirror-seed + 归属自检/ probe 强制开启
 # 临时 spec（不落盘）= {"id":"profile-sweep-v1","flag":"GD_MCTS_PROFILE_V1","pairing":"mirror-seed","readTiming":"per-decision","arms":{"on":"candidate","off":"default"},"selfcheck":...}
-DRY-RUN value=100
-  profile: {"payoff":{"rankFirst":100}}
-  env:     GD_MCTS_PROFILE_V1={"payoff":{"rankFirst":100}}
-  cmd:     node /root/workspace/dsh-cluster/bin/cluster.mjs --root /root/workspace/MUSE/guandan/muse-games --task ab --games 400 --tier 3 --engine v1 --flag GD_MCTS_PROFILE_V1 --on 1 --spec profile-sweep-v1
+DRY-RUN value=1
+  profile: {"topK":1}
+  env:     GD_MCTS_PROFILE_V1={"topK":1}
+  cmd:     node /root/workspace/dsh-cluster/bin/cluster.mjs --root /root/workspace/MUSE/guandan/muse-games --task ab --games 400 --tier 4 --engine v1 --flag GD_MCTS_PROFILE_V1 --on '{"topK":1}' --spec profile-sweep-v1
   verdict-rule: rate>=0.53 & ciLow>0.50 => positive; rate<=0.47 & ciHigh<0.50 => negative; else inconclusive
 ```
 
-`--dry-run` 先把 CLI 解析、取值校验、默认对照组、flag/spec 派生与命令生成全部跑一遍，确认无误后再由主控决定是否真跑 400 对。
+`--dry-run` 先把 CLI 解析、取值校验、默认对照组、flag/spec 派生与命令生成全部跑一遍，确认无误后再由主控决定是否真跑 400 对。`--tier 3`（或 `--tier<4`）会直接报错退出：`--tier 3 不支持：profile 只在 MCTS 档（tier4/5）生效，tier3 恒 50% 空对照`。
 
 ## 3. 判定门槛与输出
 
@@ -87,7 +93,7 @@ profile 调参属**新实验**，`GD_MCTS_PROFILE_V1/V2` 是新旗。按治理�
 
 1. **`dsh.experiments.json` 登记**：新增 `profile-sweep-v1` / `profile-sweep-v2` 两条 active 实验，声明 `flag`、`engine`、`pairing=mirror-seed`、`readTiming=per-decision`、`arms`、`selfcheck`（minPairs / complementBand / probe / timeoutMs）、`control=true`（用于空对照 50% 门禁）。
 2. **`tools/check_experiments.mjs` 校验**：跑 `node tools/check_experiments.mjs --strict`，确认账本自洽、反向扫描无未登记 flag；有缺口先补齐。
-3. **`dsh.cluster.json` 透传**：由生成器把 `GD_MCTS_PROFILE_V1` / `GD_MCTS_PROFILE_V2` 写入 `tasks.ab` / `tasks.experiment` / `tasks.bench` 的 `envPassthrough`，并纳入 `activeFlags`；确认 `bundleFiles` 含所需工具。
+3. **`dsh.cluster.json` 透传**：由生成器把 `GD_MCTS_PROFILE_V1` / `GD_MCTS_PROFILE_V2` 写入 `tasks.ab` / `tasks.experiment` / `tasks.bench` 的 `envPassthrough`，并纳入 `activeFlags`；确认 `bundleFiles` 含所需工具。**当前账本已登记 `profile-override-v1/v2`**（`pairing=none`、`probe=false`、`minPairs=0` 的工具底盘声明），`dsh.cluster.json` 的 `experiments.active` 已手工同步这两条摘要（flag/default/on/engine/pairing/selfcheck），使 cluster 识别声明、不再按 unknown 处理；`--selfcheck`/`--control` 仍按 `pairing=none` 跳过归属自检/拒绝空对照（预期行为，不是棋力 A/B 实验）。
 4. **注入钩子落地**（主控在引擎/对局层）：按座位读 `GD_MCTS_PROFILE_*` 的值（JSON patch），只覆盖被测键、其余落默认 profile；确保 ON 侧=候选、OFF 侧=默认，探针能记到归属翻转。
 5. **先门禁后烧算力**：`node /root/workspace/dsh-cluster/bin/cluster.mjs --root <repo> --probe` 探节点；再跑归属自检（`--selfcheck`，确认探针 ON 恒偶/恒奇均生效、互补和≈1）与空对照 50% 门禁（`--control`）。两项过了才跑 400 对。
 6. **跑 400 对**：用本工具 `--cluster` 逐候选执行；每个候选的输出 JSON 行即预注册结论，按 §3 门槛判定。

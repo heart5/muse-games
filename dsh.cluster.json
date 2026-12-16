@@ -4,7 +4,7 @@
   "sourceLedger": "dsh.experiments.json",
   "sourceSchema": "guandan-experiments/v1",
   "generator": "scripts/generate_cluster_config.mjs",
-  "$comment": "B1 生成物：实验语义仍以 dsh.experiments.json 为唯一权威；本文件只做 env/selfcheck/retired 摘要展开，不进集群仓库。schemaVersion 不符请重生成，集群侧 fail-fast 不静默降级。 手工同步(2026-12-15 治理收尾)：envPassthrough 去除已退役四项并补 GD_MCTS_LEAD_TOPK；生成器仍从 /root/workspace/dsh-cluster 手写白名单并集，需同步清理源头方可长期一致。",
+  "$comment": "B1 生成物：实验语义仍以 dsh.experiments.json 为唯一权威；本文件只做 env/selfcheck/retired 摘要展开，不进集群仓库。schemaVersion 不符请重生成，集群侧 fail-fast 不静默降级。 手工同步(2026-12-15 治理收尾)：envPassthrough 去除已退役四项并补 GD_MCTS_LEAD_TOPK；生成器仍从 /root/workspace/dsh-cluster 手写白名单并集，需同步清理源头方可长期一致。 手工同步(2026-12-16)：experiments.active 补 profile-override-v1/v2 摘要（flag/default/on/engine/pairing/selfcheck，与账本一致；ledger 声明 pairing=none、probe=false、minPairs=0 的工具底盘开关，非棋力 A/B）；activeFlags 同步补 GD_MCTS_PROFILE_V1/V2。",
   "bundle": [],
   "bundleFiles": [],
   "tasks": {
@@ -815,6 +815,42 @@
           "probe": true,
           "timeoutMs": 900000
         }
+      },
+      "profile-override-v1": {
+        "flag": "GD_MCTS_PROFILE_V1",
+        "default": "0",
+        "on": "1",
+        "engine": "v1",
+        "readTiming": "per-decision",
+        "pairing": "none",
+        "tier": null,
+        "arms": {
+          "on": "profile-overridden",
+          "off": "frozen-profile"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 0,
+          "probe": false
+        }
+      },
+      "profile-override-v2": {
+        "flag": "GD_MCTS_PROFILE_V2",
+        "default": "0",
+        "on": "1",
+        "engine": "v2",
+        "readTiming": "per-decision",
+        "pairing": "none",
+        "tier": null,
+        "arms": {
+          "on": "profile-overridden",
+          "off": "frozen-profile"
+        },
+        "control": true,
+        "selfcheck": {
+          "minPairs": 0,
+          "probe": false
+        }
       }
     },
     "diagnostic": [
@@ -920,6 +956,8 @@
     "activeFlags": [
       "GD_EG_NODE_BUDGET",
       "GD_FIX_YIELD_BOMB",
+      "GD_MCTS_PROFILE_V1",
+      "GD_MCTS_PROFILE_V2",
       "GD_MCTS_TIME_BUDGET",
       "GD_SEED_TIER",
       "GD_V1_MAXSTEPS",
