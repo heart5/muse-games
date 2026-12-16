@@ -17,7 +17,7 @@
 - 不自己实现 A/B 统计：对局走 `ab_core.runMirrored`（`eval_core` 的 `collideSeed` / `aggregate` 口径），CI 沿用 `tools/ab_seedtier.mjs:146-150` 的 Wald 公式。
 - 临时实验 spec **在内存派生**（`ab_core.getExperiment(id, overrides)`），不落盘、不碰 `dsh.experiments.json` 本体。
 - 归属自检 / probe **强制开启**（`pairing=mirror-seed` + `readTiming=per-decision`），不可跳过；`--no-selfcheck` 仅供工具链自检，出不了棋力结论。
-- 本工具**不含 profile 注入钩子**：现有引擎只从冻结的 `*_MCTS_PROFILE` 读值，不读 `GD_MCTS_PROFILE_*` env。真正让候选值生效，需要主控在引擎/对局层按座位实现注入（见 §4 登记流程）。钩子未落地时跑出来必是空对照恒 50%，不得作为棋力结论。
+- **profile 注入钩子已落地（2026-12-16，T3）**：v1/decision.js 的 `resolveV1Profile(env)` / v2/base.js 的 `resolveV2Profile(env)` 在读冻结 profile 前先看 `GD_MCTS_PROFILE_V1/V2` env（值为 JSON 串），有则经 schema 归一化覆盖、无则逐字节等价返回冻结默认。两个 flag 已登记账本（profile-override-v1/v2），cluster 5 处 envPassthrough 已透传，`check_experiments --strict` 通过。**因此 sweep 现为真跑**：env 钩子不生效时必是空对照恒 50%（跑前用 `--probe`/归属自检确认 flag 真实生效，见 §4）。
 
 ## 2. CLI 用法
 
