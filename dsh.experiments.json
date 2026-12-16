@@ -1506,8 +1506,8 @@
       "status": "active",
       "category": "active-research",
       "purpose": "阶段2（2026-12-16）：v3 潜渊历史上下文开关。默认关 payload 与改动前逐字节等价（历史恒空）；GD_V3_HISTORY=1 时 gameToPayload 追加 history/played/lastPlayer/passes/finished，经 gd_decide_server 透传到 Rust set_view（S1 新增 5 个可选参数），把对局历史喂给 RL（此前 set_view 强制清零 played/history）。需 400 对 v3@v1 配对镜像 A/B 才采纳。",
-      "report": "reports/v3-stage2-history-1216.md",
-      "conclusion": "待 400 对 A/B（v3@v1 tier5 同 seed 配对镜像）判定；CI 跨 50% 中性退役，显著 >50% 才采纳。"
+      "report": "reports/v3-stage2-ab-result-1216.md",
+      "conclusion": "采纳性显著正向（2026-12-16）：集群 400 局 tier5 v3@v1 配对镜像，v3 胜率 92.3%（369:31），err=0，95%CI[89.6,94.9]，z=16.90 p≈0（双侧对50%）；分片 25×16 全覆盖无重叠；空对照 v1@v1 45.0%(20局)；归属镜像 v1@v3 0%(6局) 与 v3@v1 互补→归属正确。空历史基线 44.8%→历史喂入 +47.5pp，与 guandan-rl 自称 91% 吻合。结论=采纳；flag 默认保持 0（逐字节等价），是否默认开由用户/主控裁决。详见 reports/v3-stage2-ab-result-1216.md"
     }
   }
 }

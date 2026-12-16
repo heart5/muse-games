@@ -1,0 +1,44 @@
+# v3 潜渊 阶段2 · S6/S7：400 局历史 A/B 结果与决策（2026-12-16）
+
+## 一、A/B 结果（集群，GD_V3_HISTORY=1）
+
+- 任务：`dsh-cluster --task v3ab --games 400 --tier 5 --engine v3@v1 --nodes WSL,TC,Win`（新增集群任务，见 §三）
+- 口径：tier5 同档、`v3@v1` 配对镜像（偶座 v3/奇座 v1，swap 翻转），同 seed
+- 结果：**v3(A) 胜率 92.3%（369:31），err=0**，3 节点并行 1337.9s
+- 统计：n=400, p=0.9225, 95%CI [89.6%, 94.9%], z=16.90, p≈0（双侧对 50%）
+- 分片核对：25 段 × 16 局 = 400 局，start=0,16,…,384，无重叠全覆盖；每段 games/highWin/lowWin/errs 汇总 exactly 400/369/31/0
+
+## 二、验收自检
+
+| 检查 | 结果 |
+|---|---|
+| 空对照 `v1@v1`（20 局） | 45.0%（9:11）—— n 小在噪声带内，非恒 50% 假对照 |
+| 归属镜像 `v1@v3`（6 局） | v3(A) 归属 0%（0:6）→ 与 v3@v1 互补（换到 v1 之后仍输）→ **归属正确** |
+| 基线对比 | 空历史基线 44.8%（p=0.036 负向）→ 历史喂入后 **+47.5pp**，落在 guandan-rl 自称「对规则对手 91%」的合理区间 |
+| 规则合规 | err=0；sanitizeMove（identify + canBeat 双校验）仍在位，非法动作回退 v2 |
+| 等价性 | 默认关 GD_V3_HISTORY=0 时 payload 逐字节等价（v3.test.js 断言） |
+
+## 三、为用集群新增的设施（最小改动）
+
+| 改动 | 文件 | 内容 |
+|---|---|---|
+| 新增集群任务 | `dsh.cluster.json` `tasks.v3ab` | kind=range / runner=ab（复用 runAB 管线，flag 为空跳过 flag 门禁）/ worker=`tools/v3_vs_v1_arena.mjs` / unit=1 / argTemplate `--start --count --tier --engine {{extraArgs}}` / envPassthrough 含 `GD_V3_HISTORY` + `GD_DECIDE_*`（= ab 清单 + 3 个 v3 连接参数） |
+| 聚合字段别名 | `tools/v3_vs_v1_arena.mjs` | 输出增 `highWin`(=aWin)/`lowWin`(=bWin)，与 runAB 聚合口径一致 |
+| 节点说明 | — | 只有 WSL / TC / Win 能直连 HCX:7101（ufw 白名单 3 个 IP + 云安全组）；P50Pro/本机 proot（IPv6 出口）不通；HCX 自己也连不上自己的公网 IP（ufw 未放行自身公网），所以统一 `GD_DECIDE_HOST=149.30.242.156` + `--nodes WSL,TC,Win` |
+
+## 四、S7 决策：**采纳**
+
+- 判据（阶段2 预案）：CI 不跨 50% 且显著 >50% 才采纳 → 满足（CI[89.6,94.9]，p≈0）
+- **处置**：保持 flag 形式、recording 结论为「显著正向」，**是否默认开启由主控/用户裁决**（不改 `resolveV3History` 默认值，保持 0 → 未设 env 时逐字节等价）。
+  - 理由：改默认开 = 改变生产行为（v3 灰度/线上共用），需要走部署与用户确认；且若把默认改 1，则「关」对照不再可复现。
+  - 若用户决定采纳为默认：把 `resolveV3History` 的判据改成 `env.GD_V3_HISTORY !== '0'`（默认开、可显式关），并同步结论/文档/测试。
+- 账本更新：`v3-history` conclusion 写结论 + A/B 数字 + CI；status 保持 `active`（未退役）。
+- 报告：本文件 + `reports/v3-stage2-history-1216.md`（S0–S5 全过程）已落纸。
+
+## 五、遗留与风险
+
+1. 生产 v3 尚未接 `GD_V3_HISTORY`：线上是 `751c3b3` 代码 + 生产机旧版本（`d955c02` 尚未部署）。**要生效需部署**（本批含 v3.js + gd_decide_server.py 的改动；注意生产机上有自己的 HCX `~/guandan-rl/gd_decide_server.py` 副本，需要同步）。
+2. Rust fork 债务：`py.rs` 第二次 fork（last_move + 5 参数），只有 `.bak-s1`，无 git 分支；下次重装/升级需重做 patch。
+3. `HIST_LEN=128`/模型 `hist_len=96` 截断；node 侧未裁剪（正常对局 <100 条，极端长局需留意）。
+4. A/B 只在 tier5 跑；tier3/4 未验证（v3 主路径为 RL，不依赖 tier）。
+5. 92.3% 的对手是 v1（不是 v2），与 guandan-rl 自称 91% 的一致；对 v2 的强度未测。

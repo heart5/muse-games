@@ -49,6 +49,8 @@ const rate = games ? aWin / games : null;
 const out = {
   start: START, count: COUNT, engine: ENGINE, A, B, tier: TIER,
   games, aWin, bWin, errs, aRate: rate,
+  // 集群 runAB 聚合口径（highWin=开启方/A 引擎、lowWin=对照方/B 引擎），与 aWin/bWin 等值
+  highWin: aWin, lowWin: bWin,
   gdDecideHost: process.env.GD_DECIDE_HOST || '127.0.0.1',
   generatedAt: new Date().toISOString(),
 };
