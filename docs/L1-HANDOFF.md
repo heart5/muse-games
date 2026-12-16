@@ -147,9 +147,9 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 
 ## 7. 三轴现状（L1 要动的部分）
 
-**快照口径（2026-12-16）**：当前 HEAD `2de4d10`（本地 dev；1215-1216 全层修复 + v3 阶段2 历史喂入均已部署）；
-前端资源 `?v=1797351406885`；契约 14/14、L0 模块 16/16、单测 274/274、账本 45 条（权威 40 flag）、
-端到端 23/23，公网 health ok。现状只在本节与 `guanlan-03-axes.md` 维护，别处只写指向。
+**快照口径（2026-12-17）**：当前 HEAD `ee1ad5e`（本地 dev；v3 默认引擎 + A4 桥接契约定性 + 熔断器已部署）；
+前端资源 `?v=1797351406885`；契约 14/14、L0 模块 16/16、单测 278/278、账本 46 条（权威 41 flag）、
+确定性 12/12，公网 health ok。现状只在本节与 `guanlan-03-axes.md` 维护，别处只写指向。
 
 | 轴 | 位置 | 现状 |
 |---|---|---|
@@ -168,10 +168,14 @@ endgame 花色 flag（`GD_ENDGAME_SUIT_KEY`）；MCTS 两个 P1（`GD_MCTS_PASS_
 集群 400 对 v3@v1 = 92.3%（369:31，err=0）；`=0` 显式关闭可复现空历史。新增集群任务 `v3ab`（`dsh.cluster.json`）。
 详见 `reports/v3-stage2-history-1216.md` / `reports/v3-stage2-ab-result-1216.md`。
 
-**下一步（2026-12-16，与 `guanlan-03-axes.md` §六 同步）**：
-1. 引擎轴：v1/v2 profile 各自调参并跑 A/B（方案 A 后初值相同，属新实验）；两 P1 flag 按需启用前须补 v2 独立 A/B。
+**下一步（2026-12-17，与 `guanlan-03-axes.md` §六 同步）**：
+1. 引擎轴：**profile 旋钮线已判边际收益耗尽**（blockOppLeftMax 1/2/5 各 400 对 tier4 全中性，
+   `reports/v1-profile-sweep-1216.md`）；剩余提升空间转向 v3 纳管 B 类（B2 风格进 RL /
+   B3 L0 候选复评 / B4 超时阈值，均需单独立项 + ≥400 对 A/B）。
 2. 风格轴：aggressive 需刻意激进打法真人样本，另做采集/A/B（禁止猜值）。
-3. v3 潜渊阶段2 已收尾（`GD_V3_HISTORY` 默认开、已部署）：v3 对 v2 400 局 A/B 已完成（90.5%，362:38，见 `reports/v3-stage2-ab-vs-v2-1216.md`）；**2026-12-16 用户拍板切 v3 为默认引擎**（`b941e5d`，engineDefault=v3，23/23）；剩余可选 = tier3/4 验证。见 `reports/v3-default-engine-1216.md`。
+3. **v3 纳管 A 类 5/5 全部收口（2026-12-17）**：A4 桥接契约定性 + 故障熔断器 `GD_V3_FUSE`
+   （默认开，连续 2 次传输失败快速回退 v2，每 10 次半开探测，零时钟）已部署 `ee1ad5e`（23/23）。
+   见 `reports/v3-a4-bridge-fuse-1217.md`。
 
 - `capabilities.js` 的 `resolveStyleKnobs(style)`：balanced→`{}`（恒等），未知值回退 balanced 且按值只 warn 一次；返回新对象不与预设共享引用；**任何脏值都不抛错**（L1-3 加固，决策热路径）。
 - `STYLE_KNOBS` = `bombFloor, blockAt, teamplay, thrift, noise, topNext`；`STYLE_CFG_KNOBS` = 另 5 个（不含 `topNext`，见治理 §七）。

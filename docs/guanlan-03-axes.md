@@ -146,6 +146,9 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
   两个 P1 flag 若将来启用，需按各自场景（设正数时间预算 / 关注过牌质量）补 v2 独立 A/B。
   **v3 潜渊阶段2 已收尾**：`GD_V3_HISTORY` 默认开（历史喂入，对 v1 92.3% / 对 v2 90.5%）已部署 `2de4d10`；
   下一步可选：tier3/4 验证、engineDefault 2026-12-16 已切 v3（`b941e5d`），强度链 v3>v2>v1 已补齐。见 `reports/v3-default-engine-1216.md`。
+  **v3 纳管 A 类 5/5 收口（2026-12-17）**：A4 桥接契约定性 + 熔断器 `GD_V3_FUSE`（默认开，
+  传输层连续 2 失败快速回退 v2 免 6s 雪崩，每 10 次半开探测，纯计数零时钟，正常路径逐字节等价）
+  已部署 `ee1ad5e`，见 `reports/v3-a4-bridge-fuse-1217.md`。
   可选优化：缓存 v2 底座的 `estimateHands` 缩小约 4.7× 速度差（未做，待立项）；
   MCTS 性能已到局部最优（见 `reports/mcts-perf-closeout-1215.md`），停止搜刮式小步优化。
 - **风格轴**：若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B（禁止猜值）。
