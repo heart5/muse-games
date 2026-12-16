@@ -5,6 +5,7 @@ import { isWild } from '../../rules.js';
 import { STYLE_CFG_KNOBS } from '../../capabilities.js';
 import { CFG, tierCfg, effectiveCfg, TYPE_HARDNESS, BOMB_TYPES, isBombType, shouldYieldToPartner } from '../shared/decision_base.js';
 import { decideMCTS as mctsDecide } from '../shared/mcts.js';
+import { normalizeMctsProfile } from '../shared/mcts_profile_schema.js';
 import { solveEndgame } from '../../foundation/endgame.js';
 import { createBelief, updateBelief, probOpponentCanBeat, likelyHasBomb, makeBeliefWorld, BELIEF_STATS } from '../../foundation/belief.js';
 import { rnd, setRng, TIERS } from '../../foundation/rng.js';
@@ -30,6 +31,27 @@ export const V1_MCTS_PROFILE = Object.freeze({
   blockOppLeftMax: 3,      // 硬规则：对手剩 ≤3 张能压则必压
   topK: 5,                 // 候选 topK 默认（启发式种子 + 张数补位）
 });
+
+/**
+ * 解析 env 的 profile 覆盖（profile 调参底盘 · 2026-12-16）。
+ * 铁律：env 无 GD_MCTS_PROFILE_V1 → 返回冻结 V1_MCTS_PROFILE 同一对象（默认逐字节等价）；
+ *       env 有该键 → JSON.parse（失败只 warn、不崩、回默认），再经 schema 归一化
+ *       （只覆盖合法键，非法键/非法值逐项回退 V1 默认值，非法值不得进入 rollout/payoff）。
+ * @param {object} [env] 可注入的环境对象（测试用）；默认 process.env
+ * @returns {object} 归一化后的 profile（合法覆盖生效 / 默认恒等）
+ */
+export function resolveV1Profile(env = process.env) {
+  const raw = env.GD_MCTS_PROFILE_V1;
+  if (raw === undefined) return V1_MCTS_PROFILE;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    console.warn('resolveV1Profile: GD_MCTS_PROFILE_V1 非法 JSON，回退默认', e.message);
+    return V1_MCTS_PROFILE;
+  }
+  return normalizeMctsProfile(parsed, V1_MCTS_PROFILE);
+}
 
 // ── 五档配置 ────────────────────────────────────────────────
 // level 越小越弱。每档在「搜索宽度 / 记牌 / 配合 / 随机性」上递进。
@@ -212,7 +234,7 @@ export function decideWithCfg(game, seat, cfg, styleKnobs, tier = 2) {
       brainTier, seedCfg, styleKnobs,
       // 能力层解耦：队友让权硬规则由引擎注入（v1 口径），MCTS 不再 reverse-import decision_base。
       policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner },
-      profile: V1_MCTS_PROFILE };
+      profile: resolveV1Profile() };
     // 2026-12-13 A 方案：共享默认 maxSteps 已由 80→40。v1 专属旋钮用于验证 v1 是否同样受益：
     // 默认未设 → 不写 opts.maxSteps，走共享默认 40（零变化）；off 臂设 80 复现旧行为。
     const v1Steps = Number(process.env.GD_V1_MAXSTEPS);

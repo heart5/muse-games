@@ -30,6 +30,7 @@ import { CFG, tierCfg, effectiveCfg } from './cfg.js';
 import { TYPE_HARDNESS, isBombType, shouldYieldToPartner } from './objective.js';
 // 共享 MCTS 积木（engines/shared/mcts.js，零 v1 依赖）：v2 注入自有策略即可复用搜索。
 import { decideMCTS } from '../shared/mcts.js';
+import { normalizeMctsProfile } from '../shared/mcts_profile_schema.js';
 
 // ── v2 的 MCTS 性格 profile（方案 A · 2026-12-16）─────────────────────
 // shared/mcts.js 只保留客观算法；「怎么想、怎么评价」的性格由此表注入。
@@ -49,6 +50,27 @@ export const V2_MCTS_PROFILE = Object.freeze({
   blockOppLeftMax: 3,      // 硬规则：对手剩 ≤3 张能压则必压
   topK: 5,                 // 候选 topK 默认（启发式种子 + 张数补位）
 });
+
+/**
+ * 解析 env 的 profile 覆盖（profile 调参底盘 · 2026-12-16）。
+ * 铁律：env 无 GD_MCTS_PROFILE_V2 → 返回冻结 V2_MCTS_PROFILE 同一对象（默认逐字节等价）；
+ *       env 有该键 → JSON.parse（失败只 warn、不崩、回默认），再经 schema 归一化
+ *       （只覆盖合法键，非法键/非法值逐项回退 V2 默认值，非法值不得进入 rollout/payoff）。
+ * @param {object} [env] 可注入的环境对象（测试用）；默认 process.env
+ * @returns {object} 归一化后的 profile（合法覆盖生效 / 默认恒等）
+ */
+export function resolveV2Profile(env = process.env) {
+  const raw = env.GD_MCTS_PROFILE_V2;
+  if (raw === undefined) return V2_MCTS_PROFILE;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    console.warn('resolveV2Profile: GD_MCTS_PROFILE_V2 非法 JSON，回退默认', e.message);
+    return V2_MCTS_PROFILE;
+  }
+  return normalizeMctsProfile(parsed, V2_MCTS_PROFILE);
+}
 
 // ── 语义判定：用语义函数替代 v1 内联的 `>= 15` / `>= 13`（铁律 12）────
 // v1 在 decision.js:289/290/364/366/410/473 六处以数字阈值区分「级牌/王」与「A/K」；
@@ -215,7 +237,8 @@ export function decideWithMCTS(game, seat, cfg, tier = 4, styleKnobs) {
     // 切 shouldYieldToPartnerV2（等同 fix-yield-bomb 负向方向）已退役，默认维持原样。
     policy: { decide, decideWithCfg, shouldYield: shouldYieldToPartner },
     // 方案 A：注入 v2 自有的 MCTS 性格表（初值=历史写死值，默认逐字节等价）。
-    profile: V2_MCTS_PROFILE,
+    // profile 调参底盘：经 resolveV2Profile 读 GD_MCTS_PROFILE_V2（无 env → 冻结默认同一对象）。
+    profile: resolveV2Profile(),
   };
   // GD_V2_TOPK：v2 专属候选数覆盖（默认未设 → 不写该 key，走共享默认 5，逐字节等价）。
   // 仅 v2 生效，不影响共用 CFG 的 v1。设为正整数时缩小 MCTS 候选集（启发式种子 + 张数补位）。
