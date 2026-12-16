@@ -168,7 +168,9 @@
    z-index:3 保证牌面压在桌心装饰之上。 */
 .play-left-slot, .play-right-slot {
   position: absolute;
-  top: 0;
+  /* 下移 40px：让左右两家的横躺牌贴住各自头像/名牌，不再浮在桌心上方；
+     仍靠 108px 水平偏移保持与对家横排出牌错开，不改竖排/横躺 */
+  top: 40px;
   z-index: 3;
   display: flex;
   flex-direction: column;   /* 牌横躺后，沿垂直方向一张张向下叠 */
