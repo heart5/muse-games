@@ -73,6 +73,8 @@ MCTS 全解见 [08 MCTS 讲透](guanlan-08-mcts.md)。若要做 aggressive，需
 根因是 `set_view` 每步把 played/history 清零、模型只看到「空历史」；**阶段2（2026-12-16）把
 `game.history` 喂进 RL 后 400 对 A/B = 92.3%（369:31，CI[89.6,94.9]）**，
 `GD_V3_HISTORY` **采纳为默认开**（`=0` 显式关闭），已部署生产 `2de4d10`。
+对 v2 400 对 = **90.5%（362:38）**（`reports/v3-stage2-ab-vs-v2-1216.md`），强度链 v3>v2>v1。
 默认引擎仍是 v1。现状与判定以单一来源 `guanlan-03-axes.md` §二 与 `L1-HANDOFF.md` §7 为准。
 详见 [v3-stage2-ab-result-1216.md](../reports/v3-stage2-ab-result-1216.md)、
+[v3-stage2-ab-vs-v2-1216.md](../reports/v3-stage2-ab-vs-v2-1216.md)、
 [v3-stage2-history-1216.md](../reports/v3-stage2-history-1216.md) 与 [v3-ab-final-1215.md](../reports/v3-ab-final-1215.md)。

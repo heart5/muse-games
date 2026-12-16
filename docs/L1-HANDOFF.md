@@ -154,7 +154,7 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 | 轴 | 位置 | 现状 |
 |---|---|---|
 | 智力 strength | `ai.js` CFG 五档 | ✅ tier1-5 已生效，五档能力矩阵以 `capabilities.js` 为准（1-3 档启发式 / 4-5 档 IS-MCTS+信念+残局求解） |
-| 引擎 engine | `engines/index.js` registry | ✅ v1 磐石（默认，线上）；v2 谋定（实验，profile 注入已独立）；v3 潜渊（**阶段2 后 92.3%：`GD_V3_HISTORY` 默认开，历史喂入；空历史基线 44.8% 见 `reports/v3-ab-final-1215.md`，阶段2 结论见 `reports/v3-stage2-ab-result-1216.md`**） |
+| 引擎 engine | `engines/index.js` registry | ✅ v1 磐石（默认，线上）；v2 谋定（实验，profile 注入已独立）；v3 潜渊（**阶段2 后对 v1 92.3% / 对 v2 90.5%：`GD_V3_HISTORY` 默认开，历史喂入；空历史基线 44.8% 见 `reports/v3-ab-final-1215.md`，结论见 `reports/v3-stage2-ab-result-1216.md` / `v3-stage2-ab-vs-v2-1216.md`**） |
 | 风格 style | `capabilities.js` STYLE_PRESETS | ✅ 通道全线打通（内核→决策→平台→前端）；**conservative 已填值**（`{bombFloor:0.8, noise:0.16}`，362+382=744 条真人样本交叉复证，L1-4；详见 `guanlan-03-axes.md` §3.2）；balanced 恒等 `{}`；aggressive 空占位（禁止猜值）→ 线上 conservative 与另外两者不同 |
 
 **近期改动（1215-1216，均已部署；细节回 `reports/` 原报告）**：
@@ -171,7 +171,7 @@ endgame 花色 flag（`GD_ENDGAME_SUIT_KEY`）；MCTS 两个 P1（`GD_MCTS_PASS_
 **下一步（2026-12-16，与 `guanlan-03-axes.md` §六 同步）**：
 1. 引擎轴：v1/v2 profile 各自调参并跑 A/B（方案 A 后初值相同，属新实验）；两 P1 flag 按需启用前须补 v2 独立 A/B。
 2. 风格轴：aggressive 需刻意激进打法真人样本，另做采集/A/B（禁止猜值）。
-3. v3 潜渊阶段2 已收尾（`GD_V3_HISTORY` 默认开、已部署）：可选下一步 = v3 对 v2 强度 A/B、tier3/4 验证、是否把 v3 设为引擎默认（当前 engineDefault 仍是 v1，待用户拍板）。
+3. v3 潜渊阶段2 已收尾（`GD_V3_HISTORY` 默认开、已部署）：v3 对 v2 400 局 A/B 已完成（90.5%，362:38，见 `reports/v3-stage2-ab-vs-v2-1216.md`）；剩余可选 = tier3/4 验证、是否把 v3 设为引擎默认（当前 engineDefault 仍是 v1，待用户拍板）。
 
 - `capabilities.js` 的 `resolveStyleKnobs(style)`：balanced→`{}`（恒等），未知值回退 balanced 且按值只 warn 一次；返回新对象不与预设共享引用；**任何脏值都不抛错**（L1-3 加固，决策热路径）。
 - `STYLE_KNOBS` = `bombFloor, blockAt, teamplay, thrift, noise, topNext`；`STYLE_CFG_KNOBS` = 另 5 个（不含 `topNext`，见治理 §七）。
@@ -200,7 +200,7 @@ endgame 花色 flag（`GD_ENDGAME_SUIT_KEY`）；MCTS 两个 P1（`GD_MCTS_PASS_
     `gameToPayload` 追加 `history`/`played`/`lastPlayer`/`passes`/`finished` →
     `tools/gd_decide_server.py` 用 `_core.classify_cards` 反推 `(kind,key)` →
     HCX `~/guandan-rl` Rust `set_view` 新增 5 个可选参数（`history`/`played`/`last_player`/`passes`/`finished`，
-    缺省 None = 旧清零语义）。**无 env 时带历史**；空历史 44.8% → 带历史 **92.3%（369:31，400 对 tier5）**。
+    缺省 None = 旧清零语义）。**无 env 时带历史**；空历史 44.8% → 带历史 **92.3% vs v1 / 90.5% vs v2**（各 400 对 tier5）。
   - 改 HCX 侧 Rust 后必须重新 `maturin build --release` + `pip install --no-deps --force-reinstall`，
     再 `systemctl --user restart gd-decide.service`；fork 只有 `src/py.rs.bak-s1` 备份，**无 git 分支**。
 - v2 谋定当前是「干净底座」：`compo`/`role` 默认关（1000 对消融证明 COMPO 负贡献 -8~-9、ROLE 中性），

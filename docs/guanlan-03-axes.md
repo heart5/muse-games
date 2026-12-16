@@ -20,13 +20,13 @@
 
 ## 二、引擎轴（engine）
 
-**状态（2026-12-16，HEAD `2de4d10`）：v1 磐石（默认，线上）/ v2 谋定（实验，profile 注入已独立）/ v3 潜渊（guandan-rl 学习，阶段2 后强度 92.3%，`GD_V3_HISTORY` 默认开）。**
+**状态（2026-12-16，HEAD `2de4d10`）：v1 磐石（默认，线上）/ v2 谋定（实验，profile 注入已独立）/ v3 潜渊（guandan-rl 学习，阶段2 后对 v1 92.3% / 对 v2 90.5%，`GD_V3_HISTORY` 默认开）。**
 
 > 引擎轴近期落地（均已部署）：性格参数上移到 v1/v2 各自 profile（方案 A，默认逐字节等价，
 > 集群 120 对冒烟 45.0% 与基线一致，`reports/mcts-planA-closeout-1216.md`）；
 > MCTS 两个 P1 修复（`GD_MCTS_PASS_SAME_WORLD` / `GD_MCTS_FIXED_BUDGET`，默认关，集群 400 对中性未启用）；
 > endgame 花色 flag（`GD_ENDGAME_SUIT_KEY`）；**v3 阶段2 `GD_V3_HISTORY` 默认开**（把对局历史喂给 RL，
-> 400 对 v3@v1 = 92.3%，见 `reports/v3-stage2-ab-result-1216.md`）。
+> 400 对 v3@v1 = 92.3%、400 对 v3@v2 = 90.5%，见 `reports/v3-stage2-ab-result-1216.md` / `reports/v3-stage2-ab-vs-v2-1216.md`）。
 > 新增旗已登记账本（45 条 / 权威 40 flag），详见交接卡 §7。
 
 - v1：搜索驱动，成熟稳定，生产默认引擎。决策核心 `engines/v1/decision.js`，
@@ -52,6 +52,8 @@
   链路：v3.js payload 追加 `history`/`played`/`lastPlayer`/`passes`/`finished` →
   `gd_decide_server.py` 用 `classify_cards` 反推 (kind,key) → Rust `set_view` 新增 5 可选参数。
   **判定**：采纳，默认开；**默认引擎仍是 v1**（用户可选三选），v3 选择后即带历史。
+  **对 v2（2026-12-16，`reports/v3-stage2-ab-vs-v2-1216.md`）**：400 对 tier5 v3@v2 = **90.5%（362:38）**
+  CI[87.6,93.4]，z=16.20 p≈5e-59，err=0；归属镜像 v2@v3 8 局 12.5% 互补。强度链 **v3 > v2 > v1**。
   另：100 对「让权补丁」A/B = 37% 无正向，已 revert（历史 revert 提交 `42efa8d`）。
   **注意区分**：此处 `v3` 与历史「v3net」（2026-12-07 判死的 BC 引擎，registry 已注销）**不是一回事**，
   v3net 的 registry id 是 `v3net`，勿因编号相近混淆。
@@ -139,8 +141,8 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
 - **引擎轴（2026-12-16 更新）**：v2 自有底座+共享 MCTS 已上线；方案 A 后 v1/v2 各有独立 MCTS profile
   （初值相同，默认逐字节等价）。**下一步：给某个引擎单独调 profile 参数并跑 A/B（属新实验）**；
   两个 P1 flag 若将来启用，需按各自场景（设正数时间预算 / 关注过牌质量）补 v2 独立 A/B。
-  **v3 潜渊阶段2 已收尾**：`GD_V3_HISTORY` 默认开（历史喂入，400 对 92.3%）已部署 `2de4d10`；
-  下一步可选：v3 对 v2 强度 A/B、tier3/4 验证、是否把 v3 设为生产默认引擎（当前 engineDefault 仍是 v1，待用户拍板）。
+  **v3 潜渊阶段2 已收尾**：`GD_V3_HISTORY` 默认开（历史喂入，对 v1 92.3% / 对 v2 90.5%）已部署 `2de4d10`；
+  下一步可选：tier3/4 验证、是否把 v3 设为生产默认引擎（当前 engineDefault 仍是 v1，待用户拍板）。强度链 v3>v2>v1 已补齐。
   可选优化：缓存 v2 底座的 `estimateHands` 缩小约 4.7× 速度差（未做，待立项）；
   MCTS 性能已到局部最优（见 `reports/mcts-perf-closeout-1215.md`），停止搜刮式小步优化。
 - **风格轴**：若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B（禁止猜值）。
