@@ -136,42 +136,46 @@
 .play-top { left: 50%; top: -52px; transform: translateX(-50%); }
 .self-play-center { left: 50%; top: 28px; transform: translateX(-50%); max-width: 92%; }
 
-/* 左右出牌槽：横排平铺，各贴在牌桌左/右边缘（列在自己面前）。
-   高度固定一行，牌再多也不会向上冲撞对家的横排出牌；限宽后多余牌轻微压叠。 */
+/* 左右出牌槽：竖叠横躺牌，从「我」的视角看上家(左)/下家(右)各家面前的牌。
+   偏移回到经过验证的安全值 108px：牌叠向外展开，不会撞到对家的横排出牌。
+   z-index:3 保证牌面压在桌心装饰之上。 */
 .play-left-slot, .play-right-slot {
   position: absolute;
   top: 0;
   z-index: 3;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;   /* 牌横躺后，沿垂直方向一张张向下叠 */
   align-items: center;
   gap: 0;
-  max-width: 24vw;
   transform: translateY(-50%);
   pointer-events: none;
 }
-.play-left-slot  { left: 6px;  justify-content: flex-start; }
-.play-right-slot { right: 6px; justify-content: flex-end; }
-/* 单张牌正立、横排；牌多时用负 margin 轻微压叠，保证一叠只占一行高 */
+.play-left-slot  { right: calc(50% + 108px); }
+.play-right-slot { left:  calc(50% + 108px); }
+/* 单张牌横躺：宽高对调（15×22），牌面文字跟着转 90° */
 .play-left-slot .mini, .play-right-slot .mini {
-  width: 18px;
-  height: 26px;
+  width: 15px;
+  height: 22px;
   font-size: 8px;
-  transform: none;
-  margin-left: -6px;
+  transform: rotate(90deg);
+  margin: -3px 0;           /* 向下叠压 */
 }
-.play-left-slot .mini:first-child, .play-right-slot .mini:first-child { margin-left: 0; }
-.play-left-slot .mini .m-lvmark, .play-right-slot .mini .m-lvmark { font-size: 5px; }
-/* 终局摊牌：同样横排贴边，牌多时压叠更紧，标签挂在牌堆上方 */
+/* 上家（左）：从我的视角，牌朝右躺下，叠压顺序与下家镜像 */
+.play-left-slot .mini { transform: rotate(90deg); }
+/* 下家（右）：反向旋转，牌朝左躺下 */
+.play-right-slot .mini { transform: rotate(-90deg); }
+.play-left-slot .mini .m-lvmark, .play-right-slot .mini .m-lvmark { font-size: 3px; }
+/* 终局摊牌：左右槽沿用横躺竖叠（与出牌一致），只把「摊牌」文字摆正不打转 */
 .play-left-slot.reveal, .play-right-slot.reveal {
-  flex-direction: row;
-  max-width: 30vw;
+  flex-direction: column;
+  gap: 0;
+  max-width: 34vw;
 }
-.play-left-slot.reveal .mini, .play-right-slot.reveal .mini {
-  transform: none;
-  margin-left: -12px;
-}
-.play-left-slot.reveal .mini:first-child, .play-right-slot.reveal .mini:first-child { margin-left: 0; }
+.play-left-slot.reveal .mini { transform: rotate(90deg); }
+.play-right-slot.reveal .mini { transform: rotate(-90deg); }
+.play-left-slot.reveal .mini, .play-right-slot.reveal .mini { margin: -3px 0; }
+.play-left-slot.reveal { right: calc(50% + 108px); }
+.play-right-slot.reveal { left:  calc(50% + 108px); }
 /* 「摊牌」小标签绝对挂在牌堆上方，不占 flex 位置 */
 .reveal-tag {
   position: absolute;
@@ -1207,7 +1211,11 @@
   .seat-play .mini .m-rk { font-size: 9px; }
   .play-top .mini .m-suit, .self-play-center .mini .m-suit,
   .seat-play .mini .m-suit { font-size: 8px; }
-  /* 左右槽已改横排贴边，无需旧偏移覆盖 */
+  /* 左右槽竖叠时贴太外（50%+108px）窄屏会出界，收到 76px */
+  .play-left-slot  { right: calc(50% + 76px); }
+  .play-right-slot { left:  calc(50% + 76px); }
+  .play-left-slot.reveal { right: calc(50% + 76px); }
+  .play-right-slot.reveal { left: calc(50% + 76px); }
 
   /* 待压提示条换行，不横向撑破 */
   .table-anchor .center { top: 54px; height: auto; min-height: 18px; }
@@ -1325,18 +1333,30 @@
   }
   .actions-row.show-reset #btn-reset { display: none; }
 
-  /* ── 横屏：左右槽同样横排贴边，牌略收小 ── */
+  /* ── 横屏：左右槽横躺竖叠，牌略收小；偏移 84px 防出界 ── */
   .play-top { top: -30px; }
   .self-play-center { top: 10px; }
-  .play-left-slot, .play-right-slot { max-width: 32vw; }
-  .play-left-slot .mini, .play-right-slot .mini {
-    width: 17px; height: 24px; font-size: 8px;
-    margin-left: -6px;
+  .play-left-slot, .play-right-slot {
+    flex-direction: column;
+    align-items: center;
+    max-width: 30vw;
   }
-  .play-left-slot .mini:first-child, .play-right-slot .mini:first-child { margin-left: 0; }
-  .play-left-slot.reveal, .play-right-slot.reveal { max-width: 32vw; }
-  .play-left-slot.reveal .mini, .play-right-slot.reveal .mini { margin-left: -12px; }
-  .play-left-slot.reveal .mini:first-child, .play-right-slot.reveal .mini:first-child { margin-left: 0; }
+  .play-left-slot  { right: calc(50% + 84px); justify-content: flex-start; }
+  .play-right-slot { left:  calc(50% + 84px); justify-content: flex-start; }
+  .play-left-slot .mini, .play-right-slot .mini {
+    transform: rotate(90deg);
+    width: 17px; height: 24px; font-size: 8px;
+    margin: -3px 0;
+  }
+  .play-left-slot .mini { transform: rotate(90deg); }
+  .play-right-slot .mini { transform: rotate(-90deg); }
+  .play-left-slot.reveal, .play-right-slot.reveal {
+    flex-direction: column;
+    max-width: 30vw;
+  }
+  .play-left-slot.reveal .mini { transform: rotate(90deg); }
+  .play-right-slot.reveal .mini { transform: rotate(-90deg); }
+  .play-left-slot.reveal .mini, .play-right-slot.reveal .mini { margin: -3px 0; }
   .play-top, .self-play-center { max-width: 40vw; }
   .table-anchor .center { top: 26px; height: auto; min-height: 14px; }
   .last-play { flex-wrap: wrap; }
