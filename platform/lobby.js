@@ -517,6 +517,8 @@ export class Room {
       finishRank: g.finishRank,
       history: g.history,
       result: g.result || null,
+      // 本局每人积分增量：由 scoring.js 唯一事实源算出，结算浮层直接读，避免前端硬编码规则漂移。
+      deltas: g.result ? scoreDeltas({ finishRank: g.finishRank, result: g.result }) : null,
       tribute: g.tributeLog || g.tribute || [],
       tributeTask: g.tributeTask || null,
       phase: g.phase,

@@ -2363,20 +2363,21 @@ function showResult(room) {
     sub = `对方拿了头游，你在 ${rankName[myRank] || ''}`;
   }
 
-  // 本局积分：规则固定（头游+3/队友+2/第二-1/其余-2），前端本地算，即时亮分。
-  const firstForDelta = first;
+  // 本局积分：优先用服务端下发的 deltas（scoring.js 唯一事实源，零和 +3/+1/−1/−3）；
+  // 老服务端没下发时保留本地兜底（同规则），避免版本错配时亮分全 0。
   const deltaOf = {};
-  for (const k of Object.keys(rankOf)) {
-    const s = Number(k);
-    const r = rankOf[s];
-    let d = 0;
-    if (firstForDelta !== undefined) {
-      if (s === firstForDelta) d = 3;
-      else if (s === (firstForDelta + 2) % 4) d = 2;
-      else if (r === 2) d = -1;
-      else d = -2;
+  if (g.deltas && typeof g.deltas === 'object') {
+    for (const k of Object.keys(g.deltas)) deltaOf[Number(k)] = Number(g.deltas[k]) || 0;
+  } else {
+    const winnerTeam = new Set([first, (first + 2) % 4].filter((x) => x !== undefined));
+    const losers = Object.keys(rankOf).map(Number).filter((s) => !winnerTeam.has(s))
+      .sort((a, b) => rankOf[a] - rankOf[b]);
+    for (const k of Object.keys(rankOf)) {
+      const s = Number(k);
+      deltaOf[s] = s === first ? 3 : winnerTeam.has(s) ? 1 : 0;
     }
-    deltaOf[s] = d;
+    if (losers[0] !== undefined) deltaOf[losers[0]] = -1;
+    if (losers[1] !== undefined) deltaOf[losers[1]] = -3;
   }
 
   const rows = [1, 2, 3, 4]
@@ -2390,11 +2391,14 @@ function showResult(room) {
       const d = deltaOf[sNum] ?? 0;
       const dTxt = d > 0 ? `+${d}` : `${d}`;
       const dCls = d > 0 ? 'plus' : d < 0 ? 'minus' : '';
+      // 零和兑付：赢家「收 N 筹码」、输家「付 N 筹码」（1 分 = 10 筹码），结算当场对账。
+      const chip = Math.abs(d) * 10;
+      const chipTxt = d > 0 ? `收 ${chip}` : d < 0 ? `付 ${chip}` : '';
       return `<div class="result-row ${win ? 'win' : ''}" data-seat="${sNum}">
         <span class="rk">${rk}</span>
         <span class="rn">${esc(name)}${isMe ? '（你）' : ''}${win ? ' 🏅' : ''}</span>
         <span class="rt">${rankName[rk] || ''}</span>
-        <span class="rs ${dCls}">${dTxt}</span>
+        <span class="rs ${dCls}">${dTxt}${chipTxt ? `<small class="rchip">${chipTxt}</small>` : ''}</span>
       </div>`;
     })
     .join('');
@@ -2420,7 +2424,7 @@ function showResult(room) {
 
   const mask = document.createElement('div');
   mask.className = 'result-mask';
-  const legend = `<div class="result-legend">本局积分：头游 +3 · 队友 +2 · 第二 −1 · 其余 −2</div>`;
+  const legend = `<div class="result-legend">本局积分（零和）：头游 +3 · 队友 +1 · 输队靠前 −1 · 末游 −3 ｜ 筹码 = 积分 × 10</div>`;
   if (passed) {
     mask.innerHTML = `<div class="result-card">
       <h2>🏆 通关！</h2>
