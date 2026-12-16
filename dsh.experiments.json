@@ -1,5 +1,5 @@
 {
-  "$comment": "掼蛋实验声明注册表（A1 · 业务自有账本）。唯一权威在 muse-games；dsh-cluster 等消费者只读取，不定义实验语义。字段规格见 reports/FINAL-REPORT.md §4.1；分类与开关清单见 docs/guandan-l0-governance.md §11.3（首扫 20 组，C1~C4 合并为 1 组行）；口径统一（2026-12-15）：门禁权威清单 34 个独立 flag，本账本 39 条（28 active + 11 retired）。本文件不写任何集群连接/调度配置。status=retired 表示结论已落纸且生产代码分支已清理（历史存量允许无害残留：注释、工具默认 flag 名、旧 env 透传）；校验门禁 tools/check_experiments.mjs 拦截 retired 项仍存在 process.env 分支的情况。2026-12-15 治理收尾：账本 report 指向仓库内新报告（如 reports/v2-lead-topk-cap-1215.md）须随账本一并提交，否则干净 clone 门禁红；未跟踪报告仅在本地工作区存在时通过（check_experiments 报 NOTE 提醒）。",
+  "$comment": "掼蛋实验声明注册表（A1 · 业务自有账本）。唯一权威在 muse-games；dsh-cluster 等消费者只读取，不定义实验语义。字段规格见 reports/FINAL-REPORT.md §4.1；分类与开关清单见 docs/guandan-l0-governance.md §11.3（首扫 20 组，C1~C4 合并为 1 组行）；口径统一（2026-12-16）：门禁权威清单 39 个独立 flag，本账本 44 条（33 active + 11 retired）。本文件不写任何集群连接/调度配置。status=retired 表示结论已落纸且生产代码分支已清理（历史存量允许无害残留：注释、工具默认 flag 名、旧 env 透传）；校验门禁 tools/check_experiments.mjs 拦截 retired 项仍存在 process.env 分支的情况。2026-12-15 治理收尾：账本 report 指向仓库内新报告（如 reports/v2-lead-topk-cap-1215.md）须随账本一并提交，否则干净 clone 门禁红；未跟踪报告仅在本地工作区存在时通过（check_experiments 报 NOTE 提醒）。",
   "schema": "guandan-experiments/v1",
   "sourceOfTruth": "muse-games",
   "conventions": {
@@ -1430,6 +1430,58 @@
       "purpose": "P1-1 MCTS 墙钟时间预算破坏确定性修复：默认关保留 Date.now() 墙钟预算逐字节等价（保护既有 400 对结论）；开则把正数 budgetMs 按固定常数折算成 world×candidate 评估计数上限，按计数 break 替代墙钟，同 seed 完全可复现。这是确定性修复而非棋力 A/B，pairing=none、selfcheck.probe=false；setBudgetOverrideMs 管理钩子在 flag 开时仍生效。A/B 只测 v1；v2 走同一共享层但未单独验证。",
       "report": "reports/mcts-time-budget-p1-1216.md",
       "conclusion": "待 A/B：flag 默认关零行为变化；确定性验证 GD_MCTS_FIXED_BUDGET=1 GD_MCTS_TIME_BUDGET=3 全绿（flag 关同场景仍 BAD，证明 flag 确实修复）；无论结论如何不改默认值（保持 0）。详见 reports/mcts-time-budget-p1-1216.md。"
+    },
+    "profile-override-v1": {
+      "id": "profile-override-v1",
+      "flag": "GD_MCTS_PROFILE_V1",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v1/decision.js",
+      "engine": "v1",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "profile-overridden",
+        "off": "frozen-profile"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "profile-injection",
+      "selfcheck": {
+        "minPairs": 0,
+        "probe": false
+      },
+      "control": true,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "profile sweep 注入钩子：env GD_MCTS_PROFILE_V1 为 JSON 字符串（如 {\"payoff\":{\"rankFirst\":60}}），由 resolveV1Profile(env) 在 per-decision 读取并覆盖 V1_MCTS_PROFILE 候选值，供 tools/PROFILE_SWEEP.md 的 profile_sweep 工具注入参数扫描。账本 schema 要求 default/on 为字符串，故写 default=\"0\"（未设 env → 冻结默认、逐字节等价）、on=\"1\"（已设 env → 任意 JSON 串，非 0/1 语义）。pairing=none、probe=false：这是实验工具/底盘开关，不是棋力 A/B 实验本身。",
+      "report": "tools/PROFILE_SWEEP.md",
+      "conclusion": "工具钩子登记：默认无 env 时逐字节等价；T3 测试（env 键名为 'GD_MCTS_PROFILE_' + 'V1' 拼接）已覆盖默认值、合法 JSON 注入、非法 JSON 回退等分支。不构成棋力结论。"
+    },
+    "profile-override-v2": {
+      "id": "profile-override-v2",
+      "flag": "GD_MCTS_PROFILE_V2",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v2/base.js",
+      "engine": "v2",
+      "readTiming": "per-decision",
+      "arms": {
+        "on": "profile-overridden",
+        "off": "frozen-profile"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "profile-injection",
+      "selfcheck": {
+        "minPairs": 0,
+        "probe": false
+      },
+      "control": true,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "profile sweep 注入钩子：env GD_MCTS_PROFILE_V2 为 JSON 字符串（如 {\"payoff\":{\"rankFirst\":60}}），由 resolveV2Profile(env) 在 per-decision 读取并覆盖 V2_MCTS_PROFILE 候选值，供 tools/PROFILE_SWEEP.md 的 profile_sweep 工具注入参数扫描。账本 schema 要求 default/on 为字符串，故写 default=\"0\"（未设 env → 冻结默认、逐字节等价）、on=\"1\"（已设 env → 任意 JSON 串，非 0/1 语义）。pairing=none、probe=false：这是实验工具/底盘开关，不是棋力 A/B 实验本身。",
+      "report": "tools/PROFILE_SWEEP.md",
+      "conclusion": "工具钩子登记：默认无 env 时逐字节等价；T3 测试（env 键名为 'GD_MCTS_PROFILE_' + 'V2' 拼接）已覆盖默认值、合法 JSON 注入、非法 JSON 回退等分支。不构成棋力结论。"
     }
   }
 }

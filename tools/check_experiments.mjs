@@ -9,8 +9,9 @@
 //
 // 检查项：
 //   1. schema / 公共字段 / 枚举合法 / id 与 key 一致 / flag 唯一
-//   2. 覆盖治理权威清单 37 个独立 flag（含 GD_V2_C1~C4 计 4 条 + P1-stageC 的 GD_EG_MAX4；
-//      2026-12-16 补 GD_ENDGAME_SUIT_KEY / GD_MCTS_PASS_SAME_WORLD / GD_MCTS_FIXED_BUDGET）
+//   2. 覆盖治理权威清单 39 个独立 flag（含 GD_V2_C1~C4 计 4 条 + P1-stageC 的 GD_EG_MAX4；
+//      2026-12-16 补 GD_ENDGAME_SUIT_KEY / GD_MCTS_PASS_SAME_WORLD / GD_MCTS_FIXED_BUDGET
+//      及 profile sweep 注入钩子 GD_MCTS_PROFILE_V1 / GD_MCTS_PROFILE_V2）
 //   3. status=retired 的项在 games/platform 生产源码中不得有 process.env[flag] 分支
 //   4. readTiming=per-decision 的项不得在源码中以模块级 const 缓存（提示，不计失败）
 //   5. tools/ 下 retired flag 作为默认名/透传残留 → 告警（--strict 时计失败）
@@ -45,8 +46,8 @@ try {
 
 // 治理实验开关权威清单（口径统一，2026-12-15 治理收尾）：
 // - §11.3 原表为 2026-12-08 扫描的 20 组（C1~C4 合并成 1 组行），随阶段推进持续增补；
-// - 本数组 = 治理清单（含历次新增/退役登记项，C1~C4 独立计 4 个 flag）+ EG_MAX4：现 37 个独立 flag；
-// - 账本 dsh.experiments.json 共 42 条（31 active + 11 retired），其中 5 个为清单外补充登记
+// - 本数组 = 治理清单（含历次新增/退役登记项，C1~C4 独立计 4 个 flag）+ EG_MAX4：现 39 个独立 flag；
+// - 账本 dsh.experiments.json 共 44 条（33 active + 11 retired），其中 5 个为清单外补充登记
 //   （GD_V2_WORLDS/GD_STYLE_ROLLOUT/GD_MCTS_BLOCK_AT/GD_V2_YIELD_V2/GD_MCTS_TRIBUTE_PINS，NOTE 提示）。
 // 数字口径以本数组与账本实测为准，不再沿用旧自述的「20 组/22 flag/23 组/25 flag」。
 const AUTHORITATIVE_FLAGS = [
@@ -76,6 +77,9 @@ const AUTHORITATIVE_FLAGS = [
   'GD_MCTS_PASS_SAME_WORLD',
   // 2026-12-16 P1-1：MCTS 墙钟预算破坏确定性修复开关（默认 0=旧行为逐字节等价）
   'GD_MCTS_FIXED_BUDGET',
+  // 2026-12-16 profile sweep 注入钩子（工具/底盘开关，非棋力 A/B）：env 为 JSON 串，
+  // 由 resolveV1Profile/resolveV2Profile 在 per-decision 读取覆盖冻结默认 profile。
+  'GD_MCTS_PROFILE_V1', 'GD_MCTS_PROFILE_V2',
 ];
 
 // 已知「非实验」生产 env（部署/运维配置，不属治理实验开关，不进账本）：
@@ -132,7 +136,7 @@ for (const [key, e] of entries) {
 }
 
 // 权威清单覆盖：治理 §11.3 全量（含新增/退役登记项）+ P1-stageC 的 GD_EG_MAX4。
-// 口径：AUTHORITATIVE_FLAGS 现 35 个独立 flag；账本 40 条（含 5 个清单外补充登记，NOTE 提示）。
+// 口径：AUTHORITATIVE_FLAGS 现 39 个独立 flag；账本 44 条（含 5 个清单外补充登记，NOTE 提示）。
 const expected = new Set(AUTHORITATIVE_FLAGS);
 const govFlags = AUTHORITATIVE_FLAGS.filter((f) => f !== 'GD_EG_MAX4');
 for (const f of expected) if (!seen.has(f)) failures.push(`权威清单漏登记：${f}`);
