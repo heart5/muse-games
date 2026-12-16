@@ -78,5 +78,8 @@ fn set_view(..., last_move: Option<PyMove>,
 
 1. `last_player`/`passes`/`finished` 语义是否与 guandan-rl 训练口径完全一致（探针只证「有差异」，未证「方向对」），需 A/B 看结果。
 2. 历史截断：`HIST_LEN=128`，模型 `hist_len=96`；node 侧未裁剪（目前一手一条，正常对局 <100 条；极端长局需留意）。
+   **→ 已量化关闭（2026-12-16）**：生产库 403 局 / 18,311 个决策点只读统计（`/tmp/probe_hist_dist.py`，
+   match_actions 重建 buildHistory 口径），决策点历史条数 **max=61、p99=51**，per-match play 条目 max=62，
+   **0 局超 96/128**；且右对齐 96 窗本身是训练口径（训练侧同窗口），截断即正确行为，无需 node 侧裁剪。
 3. `played` 从 JS history 累计（不含进贡换牌的 played，因 tribute 不记 play）→ 与 guandan-rl `played` 口径需确认；进贡的牌本不在 played 里，合理。
 4. fork 债务：`py.rs` 第二次 fork（last_move + 5 参数），无 git 分支记录；下次重装/升级需重做 patch。已留 `.bak-s1`。
