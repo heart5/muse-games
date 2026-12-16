@@ -31,14 +31,19 @@
 - 判据（阶段2 预案）：CI 不跨 50% 且显著 >50% 才采纳 → 满足（CI[89.6,94.9]，p≈0）
 - **处置（2026-12-16 用户拍板「好」）**：`resolveV3History` 判据改为 `env.GD_V3_HISTORY !== '0'` → **未设 env 默认开（带历史）；`GD_V3_HISTORY=0` 显式关闭**（回到空历史逐字节等价，可复现对照）。
 - 同步：v3.test.js 断言翻转（默认开 / =0 等价）、账本 `v3-history` default 由 0→1 + 结论注明「默认开」、v3.js 注释与报告同步。
-- 生产生效：需部署本批代码 + 同步 HCX 的 `~/guandan-rl/gd_decide_server.py` 副本。
+- 生产生效：已部署本批代码 + 同步 HCX 的 `~/guandan-rl/gd_decide_server.py` 副本。
 - 账本更新：`v3-history` conclusion 写结论 + A/B 数字 + CI；status 保持 `active`（未退役）。
 - 报告：本文件 + `reports/v3-stage2-history-1216.md`（S0–S5 全过程）已落纸。
 
-## 五、遗留与风险
+## 五、收尾（2026-12-16 已执行）
 
-1. 生产 v3 尚未接 `GD_V3_HISTORY`：线上是 `751c3b3` 代码 + 生产机旧版本（`d955c02` 尚未部署）。**要生效需部署**（本批含 v3.js + gd_decide_server.py 的改动；注意生产机上有自己的 HCX `~/guandan-rl/gd_decide_server.py` 副本，需要同步）。
-2. Rust fork 债务：`py.rs` 第二次 fork（last_move + 5 参数），只有 `.bak-s1`，无 git 分支；下次重装/升级需重做 patch。
-3. `HIST_LEN=128`/模型 `hist_len=96` 截断；node 侧未裁剪（正常对局 <100 条，极端长局需留意）。
-4. A/B 只在 tier5 跑；tier3/4 未验证（v3 主路径为 RL，不依赖 tier）。
-5. 92.3% 的对手是 v1（不是 v2），与 guandan-rl 自称 91% 的一致；对 v2 的强度未测。
+1. **已部署**：提交 `2de4d10` → HCX `deploy.sh` → **23/23 公网验证通过**，HEAD 一致、
+   进程启动时间 `2026-12-16T05:44:26Z`（13:44 CST）晚于提交；线上 `v3.js:128`
+   `resolveV3History` 已是 `env.GD_V3_HISTORY !== '0'`（默认开）；7001/7101 两服务健康。
+   HCX `~/guandan-rl/gd_decide_server.py` 与仓库 `tools/gd_decide_server.py` 部署前 diff 一致。
+2. Rust fork 债务（遗留，未处理）：`py.rs` 第二次 fork（last_move + 5 参数），只有 `.bak-s1`，
+   无 git 分支；下次重装/升级需重做 patch。
+3. `HIST_LEN=128` / 模型 `hist_len=96` 截断；node 侧未裁剪（正常对局 <100 条，极端长局留意）。
+4. A/B 只在 tier5 跑、对手是 v1（不是 v2）；tier3/4 与对 v2 强度未测（v3 主路径为 RL，不依赖 tier）。
+5. 生产 `engineDefault` 仍是 v1：`GD_V3_HISTORY` 默认开只是让 v3 被选到时走带历史路径，
+   不等于把 v3 设为默认引擎。

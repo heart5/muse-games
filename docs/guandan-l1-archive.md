@@ -332,7 +332,7 @@ noise:     0.6 → 39.7%   0.3 → 43.2%    0.16/0.08 → 44.5%   0 → 45.2% �
 | endgame 花色 key | `handKey` 含花色，修万能牌/同花顺串键；`GD_ENDGAME_SUIT_KEY` 默认 0 逐字节等价；契约 endgame 哈希已同步 | `reports/endgame-suit-key-c1-1216.md` |
 | MCTS 两 P1 | `GD_MCTS_PASS_SAME_WORLD`（过/出同批世界）、`GD_MCTS_FIXED_BUDGET`（墙钟→固定计数）均默认关；A/B 50.0% / 47.6% 中性 → 不启用 | `reports/mcts-p1-pair-closeout-1216.md` |
 | MCTS 方案 A | shared 4 处性格（payoff 权重/rollout 档/必压阈值/topK）改为 profile 注入，v1/v2 各有冻结 `V1/V2_MCTS_PROFILE`，默认逐字节等价；集群 120 对冒烟 45.0% 与基线一致 | `reports/mcts-planA-closeout-1216.md`、`reports/mcts-profile-planA-1216.md` |
-| v3 潜渊 | 400 对 A/B 44.8% 负向、100 对让权补丁 37% 无正向已 revert（`42efa8d`→`095b68b`）；默认 v1，v3 保留但不建议启用 | `reports/v3-ab-final-1215.md` |
+| v3 潜渊 | 空历史 400 对 A/B 44.8%（负向，根因 `set_view` 清零 played/history）；**阶段2 历史喂入 `GD_V3_HISTORY` 默认开后 400 对 92.3%（369:31，CI[89.6,94.9]）已部署 `2de4d10`**；默认引擎仍 v1；100 对让权补丁 37% 无正向已 revert（`42efa8d`） | `reports/v3-ab-final-1215.md`、`reports/v3-stage2-ab-result-1216.md` |
 
 ### 8.2 踩坑与教训（补）
 

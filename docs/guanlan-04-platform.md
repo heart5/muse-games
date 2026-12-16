@@ -53,13 +53,14 @@ curl localhost:7002/api/health
 **铁律**：磁盘 hash 对了不代表内存是新代码。必须核对**进程启动时间晚于提交时间**。
 （L1 曾出事故：报告写「prod 全绿」但服务没重启，进程内存仍是旧代码。）
 
-### 近期生产部署历史（2026-12-15～16，三批，均 23/23 端到端验证通过）
+### 近期生产部署历史（2026-12-15～16，四批，均 23/23 端到端验证通过）
 
 | 批次 | HEAD | 内容 | 验证 |
 |---|---|---|---|
 | 1 | `a5d5f6c` | 首轮全层修复（L0 牌型 / L1 信念 / L2 权限 / L3 注入 / 治理收尾） | 23/23 端到端，HEAD/进程时间核对无误 |
 | 2 | `ecbda81` | A/B/C 类治理收尾（安全纵深 + 工具链 + endgame 花色修复） | 23/23 端到端 |
 | 3 | `3695de1` | MCTS 两 P1 带 flag 修复 + 性格参数上移方案 A（默认逐字节等价，棋力不变） | 23/23 端到端，见 `reports/mcts-planA-closeout-1216.md` |
+| 4 | `d955c02` → `dd58fcc` → `2de4d10` | v3 阶段2：`set_view` 5 参数（HCX 侧）+ 服务端透传 + v3.js 历史 payload（`GD_V3_HISTORY` 默认开） | 23/23 端到端，见 `reports/v3-stage2-history-1216.md` / `v3-stage2-ab-result-1216.md` |
 
 > 当前 HEAD / 前端 `?v=` 的**现状快照以 `INDEX.md` 为单一来源**，本表只记历史批次、不复述当前值。
 
@@ -113,6 +114,23 @@ curl localhost:7002/api/health
 > `1797314774346`（12-15 引擎徽章）→ `1797315136943`（12-15 头像网格修复）。
 
 管理后台被 Apache WAF 拦 PATCH 的坑已通过开发模式处理。
+
+## 七点五、v3 决策服务（HCX `gd-decide.service`）
+
+v3 潜渊不跑在本仓库进程里，而是 HTTP 调 HCX 上常驻的 guandan-rl 决策服务：
+
+- 代码两处同源：本仓库 `tools/gd_decide_server.py` 与 HCX `~/guandan-rl/gd_decide_server.py`，改动要**两边同步**（`scp` + 重启）。
+- 托管：systemd 用户服务 `gd-decide.service`（`Restart=always`、`RestartSec=3`、`enabled`），
+  `ExecStart=/etc/miniconda3/envs/lsp/bin/python ~/guandan-rl/gd_decide_server.py`，
+  `Environment=GD_DECIDE_PORT=7101`（`GD_DECIDE_HOST` 默认 127.0.0.1，多机放行时设 0.0.0.0）。
+  日志 `journalctl --user -u gd-decide`。健康检查 `curl localhost:7101/health` → `{"ok":true,...}`。
+- 连接配置走 env：`GD_DECIDE_HOST`/`GD_DECIDE_PORT`/`GD_DECIDE_URL`（muse-games 侧）；
+  生产机 7101 只对 ufw 白名单 IP 放行，本机 proot（IPv6 出口）与 HCX 自身公网都不通 →
+  本地验证用 SSH 隧道 `ssh -f -N -L 17101:127.0.0.1:7101 hcxbaiyefeng` 再设 `GD_DECIDE_HOST=127.0.0.1 GD_DECIDE_PORT=17101`。
+  集群 A/B 则 `GD_DECIDE_HOST=149.30.242.156` + `--nodes WSL,TC,Win`。
+- **改 HCX 侧 Rust（`~/guandan-rl/src/py.rs`）后**：`maturin build --release` → `pip install --no-deps --force-reinstall`
+  → `systemctl --user restart gd-decide.service`。fork 只有 `src/py.rs.bak-s1` 备份，**无 git 分支**。
+- 端到端门禁：`node tools/v3_e2e_check.mjs`（6 用例，连真实决策服务）。
 
 ## 八、验证工具箱
 

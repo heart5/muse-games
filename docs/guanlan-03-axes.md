@@ -4,8 +4,8 @@
 > 带日期与 HEAD，阶段推进时更新。技术细节见 `guandan-l1-archive.md`。
 >
 > **现状快照（2026-12-16，与 `L1-HANDOFF.md` §7 同源，此处为权威维护点之一）**：
-> 当前 HEAD `095b68b`（1215-1216 全层修复已部署；前端 `?v=1797351406885`）；
-> 契约 14/14、L0 模块 16/16、单测 231/231、账本 42 条（权威 37 flag）、端到端 23/23，公网 health ok。
+> 当前 HEAD `2de4d10`（v3 阶段2 历史喂入已部署；前端 `?v=1797351406885`）；
+> 契约 14/14、L0 模块 16/16、单测 274/274、账本 45 条（权威 40 flag）、端到端 23/23，公网 health ok。
 > 三轴现状只在本文件与 `L1-HANDOFF.md` §7 维护，其他文档只写指向不复述。
 
 ## 一、智力轴（strength）
@@ -20,12 +20,14 @@
 
 ## 二、引擎轴（engine）
 
-**状态（2026-12-16，HEAD `095b68b`）：v1 磐石（默认，线上）/ v2 谋定（实验，profile 注入已独立）/ v3 潜渊（guandan-rl 学习，保留但不建议启用）。**
+**状态（2026-12-16，HEAD `2de4d10`）：v1 磐石（默认，线上）/ v2 谋定（实验，profile 注入已独立）/ v3 潜渊（guandan-rl 学习，阶段2 后强度 92.3%，`GD_V3_HISTORY` 默认开）。**
 
 > 引擎轴近期落地（均已部署）：性格参数上移到 v1/v2 各自 profile（方案 A，默认逐字节等价，
 > 集群 120 对冒烟 45.0% 与基线一致，`reports/mcts-planA-closeout-1216.md`）；
 > MCTS 两个 P1 修复（`GD_MCTS_PASS_SAME_WORLD` / `GD_MCTS_FIXED_BUDGET`，默认关，集群 400 对中性未启用）；
-> endgame 花色 flag（`GD_ENDGAME_SUIT_KEY`）。新增旗已登记账本（42 条 / 权威 37 flag），详见交接卡 §7。
+> endgame 花色 flag（`GD_ENDGAME_SUIT_KEY`）；**v3 阶段2 `GD_V3_HISTORY` 默认开**（把对局历史喂给 RL，
+> 400 对 v3@v1 = 92.3%，见 `reports/v3-stage2-ab-result-1216.md`）。
+> 新增旗已登记账本（45 条 / 权威 40 flag），详见交接卡 §7。
 
 - v1：搜索驱动，成熟稳定，生产默认引擎。决策核心 `engines/v1/decision.js`，
   注入自有 policy 复用 `shared/mcts.js`（tier4/5）。
@@ -35,16 +37,22 @@
   `GD_V2_COMPO=1` / `GD_V2_ROLE=1` 可开层消融。原 `engines/v1/compat.js` 临时桥已删。
   强度链：纯底座 vs v1 45.6% → 注入 MCTS 后相对底座 53.4%，合成 vs v1 约 48.6%；速度代价约 4.7×。
   MCTS 全解见 `guanlan-08-mcts.md`。
-- v3：**潜渊 Abyss（guandan-rl 学习型，2026-12-15 上线；强度负向已定论）**。单步出牌走 HTTP 调 HCX 常驻
+- v3：**潜渊 Abyss（guandan-rl 学习型，2026-12-15 上线；阶段2 后 92.3%，`GD_V3_HISTORY` 默认开）**。单步出牌走 HTTP 调 HCX 常驻
   决策服务 `gd_decide_server.py:7101`（systemd 用户服务 `gd-decide.service` 托管，崩溃自愈/开机自启）。
   引擎文件 `engines/v3.js`（同步 decide + worker 桥接）+ `engines/v3_worker.js`（HTTP 客户端）；
   环境变量 `GD_DECIDE_PORT`/`GD_DECIDE_URL`/`GD_DECIDE_HOST`；`sanitizeMove` 双校验（identify + canBeat）；
   进贡还贡回退 v2 内置；服务无响应 6s 超时回退 pass。用户可选：前端平铺三选（默认 v1）+
   平台 `get_engines` 消息 + `sanitizeEngineId` 白名单。详见 `reports/guandan-rl-v3-engine-1215.md`。
-  **A/B 结论（2026-12-15，`reports/v3-ab-final-1215.md`）**：tier5 同档 400 对 v3@v1 = 44.8%
+  **A/B 结论（2026-12-15 空历史，`reports/v3-ab-final-1215.md`）**：tier5 同档 400 对 v3@v1 = 44.8%
   （179:221，CI[39.9,49.6]，p=0.036），**显著弱于 v1**；空对照 v1@v1 55%（p=0.32 不显著）不改结论。
-  判定：负向坐实，**默认 v1，v3 保留但不建议启用**（是否从生产选项撤掉由用户拍板，本会话不回滚）。
-  另：100 对「让权补丁」A/B = 37% 无正向，已 revert（历史 revert 提交 `42efa8d`；当前 HEAD `095b68b`）。
+  根因：`set_view` 每步把 `played`/`history` 清零 → 模型只看到「空历史」（`reports/v3-baseline-reconnect-1215.md`）。
+  **阶段2 结论（2026-12-16，`reports/v3-stage2-ab-result-1216.md`）**：把 `game.history` 喂进 RL
+  （`GD_V3_HISTORY`，**默认开**，`=0` 显式关闭）后，同口径 400 对 v3@v1 = **92.3%（369:31）**
+  CI[89.6,94.9]，err=0；空对照 v1@v1 45.0%、归属镜像 v1@v3 0%（6 局）互补 → 归属正确。
+  链路：v3.js payload 追加 `history`/`played`/`lastPlayer`/`passes`/`finished` →
+  `gd_decide_server.py` 用 `classify_cards` 反推 (kind,key) → Rust `set_view` 新增 5 可选参数。
+  **判定**：采纳，默认开；**默认引擎仍是 v1**（用户可选三选），v3 选择后即带历史。
+  另：100 对「让权补丁」A/B = 37% 无正向，已 revert（历史 revert 提交 `42efa8d`）。
   **注意区分**：此处 `v3` 与历史「v3net」（2026-12-07 判死的 BC 引擎，registry 已注销）**不是一回事**，
   v3net 的 registry id 是 `v3net`，勿因编号相近混淆。
 - 已删除：v3net（registry 注销，代码存 `legacy/pre-genesis` tag）；
@@ -131,8 +139,8 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
 - **引擎轴（2026-12-16 更新）**：v2 自有底座+共享 MCTS 已上线；方案 A 后 v1/v2 各有独立 MCTS profile
   （初值相同，默认逐字节等价）。**下一步：给某个引擎单独调 profile 参数并跑 A/B（属新实验）**；
   两个 P1 flag 若将来启用，需按各自场景（设正数时间预算 / 关注过牌质量）补 v2 独立 A/B。
-  v3 潜渊 400 对 A/B 显著负向（44.8%，p=0.036），默认 v1、保留但不建议启用，
-  是否撤掉 v3 生产选项待用户拍板（本会话不回滚）。
+  **v3 潜渊阶段2 已收尾**：`GD_V3_HISTORY` 默认开（历史喂入，400 对 92.3%）已部署 `2de4d10`；
+  下一步可选：v3 对 v2 强度 A/B、tier3/4 验证、是否把 v3 设为生产默认引擎（当前 engineDefault 仍是 v1，待用户拍板）。
   可选优化：缓存 v2 底座的 `estimateHands` 缩小约 4.7× 速度差（未做，待立项）；
   MCTS 性能已到局部最优（见 `reports/mcts-perf-closeout-1215.md`），停止搜刮式小步优化。
 - **风格轴**：若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B（禁止猜值）。

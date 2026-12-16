@@ -1,7 +1,7 @@
 # 掼蛋 AI 工程 · 文档总索引
 
 > 本文件是整套文档的**唯一入口**。新会话/新同事先读这里，再按需要跳到分册。
-> 最后更新：2026-12-16（当前 HEAD `095b68b`；前端资源 `?v=` 现为 `1797351406885`；1215-1216 全层修复已部署）。
+> 最后更新：2026-12-16（当前 HEAD `2de4d10`；前端资源 `?v=` 现为 `1797351406885`；1215-1216 全层修复 + v3 阶段2 已部署）。
 > 三轴/HEAD/下一步的**现状快照只在本文件指向的单一来源维护**（`L1-HANDOFF.md` §7 与 `guanlan-03-axes.md`），
 > 本索引不改也不复述状态；历史阶段结论见下方分册与报告索引。
 
@@ -69,7 +69,10 @@ v1/v2 引擎文件全部移出契约、由引擎自有 A/B 门禁负责，遵循
 `engines/v1/compat.js` 临时桥已删，v2 零 v1 决策依赖。强度链：纯底座 45.6% → 注入 MCTS 53.4%
 （相对底座），合成 vs v1 约 48.6%；速度代价约 4.7×。生产已 pull 到 d7ed1e2、端到端 20/20。
 MCTS 全解见 [08 MCTS 讲透](guanlan-08-mcts.md)。若要做 aggressive，需刻意激进打法样本另做采集。
-**v3 潜渊（guandan-rl 学习型引擎，2026-12-15）**：上线后 400 对 A/B 显著负向（44.8%，p=0.036），
-当前定位为「默认 v1，v3 保留但不建议启用」；现状与判定以单一来源 `guanlan-03-axes.md` §二 与
-`L1-HANDOFF.md` §7 为准。详见 [v3-ab-final-1215.md](../reports/v3-ab-final-1215.md) 与
-[guandan-rl-v3-engine-1215.md](../reports/guandan-rl-v3-engine-1215.md)。
+**v3 潜渊（guandan-rl 学习型引擎，2026-12-15 上线）**：上线后首次 400 对 A/B 为 44.8%（p=0.036），
+根因是 `set_view` 每步把 played/history 清零、模型只看到「空历史」；**阶段2（2026-12-16）把
+`game.history` 喂进 RL 后 400 对 A/B = 92.3%（369:31，CI[89.6,94.9]）**，
+`GD_V3_HISTORY` **采纳为默认开**（`=0` 显式关闭），已部署生产 `2de4d10`。
+默认引擎仍是 v1。现状与判定以单一来源 `guanlan-03-axes.md` §二 与 `L1-HANDOFF.md` §7 为准。
+详见 [v3-stage2-ab-result-1216.md](../reports/v3-stage2-ab-result-1216.md)、
+[v3-stage2-history-1216.md](../reports/v3-stage2-history-1216.md) 与 [v3-ab-final-1215.md](../reports/v3-ab-final-1215.md)。
