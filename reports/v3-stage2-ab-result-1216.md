@@ -16,7 +16,7 @@
 | 归属镜像 `v1@v3`（6 局） | v3(A) 归属 0%（0:6）→ 与 v3@v1 互补（换到 v1 之后仍输）→ **归属正确** |
 | 基线对比 | 空历史基线 44.8%（p=0.036 负向）→ 历史喂入后 **+47.5pp**，落在 guandan-rl 自称「对规则对手 91%」的合理区间 |
 | 规则合规 | err=0；sanitizeMove（identify + canBeat 双校验）仍在位，非法动作回退 v2 |
-| 等价性 | 默认关 GD_V3_HISTORY=0 时 payload 逐字节等价（v3.test.js 断言） |
+| 等价性 | GD_V3_HISTORY=0 显式关闭时 payload 与旧版逐字节等价（v3.test.js 断言） |
 
 ## 三、为用集群新增的设施（最小改动）
 
@@ -26,12 +26,12 @@
 | 聚合字段别名 | `tools/v3_vs_v1_arena.mjs` | 输出增 `highWin`(=aWin)/`lowWin`(=bWin)，与 runAB 聚合口径一致 |
 | 节点说明 | — | 只有 WSL / TC / Win 能直连 HCX:7101（ufw 白名单 3 个 IP + 云安全组）；P50Pro/本机 proot（IPv6 出口）不通；HCX 自己也连不上自己的公网 IP（ufw 未放行自身公网），所以统一 `GD_DECIDE_HOST=149.30.242.156` + `--nodes WSL,TC,Win` |
 
-## 四、S7 决策：**采纳**
+## 四、S7 决策：**采纳并默认开**
 
 - 判据（阶段2 预案）：CI 不跨 50% 且显著 >50% 才采纳 → 满足（CI[89.6,94.9]，p≈0）
-- **处置**：保持 flag 形式、recording 结论为「显著正向」，**是否默认开启由主控/用户裁决**（不改 `resolveV3History` 默认值，保持 0 → 未设 env 时逐字节等价）。
-  - 理由：改默认开 = 改变生产行为（v3 灰度/线上共用），需要走部署与用户确认；且若把默认改 1，则「关」对照不再可复现。
-  - 若用户决定采纳为默认：把 `resolveV3History` 的判据改成 `env.GD_V3_HISTORY !== '0'`（默认开、可显式关），并同步结论/文档/测试。
+- **处置（2026-12-16 用户拍板「好」）**：`resolveV3History` 判据改为 `env.GD_V3_HISTORY !== '0'` → **未设 env 默认开（带历史）；`GD_V3_HISTORY=0` 显式关闭**（回到空历史逐字节等价，可复现对照）。
+- 同步：v3.test.js 断言翻转（默认开 / =0 等价）、账本 `v3-history` default 由 0→1 + 结论注明「默认开」、v3.js 注释与报告同步。
+- 生产生效：需部署本批代码 + 同步 HCX 的 `~/guandan-rl/gd_decide_server.py` 副本。
 - 账本更新：`v3-history` conclusion 写结论 + A/B 数字 + CI；status 保持 `active`（未退役）。
 - 报告：本文件 + `reports/v3-stage2-history-1216.md`（S0–S5 全过程）已落纸。
 

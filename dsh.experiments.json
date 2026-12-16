@@ -1486,7 +1486,7 @@
     "v3-history": {
       "id": "v3-history",
       "flag": "GD_V3_HISTORY",
-      "default": "0",
+      "default": "1",
       "on": "1",
       "owner": "games/guandan/engines/v3.js",
       "engine": "v3",
@@ -1505,9 +1505,9 @@
       "control": false,
       "status": "active",
       "category": "active-research",
-      "purpose": "阶段2（2026-12-16）：v3 潜渊历史上下文开关。默认关 payload 与改动前逐字节等价（历史恒空）；GD_V3_HISTORY=1 时 gameToPayload 追加 history/played/lastPlayer/passes/finished，经 gd_decide_server 透传到 Rust set_view（S1 新增 5 个可选参数），把对局历史喂给 RL（此前 set_view 强制清零 played/history）。需 400 对 v3@v1 配对镜像 A/B 才采纳。",
+      "purpose": "阶段2（2026-12-16）：v3 潜渊历史上下文开关。**2026-12-16 采纳后默认开**（未设 env→带历史）；GD_V3_HISTORY=0 显式关闭→回到空历史逐字节等价（可复现对照）。开时 gameToPayload 追加 history/played/lastPlayer/passes/finished，经 gd_decide_server 透传到 Rust set_view（S1 新增 5 可选参数），把对局历史喂给 RL（此前 set_view 强制清零 played/history）。",
       "report": "reports/v3-stage2-ab-result-1216.md",
-      "conclusion": "采纳性显著正向（2026-12-16）：集群 400 局 tier5 v3@v1 配对镜像，v3 胜率 92.3%（369:31），err=0，95%CI[89.6,94.9]，z=16.90 p≈0（双侧对50%）；分片 25×16 全覆盖无重叠；空对照 v1@v1 45.0%(20局)；归属镜像 v1@v3 0%(6局) 与 v3@v1 互补→归属正确。空历史基线 44.8%→历史喂入 +47.5pp，与 guandan-rl 自称 91% 吻合。结论=采纳；flag 默认保持 0（逐字节等价），是否默认开由用户/主控裁决。详见 reports/v3-stage2-ab-result-1216.md"
+      "conclusion": "采纳并默认开（2026-12-16）：集群 400 局 tier5 v3@v1 配对镜像，v3 胜率 92.3%（369:31），err=0，95%CI[89.6,94.9]，z=16.90 p≈0（双侧对50%）；分片 25×16 全覆盖无重叠；空对照 v1@v1 45.0%(20局)；归属镜像 v1@v3 0%(6局) 与 v3@v1 互补→归属正确。空历史基线 44.8%→历史喂入 +47.5pp，与 guandan-rl 自称 91% 吻合。用户 12-16 拍板：默认开（resolveV3History 改为 env.GD_V3_HISTORY !== '0'）；=0 显式关闭可复现旧行为。详见 reports/v3-stage2-ab-result-1216.md"
     }
   }
 }

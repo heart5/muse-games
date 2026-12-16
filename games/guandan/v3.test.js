@@ -37,7 +37,9 @@ function mkGame(overrides = {}) {
 test('gameToPayload：给定 game 状态产出正确结构（level 索引 / 4 手牌 / last=null）', () => {
   const g = mkGame();
   const p = gameToPayload(g, 0);
-  assert.deepEqual(Object.keys(p).sort(), ['current', 'hands', 'last', 'level']);
+  // 2026-12-16 采纳后默认带历史上下文（GD_V3_HISTORY 默认开）：
+  // 基础 4 键 + history/played/lastPlayer/passes/finished。
+  for (const k of ['current', 'hands', 'last', 'level']) assert.ok(k in p, `含基础键 ${k}`);
   assert.equal(p.level, 0, "'2' → level 索引 0");
   assert.equal(p.current, 0);
   assert.equal(p.last, null);
@@ -192,16 +194,37 @@ import { fileURLToPath } from 'node:url';
 
 const V3_FILE = fileURLToPath(new URL('./engines/v3.js', import.meta.url));
 
-test('resolveV3History：默认关、env=1 开（与其它 flag 同约定）', async () => {
+test('resolveV3History：默认开（未设 env / =1 开，=0 关）', async () => {
   const { resolveV3History } = await import('./engines/v3.js');
-  assert.equal(resolveV3History({}), false);
+  assert.equal(resolveV3History({}), true, '未设 env → 默认开（2026-12-16 采纳）');
   assert.equal(resolveV3History({ GD_V3_HISTORY: '1' }), true);
-  assert.equal(resolveV3History({ GD_V3_HISTORY: '0' }), false);
+  assert.equal(resolveV3History({ GD_V3_HISTORY: '0' }), false, '=0 显式关闭');
 });
 
-test('GD_V3_HISTORY 默认关：payload 不含历史字段（逐字节等价）', () => {
-  const g = mkGame();
-  const p = gameToPayload(g, 0);
+test('GD_V3_HISTORY=0：payload 不含历史字段（回到空历史逐字节等价）', () => {
+  // 子进程里设 env=0 再 import（模块加载时读 resolveV3History）。
+  const script = `
+    import { gameToPayload } from ${JSON.stringify(V3_FILE)};
+    import { buildDeck } from './rules.js';
+    import { PHASE } from './game.js';
+    const deck = buildDeck().slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const hands = [[], [], [], []];
+    deck.forEach((c, i) => hands[i % 4].push(c));
+    const g = {
+      seed: 7, level: '2', hands, history: [], discard: [],
+      lastPlay: null, lastPlaySeat: null, currentSeat: 0, passCount: 0,
+      finished: [], finishRank: {}, phase: PHASE.PLAYING, players: [0, 1, 2, 3],
+    };
+    const p = gameToPayload(g, 0);
+    console.log(JSON.stringify(p));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    env: { ...process.env, GD_V3_HISTORY: '0' },
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const p = JSON.parse(r.stdout.trim());
   assert.deepEqual(Object.keys(p).sort(), ['current', 'hands', 'last', 'level']);
   assert.equal('history' in p, false);
   assert.equal('played' in p, false);

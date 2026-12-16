@@ -119,11 +119,13 @@ export { resolveV3Config };
 const V3_CONFIG = resolveV3Config();
 
 // ── 阶段2（2026-12-16）：历史上下文开关 ──────────────────────────────────
-// GD_V3_HISTORY=1 时 payload 追加 history/played/lastPlayer/passes/finished，
-// 把对局历史喂给 RL（此前 set_view 强制清零，历史恒空）。
-// 默认关 → payload 与改动前逐字节等价，与 V3 其它 flag 同一约定。
+// payload 追加 history/played/lastPlayer/passes/finished，把对局历史喂给 RL
+// （此前 set_view 强制清零，历史恒空）。2026-12-16 集群 400 局 tier5 v3@v1
+// 配对镜像：92.3%（369:31），95%CI[89.6,94.9]，z=16.90 p≈0 → **采纳为默认开**。
+// GD_V3_HISTORY=0 显式关闭（回到旧的空历史逐字节等价行为，可复现对照）。
+// 未设 env → 默认开（生产默认即带历史）。
 function resolveV3History(env = process.env) {
-  return env.GD_V3_HISTORY === '1';
+  return env.GD_V3_HISTORY !== '0';
 } // 单测/调试用导出；默认读 process.env
 export { resolveV3History };
 const V3_HISTORY = resolveV3History();
@@ -178,7 +180,7 @@ function gameToPayload(game, seat) {
     last,
   };
   if (!V3_HISTORY) return base;
-  // ── 阶段2：把对局历史喂给 RL（GD_V3_HISTORY=1 时才追加，默认关=逐字节等价）──
+  // ── 阶段2：把对局历史喂给 RL（2026-12-16 采纳后默认开；GD_V3_HISTORY=0 可显式关闭）──
   const payload = {
     ...base,
     history: buildHistory(game),

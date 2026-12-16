@@ -46,21 +46,21 @@ fn set_view(..., last_move: Option<PyMove>,
 
 ## 四、S3 v3.js `gameToPayload` 补历史
 
-- 新 flag `GD_V3_HISTORY`（`resolveV3History(env)`，默认关）：**关时返回原基对象、逐字节等价**（单测断言 `Object.keys` 仍为 4 个）。
+- flag `GD_V3_HISTORY`（`resolveV3History(env)`）：**初版默认关**（关时返回原基对象、逐字节等价，单测断言 `Object.keys` 仍为 4 个）；**2026-12-16 用户拍板采纳后改为默认开**（未设 env→带历史，`=0` 显式关闭→回到空历史等价）。
 - 开时追加：
   - `history`: 未出口的 play 条目 `[seat, [card_type]]`（服务端反推 kind/key）
   - `played`: 4×`[card_type]`（从 history 的 play 累计）
   - `lastPlayer`: `game.lastPlaySeat`（缺则 seat）
   - `passes`: `game.passCount || 0`
   - `finished`: `game.finished` 拷贝
-- `games/guandan/v3.test.js` 新增 4 项（resolveV3History、默认关等价、开时字段、history/played 一致）；**16/16 通过**（原 12 项不变）。
+- `games/guandan/v3.test.js` 新增 4 项（resolveV3History、=0 等价、开时字段、history/played 一致）；**16/16 通过**（原 12 项不变；采纳默认开后断言同步翻转）。
 
 ## 五、S4 验证
 
 - **e2e**（经 SSH 隧道 `-L 17101:127.0.0.1:7101`，因手机公网 IP 走 IPv6 不在 HCX ufw 7101 白名单，公网 7101 超时）→ **6/6 通过**。
 - flag 开/关对照（同局面走真实服务）：耗时 480ms/501ms，无膨胀。
 - 直连服务对照（带 vs 不带 `history/played`）：输出**不同**（带历史出五张，无历史出一对）→ 历史链路真生效。
-- 确定性 (`GD_V3_HISTORY` 默认关) 不受影响。
+- 确定性：初版 `GD_V3_HISTORY` 默认关时不受影响；采纳后默认开属有意行为变更（见 ab-result 报告）。
 
 ## 六、S5 登记与门禁
 
