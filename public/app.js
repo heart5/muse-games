@@ -1123,7 +1123,7 @@ function loadSessions() {
       el.innerHTML = d.sessions
         .map((s) => {
           const my = s.myScore;
-          const chip = my === null || my === undefined ? '' : `${my >= 0 ? '+' : ''}${my * 10} 筹码`;
+          const chip = my === null || my === undefined ? '' : `${my >= 0 ? '+' : ''}${my} 分`;
           return `<div class="match-item session-item" data-sid="${s.id}">
             <div class="grow">
               <div>第 ${s.id} 场 · ${s.rounds} 局${s.passed ? ' · 已通关' : ''}</div>
@@ -1694,15 +1694,11 @@ function seatBlock(s, g, rel, pos) {
     sub = '空位';
   }
 
-  // 本场累计筹码小徽标（1 分 = 10 筹码；0 不占位）
-  const ms = Array.isArray(g.matchScores) ? Number(g.matchScores[s.seat]) || 0 : 0;
-  const msTag = ms ? `<span class="match-score${ms > 0 ? ' plus' : ' minus'}">${ms > 0 ? '+' : ''}${ms * 10}</span>` : '';
-
   // 摊牌已移到桌心四向槽（见 renderPlaySlots），座位下不再重复
   return `<div class="${cls}${active}" data-seat="${s.seat}">
     <div class="avatar">${avatarHtml(s)}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
     <div class="pname">${esc(s.name || '空位')}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
-    <div class="pcount">${sub}${msTag}</div>
+    <div class="pcount">${sub}</div>
   </div>`;
 }
 
@@ -1754,15 +1750,11 @@ function renderSelfSeat(g) {
   }
   if (playBox) playBox.classList.toggle('finished', !!rank && !!playHtml);
 
-  // 本场累计筹码小徽标（1 分 = 10 筹码）
-  const myMs = Array.isArray(g.matchScores) ? Number(g.matchScores[mySeat]) || 0 : 0;
-  const myMsTag = myMs ? `<span class="match-score${myMs > 0 ? ' plus' : ' minus'}">${myMs > 0 ? '+' : ''}${myMs * 10}</span>` : '';
-
   // 头像条：留在底部，只显示身份与张数
   const html = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
     <span class="self-avatar">${me.avatar && !me.isAI ? `<span class="av-emoji">${esc(me.avatar)}</span>` : esc((me.name || '我').slice(0, 1))}</span>
     <span class="self-name">${esc(me.name || '我')}</span>
-    <span class="self-status">${status}${myMsTag}</span>
+    <span class="self-status">${status}</span>
   </div>`;
   if (box.dataset.sig === html) return;   // 没变就不动 DOM（治闪烁）
   box.dataset.sig = html;
@@ -2391,14 +2383,11 @@ function showResult(room) {
       const d = deltaOf[sNum] ?? 0;
       const dTxt = d > 0 ? `+${d}` : `${d}`;
       const dCls = d > 0 ? 'plus' : d < 0 ? 'minus' : '';
-      // 零和兑付：赢家「收 N 筹码」、输家「付 N 筹码」（1 分 = 10 筹码），结算当场对账。
-      const chip = Math.abs(d) * 10;
-      const chipTxt = d > 0 ? `收 ${chip}` : d < 0 ? `付 ${chip}` : '';
       return `<div class="result-row ${win ? 'win' : ''}" data-seat="${sNum}">
         <span class="rk">${rk}</span>
         <span class="rn">${esc(name)}${isMe ? '（你）' : ''}${win ? ' 🏅' : ''}</span>
         <span class="rt">${rankName[rk] || ''}</span>
-        <span class="rs ${dCls}">${dTxt}${chipTxt ? `<small class="rchip">${chipTxt}</small>` : ''}</span>
+        <span class="rs ${dCls}">${dTxt}</span>
       </div>`;
     })
     .join('');
@@ -2424,7 +2413,7 @@ function showResult(room) {
 
   const mask = document.createElement('div');
   mask.className = 'result-mask';
-  const legend = `<div class="result-legend">本局积分（零和）：头游 +3 · 队友 +1 · 输队靠前 −1 · 末游 −3 ｜ 筹码 = 积分 × 10</div>`;
+  const legend = `<div class="result-legend">本局积分（零和）：头游 +3 · 队友 +1 · 输队靠前 −1 · 末游 −3</div>`;
   if (passed) {
     mask.innerHTML = `<div class="result-card">
       <h2>🏆 通关！</h2>
@@ -2490,8 +2479,7 @@ function fillResultTotals(mask, room) {
     .map((s) => {
       const v = ms[s.seat];
       if (v === undefined || v === null) return '';
-      const chip = Number(v) * 10;
-      return `${esc(s.name)}：${v >= 0 ? '+' : ''}${v} 分 · ${chip >= 0 ? '+' : ''}${chip} 筹码`;
+      return `${esc(s.name)}：${v >= 0 ? '+' : ''}${v} 分`;
     })
     .filter(Boolean);
   let html = '';

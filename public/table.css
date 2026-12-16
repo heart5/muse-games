@@ -263,17 +263,6 @@
   margin-top: 2px;
   white-space: nowrap;
 }
-/* 本场累计分小徽标：贴在名次/张数旁，>0 绿 / <0 红，0 不渲染 */
-.match-score {
-  margin-left: 4px;
-  padding: 0 4px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.5;
-}
-.match-score.plus { color: #7fe0a8; background: rgba(53,120,74,.35); }
-.match-score.minus { color: #ff8b8b; background: rgba(120,53,53,.35); }
 .seat.partner .pname { color: #7fd4a8; }
 
 /* 每位玩家打出的牌，显示在其座位下方 */
@@ -641,13 +630,6 @@
 }
 .result-row .rs.plus { color: #4ade80; }
 .result-row .rs.minus { color: #f87171; }
-.result-row .rchip {
-  display: block;
-  font-size: 10px;
-  font-weight: 600;
-  opacity: .85;
-  margin-top: 1px;
-}
 .result-legend {
   font-size: 11px;
   color: var(--muted);
