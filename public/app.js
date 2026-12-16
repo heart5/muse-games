@@ -1533,6 +1533,31 @@ function renderLevelBar(g) {
   if (rival.dataset.cls !== rcls) { rival.dataset.cls = rcls; rival.className = rcls; }
 }
 
+// 右上角本场累计分：四人各一行（相对方位），全 0 时不显示。
+// 数据源与结算弹窗同一份 room.matchScores（服务端按座位累加，每局结束更新）。
+function renderScoreStrip(g) {
+  const el = $('#score-strip');
+  if (!el) return;
+  const ms = (g && g.matchScores) || [];
+  const vals = [0, 1, 2, 3].map((s) => Number(ms[s]) || 0);
+  if (!vals.some((v) => v !== 0)) {
+    if (el.dataset.sig !== 'hide') { el.dataset.sig = 'hide'; el.style.display = 'none'; }
+    return;
+  }
+  const me = g.mySeat ?? -1;
+  // 顺序：我 / 下家(rel1) / 对家(rel2) / 上家(rel3)；参观者退回绝对方位
+  const order = me >= 0 ? [me, (me + 1) % 4, (me + 2) % 4, (me + 3) % 4] : [0, 1, 2, 3];
+  const rows = order.map((seat) => {
+    const name = relSeatName(seat) || ['东', '南', '西', '北'][seat];
+    const v = Number(ms[seat]) || 0;
+    const cls = v > 0 ? 'plus' : v < 0 ? 'minus' : '';
+    const txt = v > 0 ? `+${v}` : String(v);
+    return `<div class="ss-row">${esc(name)} <b class="${cls}">${txt}</b></div>`;
+  }).join('');
+  const html = `<div class="ss-title">本场累计</div>${rows}`;
+  if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; el.style.display = ''; }
+}
+
 function renderTableBody() {
   const g = roomState;
   // 顶栏：只留局数，双方级数交给顶栏下方的级数条
@@ -1540,6 +1565,7 @@ function renderTableBody() {
   const lvText = g.roundNo ? `第${g.roundNo}局` : `打${g.level}`;
   $('#table-level').textContent = lvText;
   renderLevelBar(g);
+  renderScoreStrip(g);
   $('#table-status').textContent =
     g.mySeat >= 0 && g.currentSeat === g.mySeat ? '轮到你出' : '等待他人';
 

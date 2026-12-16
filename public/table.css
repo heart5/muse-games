@@ -39,21 +39,48 @@
 /* 顶栏状态与按钮收紧，给摘要让位 */
 #view-table .topbar { gap: 7px; padding: 9px 10px; }
 #view-table .topbar .status { margin-left: auto; font-size: 11px; }
-/* 双方级数：分贴桌面左上 / 右上两角，不占中间一行、不挤桌心。
-   绝对定位相对 topbar（position:relative），铺满宽度、两端对齐。 */
+/* 双方级数：两枚并排贴在桌面左上角（右上角让给本场累计分）。
+   绝对定位相对 topbar（position:relative），不占中间行。 */
 .level-strip {
   position: absolute;
   top: 100%;
   left: 0;
-  right: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 6px;
   padding: 3px 10px 0;
   z-index: 90;
   pointer-events: none;
 }
-.level-strip .lv-sep { display: none; }
+.level-strip .lv-sep {
+  width: 1px; height: 16px;
+  background: rgba(232, 184, 75, .4);
+}
+/* 本场累计分：贴在桌面右上角，紧凑竖排；全 0 时整块隐藏 */
+.score-strip {
+  position: absolute;
+  top: 100%;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(6, 20, 15, .55);
+  border: 1px solid rgba(255, 255, 255, .07);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 90;
+  pointer-events: none;
+  font-size: 10px;
+  line-height: 1.3;
+}
+.score-strip .ss-title { color: var(--gold); font-weight: 600; font-size: 9px; margin-bottom: 1px; }
+.score-strip .ss-row { color: var(--muted); white-space: nowrap; }
+.score-strip .ss-row b { font-weight: 700; }
+.score-strip .ss-row .plus { color: #4ade80; }
+.score-strip .ss-row .minus { color: #f87171; }
 /* 网络诊断入口：复用 ghost small 按钮样式，收紧字号+不收缩，不新增顶栏高度 */
 #view-table .topbar .netdiag { flex-shrink: 0; padding: 3px 6px; font-size: 10px; opacity: .75; }
 /* 游戏页品牌徽标：默认比大厅小，给状态/按钮让位（须在窄屏媒体查询之前） */
@@ -186,7 +213,7 @@
   color: var(--gold);
   white-space: nowrap;
 }
-/* 待压提示：我出的牌下方 */
+/* 待压提示：我出的牌下方。高度固定、两行各自定位，过牌行出现/消失都不挪动第一行（防扇动）。 */
 .table-anchor .center {
   position: absolute;
   left: 50%; top: 58px;
@@ -194,8 +221,16 @@
   z-index: 2;
   width: 92%;
   pointer-events: none;
-  display: flex; justify-content: center; align-items: flex-start;
-  height: 34px;   /* 待压行 + 过牌汇总行 */
+  height: 40px;   /* 固定槽高，不随内容增减 */
+}
+#last-play { width: 100%; height: 100%; }
+/* 第一行、第二行各自绝对定位：第一行恒在 top:0，第二行恒在 top:22px */
+#last-play > .label,
+#last-play > .lp-placeholder {
+  position: absolute; top: 0; left: 0; right: 0;
+}
+#last-play > .lp-passed {
+  position: absolute; top: 22px; left: 0; right: 0;
 }
 
 /* 贵州酱酒品牌水印：印在牌桌中央，像赌场桌面烫金标。
@@ -427,7 +462,6 @@
   font-size: 10px;
   color: #6f8578;
   font-style: italic;
-  margin-top: 2px;
 }
 
 /* ── 自己区域：手牌 + 按钮 ── */
@@ -1218,7 +1252,7 @@
   .play-right-slot.reveal { left: calc(50% + 76px); }
 
   /* 待压提示条换行，不横向撑破 */
-  .table-anchor .center { top: 54px; height: auto; min-height: 18px; }
+  .table-anchor .center { top: 54px; height: 40px; }
   .last-play { flex-wrap: wrap; }
 
   /* 对手头像/名牌缩小，给牌桌中间让位 */
@@ -1358,7 +1392,7 @@
   .play-right-slot.reveal .mini { transform: rotate(-90deg); }
   .play-left-slot.reveal .mini, .play-right-slot.reveal .mini { margin: -3px 0; }
   .play-top, .self-play-center { max-width: 40vw; }
-  .table-anchor .center { top: 26px; height: auto; min-height: 14px; }
+  .table-anchor .center { top: 26px; height: 38px; }
   .last-play { flex-wrap: wrap; }
 
   /* 对手区压扁 */
