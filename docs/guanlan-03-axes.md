@@ -20,7 +20,7 @@
 
 ## 二、引擎轴（engine）
 
-**状态（2026-12-16，HEAD `2de4d10`）：v1 磐石（默认，线上）/ v2 谋定（实验，profile 注入已独立）/ v3 潜渊（guandan-rl 学习，阶段2 后对 v1 92.3% / 对 v2 90.5%，`GD_V3_HISTORY` 默认开）。**
+**状态（2026-12-16，HEAD `2de4d10`）：v1 磐石（可选，原默认）/ v2 谋定（实验，profile 注入已独立）/ v3 潜渊（guandan-rl 学习，阶段2 后对 v1 92.3% / 对 v2 90.5%，`GD_V3_HISTORY` 默认开）。**
 
 > 引擎轴近期落地（均已部署）：性格参数上移到 v1/v2 各自 profile（方案 A，默认逐字节等价，
 > 集群 120 对冒烟 45.0% 与基线一致，`reports/mcts-planA-closeout-1216.md`）；
@@ -29,7 +29,7 @@
 > 400 对 v3@v1 = 92.3%、400 对 v3@v2 = 90.5%，见 `reports/v3-stage2-ab-result-1216.md` / `reports/v3-stage2-ab-vs-v2-1216.md`）。
 > 新增旗已登记账本（45 条 / 权威 40 flag），详见交接卡 §7。
 
-- v1：搜索驱动，成熟稳定，生产默认引擎。决策核心 `engines/v1/decision.js`，
+- v1：搜索驱动，成熟稳定（2026-12-16 前为生产默认，现为可选基线）。决策核心 `engines/v1/decision.js`，
   注入自有 policy 复用 `shared/mcts.js`（tier4/5）。
 - v2：**彻底独立，零 v1 决策依赖**。决策核心 `engines/v2/base.js`（自有启发式底座，
   业务语义量纲，不读 v1 数值字面量）+ `engines/shared/mcts.js`（tier≥4 默认注入共享搜索）。
@@ -41,7 +41,7 @@
   决策服务 `gd_decide_server.py:7101`（systemd 用户服务 `gd-decide.service` 托管，崩溃自愈/开机自启）。
   引擎文件 `engines/v3.js`（同步 decide + worker 桥接）+ `engines/v3_worker.js`（HTTP 客户端）；
   环境变量 `GD_DECIDE_PORT`/`GD_DECIDE_URL`/`GD_DECIDE_HOST`；`sanitizeMove` 双校验（identify + canBeat）；
-  进贡还贡回退 v2 内置；服务无响应 6s 超时回退 pass。用户可选：前端平铺三选（默认 v1）+
+  进贡还贡回退 v2 内置；服务无响应 6s 超时回退 pass。用户可选：前端平铺三选（**2026-12-16 起默认 v3**）+
   平台 `get_engines` 消息 + `sanitizeEngineId` 白名单。详见 `reports/guandan-rl-v3-engine-1215.md`。
   **A/B 结论（2026-12-15 空历史，`reports/v3-ab-final-1215.md`）**：tier5 同档 400 对 v3@v1 = 44.8%
   （179:221，CI[39.9,49.6]，p=0.036），**显著弱于 v1**；空对照 v1@v1 55%（p=0.32 不显著）不改结论。
@@ -51,7 +51,7 @@
   CI[89.6,94.9]，err=0；空对照 v1@v1 45.0%、归属镜像 v1@v3 0%（6 局）互补 → 归属正确。
   链路：v3.js payload 追加 `history`/`played`/`lastPlayer`/`passes`/`finished` →
   `gd_decide_server.py` 用 `classify_cards` 反推 (kind,key) → Rust `set_view` 新增 5 可选参数。
-  **判定**：采纳，默认开；**默认引擎仍是 v1**（用户可选三选），v3 选择后即带历史。
+  **判定**：采纳，默认开；**2026-12-16 用户拍板 v3 切为默认引擎**（`b941e5d`，老用户选择保持）。
   **对 v2（2026-12-16，`reports/v3-stage2-ab-vs-v2-1216.md`）**：400 对 tier5 v3@v2 = **90.5%（362:38）**
   CI[87.6,93.4]，z=16.20 p≈5e-59，err=0；归属镜像 v2@v3 8 局 12.5% 互补。强度链 **v3 > v2 > v1**。
   另：100 对「让权补丁」A/B = 37% 无正向，已 revert（历史 revert 提交 `42efa8d`）。
@@ -142,7 +142,7 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
   （初值相同，默认逐字节等价）。**下一步：给某个引擎单独调 profile 参数并跑 A/B（属新实验）**；
   两个 P1 flag 若将来启用，需按各自场景（设正数时间预算 / 关注过牌质量）补 v2 独立 A/B。
   **v3 潜渊阶段2 已收尾**：`GD_V3_HISTORY` 默认开（历史喂入，对 v1 92.3% / 对 v2 90.5%）已部署 `2de4d10`；
-  下一步可选：tier3/4 验证、是否把 v3 设为生产默认引擎（当前 engineDefault 仍是 v1，待用户拍板）。强度链 v3>v2>v1 已补齐。
+  下一步可选：tier3/4 验证、engineDefault 2026-12-16 已切 v3（`b941e5d`），强度链 v3>v2>v1 已补齐。见 `reports/v3-default-engine-1216.md`。
   可选优化：缓存 v2 底座的 `estimateHands` 缩小约 4.7× 速度差（未做，待立项）；
   MCTS 性能已到局部最优（见 `reports/mcts-perf-closeout-1215.md`），停止搜刮式小步优化。
 - **风格轴**：若要填 aggressive，需真人刻意激进打法的样本，另做采集/A/B（禁止猜值）。
