@@ -81,6 +81,25 @@ function analysisHtml(step, board, byId) {
   return `<div class="rb-analysis"><span class="asum">${esc(res.summary)}</span>${sug}${tagHtml}${notes}</div>`;
 }
 
+// 出牌槽排序：slot.cards 是原始点选/引擎顺序，直接画会散乱。
+// 规则与 replay-core.js / app.js 的牌力降序（点数从大到小、同点数按花色）一致，
+// 仅用于出牌槽展示，不改手牌/摊牌等共享规则。
+const SUIT_ORDER = { '♠': 0, '♥': 1, '♣': 2, '♦': 3 };
+function cardSortVal(c, level) {
+  if (c.isJoker) return c.isBig ? 1000 : 900;
+  if (String(c.rank) === String(level)) return 800;
+  return '23456789'.indexOf(c.rank) >= 0 ? +c.rank : ['10', 'J', 'Q', 'K', 'A'].indexOf(c.rank) + 10;
+}
+function suitSortVal(c, level) {
+  if (c.isJoker) return c.isBig ? 5 : 4;
+  if (c.suit === '♥' && String(c.rank) === String(level)) return 9;
+  return SUIT_ORDER[c.suit] ?? 0;
+}
+function sortCards(hand, level) {
+  return [...hand].sort((a, b) =>
+    cardSortVal(b, level) - cardSortVal(a, level) || suitSortVal(a, level) - suitSortVal(b, level));
+}
+
 function mini(card, level) {
   if (card.isJoker) {
     const big = card.isBig ? 'big' : 'small';
@@ -147,7 +166,7 @@ export function initReplayBoard() {
         if (slot.kind === 'pass' || !slot.cards?.length) {
           parts.push('<span class="rb-pass">不要</span>');
         } else {
-          for (const c of slot.cards) parts.push(mini(c, level));
+          for (const c of sortCards(slot.cards, level)) parts.push(mini(c, level));
         }
       }
       parts.push('</div>');
