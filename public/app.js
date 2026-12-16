@@ -1463,16 +1463,13 @@ function renderWatchPlays(g) {
   for (const [seat, id] of Object.entries(slots)) {
     const p = g.seatPlays?.[seat];
     let html = '';
-    if (p && p.cards && p.cards.length) html = orderedCards(p.cards).map(miniCard).join('');
-    else if (p && p.passed) html = '<span class="tag">不要</span>';
+    // 过牌不在各家面前重复显示，统一收敛到桌心过牌汇总行
+    html = p && p.cards && p.cards.length ? orderedCards(p.cards).map(miniCard).join('') : '';
     paint($(id), html);
   }
   // 下方我方位置的出牌：renderSelfSeat 在 mySeat=-1 时清空了，这里补上
   const me = g.seatPlays?.[0];
-  let meHtml = '';
-  if (me && me.cards && me.cards.length) meHtml = orderedCards(me.cards).map(miniCard).join('');
-  else if (me && me.passed) meHtml = '<span class="tag">不要</span>';
-  paint($('#self-play-center'), meHtml);
+  paint($('#self-play-center'), me && me.cards && me.cards.length ? orderedCards(me.cards).map(miniCard).join('') : '');
 }
 
 // 退出参观：退订 + 清状态 + 回大厅 + 刷新列表。
@@ -1641,9 +1638,8 @@ function renderPlaySlots(g) {
       html = `<span class="reveal-tag">摊牌</span>` + orderedCards(reveal).map(miniCard).join('');
     } else if (p && p.cards && p.cards.length) {
       html = orderedCards(p.cards).map(miniCard).join('');
-    } else if (p && p.passed && !g.finishRank?.[seat]) {
-      html = '<span class="tag">不要</span>';
     }
+    // 过牌统一收敛到桌心本墩汇总，各家面前不再单独显示「不要」
     if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
     el.classList.toggle('finished', !!p && !!g.finishRank?.[seat] && !!html);
     el.classList.toggle('reveal', !!(reveal && reveal.length));
@@ -1689,7 +1685,9 @@ function seatBlock(s, g, rel, pos) {
   if (done) {
     sub = `<span class="rank-tag r${rank}">${RANK_LABEL[rank] || '第' + rank + '名'}</span>`;
   } else if (s.occupied) {
-    sub = `剩 ${s.cardCount ?? '-'} 张`;
+    const n = s.cardCount;
+    const lvl = typeof n === 'number' ? (n <= 5 ? ' danger' : n <= 10 ? ' warn' : '') : '';
+    sub = `剩 <span class="pcount-num${lvl}">${n ?? '-'}</span> 张`;
   } else {
     sub = '空位';
   }
@@ -1731,7 +1729,8 @@ function renderSelfSeat(g) {
     status = `<span class="rank-tag r${rank}">${RANK_LABEL[rank] || '第' + rank + '名'}</span>`;
   } else {
     // 「轮到你出」顶部状态栏已有，这里只留张数；轮到我时靠金色边框提示
-    status = `剩 ${count ?? '-'} 张`;
+    const lvl = typeof count === 'number' ? (count <= 5 ? ' danger' : count <= 10 ? ' warn' : '') : '';
+    status = `剩 <span class="pcount-num${lvl}">${count ?? '-'}</span> 张`;
   }
 
   // 我这一手打出的牌：上移到桌面中央上方（与其他三家「列在自己面前」一致）
@@ -1741,9 +1740,8 @@ function renderSelfSeat(g) {
   if (mine && mine.cards && mine.cards.length) {
     // 自己出完（头游等）也保留最后一手牌展示
     playHtml = orderedCards(mine.cards).map(miniCard).join('');
-  } else if (!rank && mine && mine.passed) {
-    playHtml = '<span class="tag">不要</span>';
   }
+  // 自己的过牌也收敛到桌心汇总，面前不重复显示
   if (playBox && playBox.dataset.sig !== playHtml) {
     playBox.dataset.sig = playHtml;
     playBox.innerHTML = playHtml;
@@ -1956,8 +1954,21 @@ function renderLastPlay(lp) {
     if (el.dataset.sig !== 'wait') { el.dataset.sig = 'wait'; el.innerHTML = '<div class="label">等待出牌</div>'; }
     return;
   }
-  const seatName = roomState?.seats?.find((s) => s.seat === lp.seat)?.name || '上家';
-  const html = `<div class="label">待压 · ${esc(seatName)}：${esc(lp.info?.label || '')}</div>`;
+  const seats = roomState?.seats || [];
+  const nameOf = (s) => seats.find((x) => x.seat === s)?.name || '玩家';
+  const seatName = nameOf(lp.seat);
+  // 本墩已过牌的人：过牌是对「本墩」的响应，归到桌心本墩信息里，不再各家面前重复显示。
+  const passedNames = Object.keys(roomState?.seatPlays || {})
+    .filter((s) => roomState.seatPlays[s]?.passed)
+    .map((s) => nameOf(Number(s)));
+  const passLine = passedNames.length
+    ? `<div class="lp-passed">${esc(passedNames.join('、'))} 不要</div>`
+    : '';
+  // 语义分层：谁出的（中性白）· 动作（弱金）· 牌型（金色高亮），一眼分清三者
+  const html = `<div class="label"><span class="lp-who">${esc(seatName)}</span>` +
+    `<span class="lp-verb">出的</span>` +
+    `<span class="lp-type">${esc(lp.info?.label || '')}</span>` +
+    `<span class="lp-hint">· 待压</span></div>${passLine}`;
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
 }
 

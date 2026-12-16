@@ -39,6 +39,24 @@
 /* 顶栏状态与按钮收紧，给摘要让位 */
 #view-table .topbar { gap: 7px; padding: 9px 10px; }
 #view-table .topbar .status { margin-left: auto; font-size: 11px; }
+/* 双方级数细条：贴在顶栏正下方居中，全程常驻但不占桌心。
+   绝对定位相对 topbar（position:relative），不撑高顶栏、不挤按钮。 */
+.level-strip {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translate(-50%, 3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 90;
+  pointer-events: none;
+}
+.level-strip .lv-sep {
+  width: 1px; height: 16px;
+  background: rgba(232, 184, 75, .4);
+}
 /* 网络诊断入口：复用 ghost small 按钮样式，收紧字号+不收缩，不新增顶栏高度 */
 #view-table .topbar .netdiag { flex-shrink: 0; padding: 3px 6px; font-size: 10px; opacity: .75; }
 /* 游戏页品牌徽标：默认比大厅小，给状态/按钮让位（须在窄屏媒体查询之前） */
@@ -69,7 +87,7 @@
   #view-table .topbar { padding-top: 6px; padding-bottom: 6px; }
 }
 
-/* 牌桌主体：三行 = 对手区 / 我的出牌 / 桌面中心（级数徽章 + 待压提示） */
+/* 牌桌主体：三行 = 对手区 / 我的出牌 / 桌面中心（出牌槽 + 待压提示）；级数徽章在顶栏下方 */
 .table-wrap {
   flex: 1;
   min-height: 0;
@@ -82,7 +100,8 @@
   grid-template-rows: auto 1fr;
   align-items: center;
   justify-items: center;
-  padding: 4px 10px 8px;
+  /* 顶部留白给顶栏下方的级数细条，避免压住上家座位 */
+  padding: 24px 10px 8px;
   gap: 4px;
   position: relative;
   z-index: 1;
@@ -107,22 +126,11 @@
   pointer-events: none;
   z-index: 2;
 }
-/* 四个方位槽 + 徽章都相对锚点中心定位 */
-.play-top, .self-play-center, .level-center {
+/* 四个方位槽相对锚点中心定位；级数徽章已移到顶栏下方 */
+.play-top, .self-play-center {
   position: absolute;
-  z-index: 2;
+  z-index: 3;   /* 牌面压在桌心装饰之上，不再被任何徽章遮挡 */
   pointer-events: none;
-}
-/* 级数徽章：锚点正中；左右出牌槽就嵌在徽章两侧，紧挨着 */
-.level-center {
-  left: 50%; top: 0;
-  transform: translate(-50%, -50%);
-  display: flex; align-items: center; justify-content: center;
-  gap: 8px;
-}
-.level-center .lv-sep {
-  width: 1px; height: 20px;
-  background: rgba(232, 184, 75, .4);
 }
 /* 上下出牌槽：横排不换行 */
 .play-top, .self-play-center {
@@ -131,20 +139,22 @@
 .play-top { left: 50%; top: -52px; transform: translateX(-50%); }
 .self-play-center { left: 50%; top: 28px; transform: translateX(-50%); max-width: 92%; }
 
-/* 左右出牌槽：独立定位，不进徽章行 → 徽章宽度恒定，出牌多少都不挤动它 */
+/* 左右出牌槽：独立定位在桌心两侧，桌心已无徽章占位。
+   z-index:3 保证牌面始终压在桌心装饰/水印之上，不会再被遮住牌身。 */
 .play-left-slot, .play-right-slot {
   position: absolute;
   top: 0;
+  z-index: 3;
   display: flex;
   flex-direction: column;   /* 牌横躺后，沿垂直方向一张张向下叠 */
   align-items: center;
   gap: 0;
   pointer-events: none;
 }
-/* 左槽在徽章左侧外部，右槽在右侧外部（徽章约 190px 宽，半宽 95 + 间距）。
+/* 左右槽紧贴桌心两侧（各离中心 26px），牌叠向外展开，互不重叠。
    translateY(-50%) 让整叠牌以桌心水平线为轴垂直居中，牌多牌少都不偏下。 */
-.play-left-slot  { right: calc(50% + 108px); transform: translateY(-50%); }
-.play-right-slot { left:  calc(50% + 108px); transform: translateY(-50%); }
+.play-left-slot  { right: calc(50% + 26px); transform: translateY(-50%); }
+.play-right-slot { left:  calc(50% + 26px); transform: translateY(-50%); }
 /* 单张牌横躺：宽高对调（22×15），牌面文字跟着转 90° */
 .play-left-slot .mini, .play-right-slot .mini {
   width: 15px;
@@ -178,8 +188,8 @@
   white-space: nowrap;
 }
 .play-left-slot.reveal, .play-right-slot.reveal { position: absolute; }
-.play-left-slot.reveal { right: calc(50% + 108px); }
-.play-right-slot.reveal { left: calc(50% + 108px); }
+.play-left-slot.reveal { right: calc(50% + 26px); }
+.play-right-slot.reveal { left: calc(50% + 26px); }
 /* 待压提示：我出的牌下方 */
 .table-anchor .center {
   position: absolute;
@@ -189,7 +199,7 @@
   width: 92%;
   pointer-events: none;
   display: flex; justify-content: center; align-items: flex-start;
-  height: 18px;
+  height: 34px;   /* 待压行 + 过牌汇总行 */
 }
 
 /* 贵州酱酒品牌水印：印在牌桌中央，像赌场桌面烫金标。
@@ -263,6 +273,10 @@
   margin-top: 2px;
   white-space: nowrap;
 }
+/* 剩牌数危险度：≤5 红（快走完）、≤10 金、其余常态灰 */
+.pcount-num { font-weight: 700; }
+.pcount-num.warn { color: #e8c868; }
+.pcount-num.danger { color: #ff8368; text-shadow: 0 0 6px rgba(255,131,104,.4); }
 .seat.partner .pname { color: #7fd4a8; }
 
 /* 每位玩家打出的牌，显示在其座位下方 */
@@ -372,10 +386,9 @@
   color: var(--muted);
   padding: 2px 0;
 }
-
-/* ── 中央提示：待压信息，待在级数下方。固定槽高，出现与否都不挪动徽章 ── */
+/* ── 中央提示：待压信息，待在桌心下方。固定槽高，出现与否都不挪动出牌槽 ── */
 .center {
-  height: 20px;
+  height: 34px;
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -394,6 +407,31 @@
   font-size: 12px;
   color: var(--gold);
   margin-bottom: 4px;
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+/* 待压提示语义配色：人名中性、动词弱、牌型高亮、待压提示最弱 */
+.last-play .lp-who { color: var(--text); font-weight: 600; }
+.last-play .lp-verb { color: var(--muted); font-size: 11px; }
+.last-play .lp-type {
+  color: #f4d98a;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(244, 217, 138, .12);
+}
+.last-play .lp-hint { color: var(--muted); font-size: 11px; }
+/* 本墩过牌汇总：贴在待压行下方，灰斜体，与主牌型分层 */
+.last-play .lp-passed {
+  width: 100%;
+  text-align: center;
+  font-size: 10px;
+  color: #6f8578;
+  font-style: italic;
+  margin-top: 2px;
 }
 
 /* ── 自己区域：手牌 + 按钮 ── */
@@ -699,7 +737,6 @@
 
 /* 极窄屏：级数徽章再收紧，避免与左右两家重叠 */
 @media (max-width: 360px) {
-  .level-center { gap: 4px; }
   .lv-badge { padding: 2px 6px; }
   .lv-badge .lv-name { font-size: 10px; }
   .lv-badge b { font-size: 17px; }
@@ -967,7 +1004,7 @@
 .seat.pos-left .seat-play.reveal,
 .seat.pos-right .seat-play.reveal { max-width: 62px; }
 
-/* ============ 双方级数徽章：桌面正中，左右并排 ============ */
+/* ============ 双方级数徽章：顶栏下方左右并排 ============ */
 .lv-badge {
   display: flex;
   align-items: center;
@@ -1178,11 +1215,11 @@
   .seat-play .mini .m-rk { font-size: 9px; }
   .play-top .mini .m-suit, .self-play-center .mini .m-suit,
   .seat-play .mini .m-suit { font-size: 8px; }
-  /* 左右出牌槽贴太外（50%+108px）在窄屏会出界，收进来 */
-  .play-left-slot  { right: calc(50% + 76px); }
-  .play-right-slot { left:  calc(50% + 76px); }
-  .play-left-slot.reveal { right: calc(50% + 76px); }
-  .play-right-slot.reveal { left:  calc(50% + 76px); }
+  /* 左右槽紧贴桌心两侧（徽章已移到顶栏下方） */
+  .play-left-slot  { right: calc(50% + 24px); }
+  .play-right-slot { left:  calc(50% + 24px); }
+  .play-left-slot.reveal { right: calc(50% + 24px); }
+  .play-right-slot.reveal { left:  calc(50% + 24px); }
 
   /* 待压提示条换行，不横向撑破 */
   .table-anchor .center { top: 54px; height: auto; min-height: 18px; }
@@ -1311,8 +1348,8 @@
     transform: translateY(-50%);
     max-width: 30vw;
   }
-  .play-left-slot  { right: calc(50% + 84px); justify-content: flex-end; }
-  .play-right-slot { left:  calc(50% + 84px); justify-content: flex-start; }
+  .play-left-slot  { right: calc(50% + 26px); justify-content: flex-end; }
+  .play-right-slot { left:  calc(50% + 26px); justify-content: flex-start; }
   .play-left-slot .mini, .play-right-slot .mini {
     transform: none;
     width: 17px; height: 24px; font-size: 8px;

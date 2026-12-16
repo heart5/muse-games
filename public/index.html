@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0">
 <title>Muse Games · 掼蛋</title>
-<link rel="stylesheet" href="/style.css?v=1797444023760">
-<link rel="stylesheet" href="/table.css?v=1797444023760">
+<link rel="stylesheet" href="/style.css?v=1797446792478">
+<link rel="stylesheet" href="/table.css?v=1797446792478">
 </head>
 <body>
 <div id="app">
@@ -97,6 +97,12 @@
         ><span class="tsm-part tsm-style"><i>·</i><b id="tsm-style">—</b></span>
       </button>
       <span id="table-status" class="status"></span>
+      <!-- 双方级数：独立细条贴在顶栏下方，全程不变，不占桌心 -->
+      <div class="level-strip" id="level-strip">
+        <div class="lv-badge" id="lv-mine" style="display:none"></div>
+        <span class="lv-sep"></span>
+        <div class="lv-badge" id="lv-rival" style="display:none"></div>
+      </div>
       <button id="btn-netdiag" class="ghost small netdiag" type="button" title="网络诊断">信号</button>
       <button id="btn-dissolve" class="ghost small" style="display:none">解散</button>
       <button id="btn-suspend" class="ghost small">封盘</button>
@@ -116,16 +122,11 @@
       </div>
     </div>
     <!-- 桌面锚点层：相对整屏固定，不随手牌/计时条伸缩而漂移。
-         四向出牌 + 级数徽章 + 待压提示都挂这里，摊牌仍在各自头像下。 -->
+         四向出牌 + 待压提示都挂这里；级数徽章已移到顶栏下方，摊牌仍在各自头像下。 -->
     <div class="table-anchor" id="table-anchor">
       <div class="play-top" id="play-top"></div>
-      <!-- 左右出牌：独立定位在徽章两侧，不进徽章行，徽章宽度恒定 -->
+      <!-- 左右出牌：独立定位在桌心两侧，桌心不再有徽章占位 -->
       <div class="play-left-slot" id="play-left-slot"></div>
-      <div class="level-center" id="level-center">
-        <div class="lv-badge" id="lv-mine" style="display:none"></div>
-        <span class="lv-sep"></span>
-        <div class="lv-badge" id="lv-rival" style="display:none"></div>
-      </div>
       <div class="play-right-slot" id="play-right-slot"></div>
       <div class="self-play-center" id="self-play-center"></div>
       <div class="center"><div id="last-play" class="last-play"></div></div>
@@ -182,10 +183,10 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1797444023760"></script>
-<script src="/account-ui.js?v=1797444023760"></script>
-<script src="/email-ui.js?v=1797444023760"></script>
-<script type="module" src="/replay-board.js?v=1797444023760"></script>
+<script src="/app.js?v=1797446792478"></script>
+<script src="/account-ui.js?v=1797446792478"></script>
+<script src="/email-ui.js?v=1797446792478"></script>
+<script type="module" src="/replay-board.js?v=1797446792478"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">
