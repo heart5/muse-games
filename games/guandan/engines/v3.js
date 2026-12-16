@@ -22,6 +22,7 @@ import { RANKS, SUITS } from '../rules.js';
 import { identify, canBeat } from '../identify.js';
 import { PHASE, aiTributeCard } from '../game.js';
 import { decide as v2Decide } from './v2.js';
+import { V3_CAPABILITIES } from '../capabilities.js';
 
 export const id = 'v3';
 export const name = '潜渊 Abyss';
@@ -30,14 +31,37 @@ export const meta = Object.freeze({
   name,
   label: 'Guandan-RL v3 (guandan-rl)',
   core: 'guandan-rl 深度强化学习引擎（HTTP 调 HCX gd_decide_server.py:7101）',
-  capabilities: ['deep-rl', 'neural-policy', 'guandan-rl'],
+  // 统一能力标签口径：标签真源落在 capabilities.js 的 V3_CAPABILITIES（单一真源），
+  // 与 v1/v2 的 meta.capabilities 结构一致；内容与改动前逐字节相同（deep-rl/neural-policy/guandan-rl）。
+  capabilities: [...V3_CAPABILITIES.tags],
   baseline: '对规则对手 91% 胜率（50 副=100 局）',
   frozen: false,
 });
 
+// ── v3 的 MCTS 性格 profile（方案 A · 2026-12-16）─────────────────────
+// 结构对齐 v1 的 V1_MCTS_PROFILE / v2 的 V2_MCTS_PROFILE（payoff 六子键 +
+// rolloutPolicy + blockOppLeftMax + topK），供 profile schema 校验与工厂接口统一使用。
+// 注意：v3 走 Python/RL 主路径，**不消费**本表（见 V3_CAPABILITIES.mctsProfileConsumed=false）；
+// 初值取当前共享口径（与 v1/v2 相同），本轮仅为结构对齐，不参与任何决策、零行为变化。
+// 与 v1/v2 各持独立常量引用，将来若 v3 接入 MCTS 性格可各自调参互不影响。
+export const V3_PROFILE = Object.freeze({
+  payoff: Object.freeze({
+    rankFirst: 100,        // 我方一游 = 赢
+    rankSecond: 60,        // 名次映射基数：best<opp 时 60 - best*5
+    rankLose: -60,         // 名次映射基数：best>opp 时 -60 + best*5
+    oppFinish: -100,       // 对方先走完而我未走完 = 输
+    rankStep: 5,           // 名次每级的增减量
+    handDiffWeight: 0.25,  // (对手手数 - 我方最快手数) × 该权重
+  }),
+  rolloutPolicy: 'tier2',  // rollout 用 tier2 模拟对手
+  blockOppLeftMax: 3,      // 硬规则：对手剩 ≤3 张能压则必压
+  topK: 5,                 // 候选 topK 默认（启发式种子 + 张数补位）
+});
+
 // ── 牌编码：本平台牌对象 ↔ guandan-rl card_type ──────────────────────────
 // card_type = rank*4 + suit；rank 0..12（0=2, 8=10, 9=J, 10=Q, 11=K, 12=A）；suit 0..3（♠♥♣♦）；52=小王 53=大王
-const SUIT_INDEX = { '♠': 0, '♥': 1, '♣': 2, '♦': 3 };
+// A1：花色序映射不再内联字面量，直接由 L0 唯一花色表 rules.SUITS 派生（值逐字节相同）。
+const SUIT_INDEX = Object.fromEntries(SUITS.map((s, i) => [s, i]));
 
 function cardToType(card, level) {
   if (card.isJoker) return card.isBig ? 53 : 52;
@@ -78,11 +102,21 @@ let levelOfHand = '2';
 // 主线程 Atomics.wait 同步阻塞等结果（见 v3_worker.js）。
 const SAB_SIZE = 4 + 4096; // offset(1个Int32) + 结果字节(最多4KB)
 
-const GD_DECIDE_PORT = Number(process.env.GD_DECIDE_PORT || 7101);
-const GD_DECIDE_URL = process.env.GD_DECIDE_URL || '/decide';
+// A5：env/端口配置归口。解析逻辑逐字保留原读取点口径，只把「从哪读」集中。
 // 多机集群：决策服务在 HCX:7101，其它节点需经公网地址连过去。
 // 默认 127.0.0.1 保持本地/生产单机逐字节等价；只有显式设 GD_DECIDE_HOST 才改写目标。
-const GD_DECIDE_HOST = process.env.GD_DECIDE_HOST || '127.0.0.1';
+function resolveV3Config(env = process.env) {
+  return {
+    port: Number(env.GD_DECIDE_PORT || 7101),
+    url: env.GD_DECIDE_URL || '/decide',
+    host: env.GD_DECIDE_HOST || '127.0.0.1',
+  };
+}
+// 单测/调试用导出：默认仍读 process.env，不改变任何生产路径（与 P0 resolveEnvConfig 同构）。
+export { resolveV3Config };
+
+// 生产路径仍在模块加载时解析一次（与改动前逐字节等价）：默认 127.0.0.1:7101/decide。
+const V3_CONFIG = resolveV3Config();
 
 let worker = null;
 let sab = null;
@@ -98,7 +132,7 @@ function syncDecide(payload) {
   ensureWorker();
   const view = new Int32Array(sab);
   view[0] = 0; // 清零结果长度
-  worker.postMessage({ sab, offset: 0, url: GD_DECIDE_URL, port: GD_DECIDE_PORT, host: GD_DECIDE_HOST, payload });
+  worker.postMessage({ sab, offset: 0, url: V3_CONFIG.url, port: V3_CONFIG.port, host: V3_CONFIG.host, payload });
   const ok = Atomics.wait(view, 0, 0, 6000); // 最多等 6s（正常 ~32ms）
   const n = view[0];
   if (ok === 'timed-out' || n <= 0) return null;
@@ -209,3 +243,8 @@ export function decide(game, seat, tier = 2, styleKnobs) {
 export function decideTribute(game, seat) {
   return null;
 }
+
+// ── 纯函数测试出口（A3 · 零行为变化）──────────────────────────────────
+// 仅暴露无副作用的序列化/规则适配/HTTP 桥接入口，供 v3.test.js 在不启动 Python
+// 服务、不留 worker 常驻的前提下做单元级验证。生产 decide() 仍调用同一批函数。
+export { cardToType, typeToCards, gameToPayload, sanitizeMove, syncDecide, levelToInt };

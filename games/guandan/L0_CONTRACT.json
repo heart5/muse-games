@@ -32,7 +32,7 @@
     "games/guandan/capabilities.js": {
       "level": "P-2",
       "role": "L0 能力/风格契约 schema",
-      "sha256": "3c4a9a9d89d99cef7b59234b5e83ef3ac14c4c2ff0a962a5287a2f6fea329f46"
+      "sha256": "ddf7b58320c6279f33084a3790d2054c9f872e6b3c67cdb762feca98a0c9d855"
     },
     "games/guandan/game.js": {
       "level": "P-2",

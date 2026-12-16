@@ -36,6 +36,17 @@ export const STYLE_KNOBS = Object.freeze(['bombFloor', 'blockAt', 'teamplay', 't
 // 不变式：STYLE_CFG_KNOBS ⊂ STYLE_KNOBS（check_style_axes 的 F 组断言）。
 export const STYLE_CFG_KNOBS = Object.freeze(['bombFloor', 'blockAt', 'teamplay', 'thrift', 'noise']);
 
+// ── v3 潜渊（guandan-rl）能力声明（A2 · 2026-12-16）──────────────────────
+// v3 走 Python/RL 主路径，风格轴与 MCTS profile 对决策实际无效；这里只做**声明**，
+// 不进 TIER_CAPABILITIES（不改任何 tier 行为）、不进 STYLE_CFG_KNOBS（check_style_axes F 组
+// 的 STYLE_CFG_KNOBS ⊂ STYLE_KNOBS 不变式不受影响）。tags 与改动前 v3.js meta.capabilities
+// 逐字节一致，真源落此处供引擎 meta 复用（单一真源）。
+export const V3_CAPABILITIES = Object.freeze({
+  tags: Object.freeze(['deep-rl', 'neural-policy', 'guandan-rl']),
+  mctsProfileConsumed: false, // RL 主路径不消费 MCTS profile（V3_PROFILE 仅结构对齐）
+  styleKnobsConsumed: false,  // 风格轴对 RL 主路径无效（B2 需单独立项 + A/B）
+});
+
 // 覆盖集语义（L1-1 立规矩，L1-4 校准前不变）：
 //   某个键**不出现** → 该风格对这个旋钮不作主张，沿用该局 CFG（tier 决定的值）；
 //   某个键**出现**   → 用预设值覆盖 CFG（bool/数值原样替换，不做插值）。

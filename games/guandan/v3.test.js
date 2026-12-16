@@ -1,0 +1,187 @@
+// v3 潜渊专属单测（A3 · 2026-12-16）
+//
+// 目标：在不启动 Python 决策服务、不留 worker 常驻的前提下，覆盖 v3 纳管 A 类的
+// 结构性契约：payload 序列化、规则适配回退、env 配置归口、profile 结构对齐、
+// 工厂接口签名。所有断言只碰纯函数 / mock，不触发真实 HTTP 或 worker 线程。
+import { test } from 'node:test';
+import assert from 'node:assert';
+
+import { buildDeck, RANKS, SUITS } from './rules.js';
+import { PHASE } from './game.js';
+import {
+  V3_PROFILE, meta, cardToType, typeToCards, gameToPayload, sanitizeMove,
+  resolveV3Config, decide, decideTribute,
+} from './engines/v3.js';
+import { V1_MCTS_PROFILE } from './engines/v1/decision.js';
+import { V2_MCTS_PROFILE } from './engines/v2/base.js';
+import { V3_CAPABILITIES } from './capabilities.js';
+import { decideWithAxes, getEngine } from './engines/index.js';
+import { decide as v2Decide } from './engines/v2.js';
+
+// ── 固定场景：按 id 排序发牌（与 check_determinism 口径一致）────────────
+const deck = buildDeck().slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+const baseHands = [[], [], [], []];
+deck.forEach((c, i) => baseHands[i % 4].push(c));
+
+function mkGame(overrides = {}) {
+  const hands = baseHands.map((h) => h.slice());
+  return {
+    seed: 1234, level: '2', hands, history: [], discard: [],
+    lastPlay: null, lastPlaySeat: null, currentSeat: 0, passCount: 0,
+    finished: [], finishRank: {}, phase: PHASE.PLAYING, players: [0, 1, 2, 3],
+    ...overrides,
+  };
+}
+
+// ── 1. gameToPayload 序列化往返（不依赖 Python）────────────────────────
+test('gameToPayload：给定 game 状态产出正确结构（level 索引 / 4 手牌 / last=null）', () => {
+  const g = mkGame();
+  const p = gameToPayload(g, 0);
+  assert.deepEqual(Object.keys(p).sort(), ['current', 'hands', 'last', 'level']);
+  assert.equal(p.level, 0, "'2' → level 索引 0");
+  assert.equal(p.current, 0);
+  assert.equal(p.last, null);
+  assert.equal(p.hands.length, 4);
+  for (let s = 0; s < 4; s++) {
+    assert.equal(p.hands[s].length, g.hands[s].length, `座位 ${s} 手牌数一致`);
+    for (const t of p.hands[s]) assert.ok(Number.isInteger(t) && t >= 0 && t <= 53);
+  }
+});
+
+test('gameToPayload：level 非法（如未定义）→ null；跟牌场景填 last', () => {
+  assert.equal(gameToPayload(mkGame({ level: 'Z' }), 0), null);
+  const g = mkGame({
+    lastPlay: { cards: [baseHands[1][0], baseHands[1][1]], info: { type: 'pair', power: 3 } },
+    lastPlaySeat: 1,
+  });
+  const p = gameToPayload(g, 0);
+  assert.ok(Array.isArray(p.last) && p.last.length === 2, 'last = 上一手 card_type 数组');
+  // 自己的牌（lastPlaySeat === seat）不进 last
+  const self = gameToPayload({ ...g, lastPlaySeat: 0 }, 0);
+  assert.equal(self.last, null);
+});
+
+test('gameToPayload：card_type 往返还原为原牌 id（10 = 2*4+2，头尾含王）', () => {
+  const g = mkGame();
+  const t = cardToType(baseHands[0][0], g.level);
+  // 两副牌里大小王各两张，用完整牌堆做 typeToCards 的查找源
+  const full = buildDeck();
+  const ids = typeToCards([t, 53, 52], full).map((c) => c.id);
+  assert.deepEqual(ids, [baseHands[0][0].id, 'joker_big_0', 'joker_small_0']);
+  // cardToType 覆盖 rank 全序 + 花色全序 + 王
+  assert.equal(cardToType({ rank: '10', suit: '♣', isJoker: false }, '2'), RANKS.indexOf('10') * 4 + SUITS.indexOf('♣'));
+  assert.equal(cardToType({ rank: 'A', suit: '♦', isJoker: false }, '2'), 12 * 4 + 3);
+  assert.equal(cardToType({ isJoker: true, isBig: true }, '2'), 53);
+  assert.equal(cardToType({ isJoker: true, isBig: false }, '2'), 52);
+});
+
+// ── 2. sanitizeMove 非法/回退路径（mock，不连 Python）───────────────────
+test('sanitizeMove：pass 合法；畸形/空牌/找不回的牌 → null（触发 v2 回退）', () => {
+  const g = mkGame();
+  assert.deepEqual(sanitizeMove(g, 0, [0, 0, []]), { action: 'pass' });
+  assert.equal(sanitizeMove(g, 0, null), null);
+  assert.equal(sanitizeMove(g, 0, [1, 0]), null);              // 长度 < 3
+  assert.equal(sanitizeMove(g, 0, [1, 0, []]), null);          // 空牌
+  assert.equal(sanitizeMove(g, 0, [1, 0, [999]]), null);       // code 找不回
+});
+
+test('sanitizeMove：合法单张 → play；压不过上一手 → null（回退 v2）', () => {
+  const g = mkGame();
+  const t = cardToType(g.hands[0][0], g.level);
+  const mv = sanitizeMove(g, 0, [1, 0, [t]]);
+  assert.equal(mv?.action, 'play');
+  assert.equal(mv?.cards[0].id, g.hands[0][0].id);
+  assert.ok(mv?.info, '带本平台 identify 结果');
+
+  // 上一手是更大的牌（A 单张），我出 2 单张 → canBeat 否 → null
+  const big = { rank: 'A', suit: '♠', isJoker: false, id: '♠A_x' };
+  const gBeat = mkGame({
+    hands: [[g.hands[0][0]], [big], [], []],
+    lastPlay: { cards: [big], info: { type: 'single', power: 14 } },
+    lastPlaySeat: 1,
+  });
+  assert.equal(sanitizeMove(gBeat, 0, [1, 0, [t]]), null, '压不过 → 回退');
+});
+
+test('回退路径：gateway 不可用时 decide 逐字节等于直接调 v2（level 非法 → payload=null 兜底）', () => {
+  // 不启动 worker、不连 Python：level 非法使 gameToPayload 返回 null，
+  // decide 直接走 v2 兜底分支。断言结果 === 同参 v2Decide，证明回退路径零行为变化。
+  // 用单张手牌让 v2 走残局精确求解（solveEndgame，纯函数、不读全局 RNG），
+  // 避免 npm test 并行跑多文件时别的测试改 RNG 单例造成两次调用抖动。
+  const one = { id: '♠3_0', rank: '3', suit: '♠', isJoker: false };
+  const g = mkGame({
+    level: 'Z',
+    hands: [[one], [], [], []],
+    lastPlay: null,
+  });
+  const mv = decide(g, 0, 2, {});
+  assert.deepEqual(mv, v2Decide(g, 0, 2, {}), '回退动作与 v2 决策逐字节一致');
+  assert.ok(mv && (mv.action === 'play' || mv.action === 'pass'));
+});
+
+test('回退路径：非法/压不过的动作 sanitizeMove 返回 null，由 decide 层回退 v2', () => {
+  const g = mkGame();
+  assert.equal(sanitizeMove(g, 0, [1, 0, [999]]), null);              // 编码找不回 → 回退
+  assert.deepEqual(sanitizeMove(g, 0, [0, 0, [1, 2, 3]]), { action: 'pass' }); // kind=0 恒 pass
+  // 贡还阶段：v3 专用口返回 null，decide 返回 tribute（不接 RL）
+  const tg = mkGame({ phase: PHASE.TRIBUTE, tributeTask: { from: 0 } });
+  assert.equal(decide(tg, 0, 2, {})?.action, 'tribute');
+  assert.equal(decideTribute(tg, 0), null);
+});
+
+// ── 3. resolveV3Config 默认与自定义 env 口径 ─────────────────────────────
+test('resolveV3Config：默认口径 127.0.0.1:7101/decide，与改动前逐字节等价', () => {
+  assert.deepEqual(resolveV3Config({}), { port: 7101, url: '/decide', host: '127.0.0.1' });
+  assert.deepEqual(resolveV3Config(), { port: 7101, url: '/decide', host: '127.0.0.1' });
+});
+
+test('resolveV3Config：自定义 env 逐字段覆盖（port 数字 / url / host）', () => {
+  assert.deepEqual(
+    resolveV3Config({ GD_DECIDE_PORT: '8800', GD_DECIDE_URL: '/rl', GD_DECIDE_HOST: 'hcx.example' }),
+    { port: 8800, url: '/rl', host: 'hcx.example' },
+  );
+  // 空串按 falsy 回退（与改动前 `||` 口径一致）
+  assert.deepEqual(
+    resolveV3Config({ GD_DECIDE_PORT: '', GD_DECIDE_URL: '', GD_DECIDE_HOST: '' }),
+    { port: 7101, url: '/decide', host: '127.0.0.1' },
+  );
+});
+
+// ── 4. V3_PROFILE 结构与 V1/V2 对齐（deepEqual 结构键名，不改值）────────
+test('V3_PROFILE：冻结 + payoff 六键 + 顶层四键，结构与 V1/V2 完全对齐', () => {
+  const shape = (p) => ({
+    payoffKeys: Object.keys(p.payoff).sort(),
+    topKeys: Object.keys(p).sort(),
+  });
+  assert.ok(Object.isFrozen(V3_PROFILE) && Object.isFrozen(V3_PROFILE.payoff), 'profile 及 payoff 子表冻结');
+  assert.deepEqual(shape(V3_PROFILE), shape(V1_MCTS_PROFILE));
+  assert.deepEqual(shape(V3_PROFILE), shape(V2_MCTS_PROFILE));
+  assert.deepEqual(Object.keys(V3_PROFILE.payoff).sort(), [
+    'handDiffWeight', 'oppFinish', 'rankFirst', 'rankLose', 'rankSecond', 'rankStep',
+  ]);
+  // 与 v1/v2 各持独立引用（性格独立），但初值相同 → 默认等价
+  assert.notStrictEqual(V3_PROFILE, V1_MCTS_PROFILE);
+  assert.notStrictEqual(V3_PROFILE, V2_MCTS_PROFILE);
+  assert.deepEqual(V3_PROFILE, V1_MCTS_PROFILE);
+  assert.deepEqual(V3_PROFILE, V2_MCTS_PROFILE);
+});
+
+test('V3_CAPABILITIES：不污染 tier 表 / 风格旋钮；标签与 meta 一致', () => {
+  assert.ok(Object.isFrozen(V3_CAPABILITIES));
+  assert.equal(V3_CAPABILITIES.mctsProfileConsumed, false);
+  assert.equal(V3_CAPABILITIES.styleKnobsConsumed, false);
+  assert.deepEqual([...meta.capabilities], [...V3_CAPABILITIES.tags], 'meta 复用单一真源');
+});
+
+// ── 5. 引擎工厂 decideWithAxes('v3', ...) 同步接口签名存在 ───────────────
+test('工厂接口：decideWithAxes("v3", ...) 存在且参数校验生效（不测真实决策）', () => {
+  const eng = getEngine('v3');
+  assert.equal(eng.id, 'v3');
+  assert.equal(typeof eng.decide, 'function', '模块签名 decide(game, seat, tier, styleKnobs)');
+  assert.equal(typeof decide, 'function');
+  assert.equal(typeof decideWithAxes, 'function');
+  // style 必传：漏传应抛 TypeError（引擎层统一校验，不涉及 Python）
+  assert.throws(() => decideWithAxes('v3', mkGame(), 0, 2), /style 必传/);
+  // 未知 id 回退默认引擎（v1），不抛错
+  assert.equal(getEngine('__nope__').id, 'v1');
+});
