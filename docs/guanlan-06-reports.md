@@ -73,6 +73,7 @@
 | `reports/v3-stage2-ab-result-1216.md` | v3（阶段2 A/B） | 集群 400 对 tier5 v3@v1 = **92.3%（369:31）** CI[89.6,94.9] err=0；空对照 45.0%、归属镜像 0% 归属正确；用户拍板**采纳默认开**，`resolveV3History` 改 `!== '0'`，已部署 `2de4d10`（23/23） |
 | `reports/v3-default-engine-1216.md` | v3（切默认引擎） | 用户拍板 v3 为默认引擎（`b941e5d`）：DEFAULT_ENGINE=v3 + 前端新用户默认 + worker.unref 防挂起；契约哈希同步、资源 bump `1797420187125`；线上 engineDefault=v3 23/23，e2e 6/6；含 deploy.sh 重启被跳过与隧道假阴性两坑 |
 | `reports/v3-stage2-ab-vs-v2-1216.md` | v3（阶段2 对 v2 A/B） | 集群 400 对 tier5 v3@v2 = **90.5%（362:38）** CI[87.6,93.4] z=16.20 p≈5e-59 err=0；归属镜像 v2@v3 12.5% 互补；强度链 v3>v2>v1。过程暴露并修复 dsh-cluster ab 管线三 bug（keeper 缺失/缺局静默/resume 配对错乱，见 `fce98f6`/`c57401f`） |
+| `reports/v1-profile-sweep-1216.md` | v1（profile 调参 P1.1） | blockOppLeftMax 1/2/5 各 400 对 tier4 镜像 A/B **全中性**（48.5%/48.75%/49.88% err=0，比分偏离 400:400 证注入生效）→ 默认 3 保留不采纳；profile 旋钮线判**边际收益耗尽**（topK/worlds/maxSteps/本键四证据拼图）；过程实锤 dsh-cluster 两缺陷并修复（D1 队列定时器 unref 静默 exit 吞任务、D2 plannedGames 单位假警报，`f292741`） |
 
 > 细节回原报告查，本表只登记不复制结论全文。
 

@@ -139,7 +139,10 @@ node tools/check_platform_style.mjs  # 79/79（G 接线/G2 托管/H 脏值/I 口
 ## 六、下一步
 
 - **引擎轴（2026-12-16 更新）**：v2 自有底座+共享 MCTS 已上线；方案 A 后 v1/v2 各有独立 MCTS profile
-  （初值相同，默认逐字节等价）。**下一步：给某个引擎单独调 profile 参数并跑 A/B（属新实验）**；
+  （初值相同，默认逐字节等价）。**profile 旋钮线已判边际收益耗尽（2026-12-16 P1.1 收口）**：
+  blockOppLeftMax 1/2/5 各 400 对 tier4 全中性（48.5%/48.75%/49.88%，默认 3 保留），
+  与 topK 3负/5稳/7中性、worlds 12 中性、maxSteps 40 已采纳拼图一致——
+  见 `reports/v1-profile-sweep-1216.md`。剩余提升空间转向 v3 纳管 B 类或更大粒度搜索改动。
   两个 P1 flag 若将来启用，需按各自场景（设正数时间预算 / 关注过牌质量）补 v2 独立 A/B。
   **v3 潜渊阶段2 已收尾**：`GD_V3_HISTORY` 默认开（历史喂入，对 v1 92.3% / 对 v2 90.5%）已部署 `2de4d10`；
   下一步可选：tier3/4 验证、engineDefault 2026-12-16 已切 v3（`b941e5d`），强度链 v3>v2>v1 已补齐。见 `reports/v3-default-engine-1216.md`。
