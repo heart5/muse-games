@@ -80,6 +80,9 @@ const AUTHORITATIVE_FLAGS = [
   // 2026-12-16 profile sweep 注入钩子（工具/底盘开关，非棋力 A/B）：env 为 JSON 串，
   // 由 resolveV1Profile/resolveV2Profile 在 per-decision 读取覆盖冻结默认 profile。
   'GD_MCTS_PROFILE_V1', 'GD_MCTS_PROFILE_V2',
+  // 2026-12-16 阶段2：v3 历史上下文开关（默认 0=历史恒空逐字节等价；1=payload 追加
+  // history/played/lastPlayer/passes/finished 喂给 RL，见 reports/v3-stage2-history-1216.md）
+  'GD_V3_HISTORY',
 ];
 
 // 已知「非实验」生产 env（部署/运维配置，不属治理实验开关，不进账本）：
@@ -136,7 +139,7 @@ for (const [key, e] of entries) {
 }
 
 // 权威清单覆盖：治理 §11.3 全量（含新增/退役登记项）+ P1-stageC 的 GD_EG_MAX4。
-// 口径：AUTHORITATIVE_FLAGS 现 39 个独立 flag；账本 44 条（含 5 个清单外补充登记，NOTE 提示）。
+// 口径：AUTHORITATIVE_FLAGS 现 40 个独立 flag；账本 45 条（含 5 个清单外补充登记，NOTE 提示）。
 const expected = new Set(AUTHORITATIVE_FLAGS);
 const govFlags = AUTHORITATIVE_FLAGS.filter((f) => f !== 'GD_EG_MAX4');
 for (const f of expected) if (!seen.has(f)) failures.push(`权威清单漏登记：${f}`);

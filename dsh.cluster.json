@@ -54,7 +54,8 @@
         "GD_V2_TOPGUARD",
         "GD_V2_TOPK",
         "GD_V2_TOPK_UP",
-        "GD_V2_WORLDS"
+        "GD_V2_WORLDS",
+        "GD_V3_HISTORY"
       ],
       "resultSchema": {
         "games": "number",
@@ -142,7 +143,8 @@
         "GD_V2_TOPGUARD",
         "GD_V2_TOPK",
         "GD_V2_TOPK_UP",
-        "GD_V2_WORLDS"
+        "GD_V2_WORLDS",
+        "GD_V3_HISTORY"
       ],
       "bundle": [
         "games/guandan",
@@ -234,7 +236,8 @@
         "GD_V2_TOPGUARD",
         "GD_V2_TOPK",
         "GD_V2_TOPK_UP",
-        "GD_V2_WORLDS"
+        "GD_V2_WORLDS",
+        "GD_V3_HISTORY"
       ],
       "bundle": [
         "games/guandan",
@@ -322,7 +325,8 @@
         "GD_V2_TOPGUARD",
         "GD_V2_TOPK",
         "GD_V2_TOPK_UP",
-        "GD_V2_WORLDS"
+        "GD_V2_WORLDS",
+        "GD_V3_HISTORY"
       ],
       "bundle": [
         "games/guandan",
@@ -380,7 +384,8 @@
         "GEN_TIMEBUDGET",
         "GEN_SCRIPT",
         "GD_MCTS_PROFILE_V1",
-        "GD_MCTS_PROFILE_V2"
+        "GD_MCTS_PROFILE_V2",
+        "GD_V3_HISTORY"
       ],
       "outFile": "{{workdir}}/gen_part_tmp.jsonl",
       "doneFile": "{{workdir}}/gen_part_done.jsonl",

@@ -118,6 +118,16 @@ export { resolveV3Config };
 // 生产路径仍在模块加载时解析一次（与改动前逐字节等价）：默认 127.0.0.1:7101/decide。
 const V3_CONFIG = resolveV3Config();
 
+// ── 阶段2（2026-12-16）：历史上下文开关 ──────────────────────────────────
+// GD_V3_HISTORY=1 时 payload 追加 history/played/lastPlayer/passes/finished，
+// 把对局历史喂给 RL（此前 set_view 强制清零，历史恒空）。
+// 默认关 → payload 与改动前逐字节等价，与 V3 其它 flag 同一约定。
+function resolveV3History(env = process.env) {
+  return env.GD_V3_HISTORY === '1';
+} // 单测/调试用导出；默认读 process.env
+export { resolveV3History };
+const V3_HISTORY = resolveV3History();
+
 let worker = null;
 let sab = null;
 
@@ -161,12 +171,52 @@ function gameToPayload(game, seat) {
   if (game.lastPlay && game.lastPlaySeat !== seat && game.lastPlay.cards?.length) {
     last = game.lastPlay.cards.map((c) => cardToType(c, game.level)).filter((t) => t >= 0);
   }
-  return {
+  const base = {
     level: levelInt,
     current: seat,
     hands,
     last,
   };
+  if (!V3_HISTORY) return base;
+  // ── 阶段2：把对局历史喂给 RL（GD_V3_HISTORY=1 时才追加，默认关=逐字节等价）──
+  const payload = {
+    ...base,
+    history: buildHistory(game),
+    played: buildPlayed(game),
+    lastPlayer: Number.isInteger(game.lastPlaySeat) ? game.lastPlaySeat : seat,
+    passes: game.passCount || 0,
+    finished: (game.finished || []).slice(),
+  };
+  return payload;
+}
+
+// 历史序列化：history 每条 → [seat, cards]，与 guandan-rl history() 的 (p,kind,key,cards)
+// 对齐由服务端完成（服务端用 _core.classify_cards 反推 kind/key，与 last 同一条路，
+// 零手写映射）。这里只发本平台能确定的 seat + card_type 数组。
+function buildHistory(game) {
+  const out = [];
+  const lvl = game.level;
+  for (const h of game.history || []) {
+    if (!h || h.action !== 'play' || !Array.isArray(h.cards) || h.cards.length === 0) continue;
+    const cards = h.cards.map((c) => cardToType(c, lvl)).filter((t) => t >= 0);
+    if (!cards.length) continue;
+    out.push([h.seat, cards]);
+  }
+  return out;
+}
+
+// 已出牌（每人）：从 history 的 play 条目按座位累计 card_type 列表。
+function buildPlayed(game) {
+  const played = [[], [], [], []];
+  const lvl = game.level;
+  for (const h of game.history || []) {
+    if (!h || h.action !== 'play' || !Array.isArray(h.cards)) continue;
+    for (const c of h.cards) {
+      const t = cardToType(c, lvl);
+      if (t >= 0) played[h.seat].push(t);
+    }
+  }
+  return played;
 }
 
 // ── 规则适配：校验 guandan-rl 返回的牌在本平台是否合法 ────────────────────

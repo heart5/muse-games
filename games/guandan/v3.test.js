@@ -185,3 +185,90 @@ test('工厂接口：decideWithAxes("v3", ...) 存在且参数校验生效（不
   // 未知 id 回退默认引擎（v1），不抛错
   assert.equal(getEngine('__nope__').id, 'v1');
 });
+
+// ── 6. 阶段2：历史上下文（GD_V3_HISTORY） ─────────────────────────────────
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const V3_FILE = fileURLToPath(new URL('./engines/v3.js', import.meta.url));
+
+test('resolveV3History：默认关、env=1 开（与其它 flag 同约定）', async () => {
+  const { resolveV3History } = await import('./engines/v3.js');
+  assert.equal(resolveV3History({}), false);
+  assert.equal(resolveV3History({ GD_V3_HISTORY: '1' }), true);
+  assert.equal(resolveV3History({ GD_V3_HISTORY: '0' }), false);
+});
+
+test('GD_V3_HISTORY 默认关：payload 不含历史字段（逐字节等价）', () => {
+  const g = mkGame();
+  const p = gameToPayload(g, 0);
+  assert.deepEqual(Object.keys(p).sort(), ['current', 'hands', 'last', 'level']);
+  assert.equal('history' in p, false);
+  assert.equal('played' in p, false);
+});
+
+test('GD_V3_HISTORY=1：payload 追加 history/played/lastPlayer/passes/finished', () => {
+  // 子进程里设 env 再 import，走模块加载时的 resolveV3History 口径。
+  const script = `
+    import { gameToPayload } from ${JSON.stringify(V3_FILE)};
+    import { buildDeck } from './rules.js';
+    import { PHASE } from './game.js';
+    const deck = buildDeck().slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const hands = [[], [], [], []];
+    deck.forEach((c, i) => hands[i % 4].push(c));
+    const g = {
+      seed: 7, level: '2', hands, history: [
+        { seat: 1, action: 'play', cards: [hands[1][0]], seq: 0 },
+        { seat: 2, action: 'pass', seq: 1 },
+        { seat: 0, action: 'play', cards: [hands[0][0], hands[0][1]], seq: 2 },
+      ], discard: [], lastPlay: null, lastPlaySeat: 2, currentSeat: 0, passCount: 3,
+      finished: [3], finishRank: {}, phase: PHASE.PLAYING, players: [0, 1, 2, 3],
+    };
+    const p = gameToPayload(g, 0);
+    console.log(JSON.stringify(p));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    env: { ...process.env, GD_V3_HISTORY: '1' },
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const p = JSON.parse(r.stdout.trim());
+  assert.ok(Array.isArray(p.history), 'history 存在');
+  assert.equal(p.history.length, 2, '只保留 play 条目（pass 不算）');
+  assert.equal(p.history[0][0], 1, 'history[0] = [seat, cards]');
+  assert.ok(Array.isArray(p.history[0][1]) && p.history[0][1].length === 1);
+  assert.equal(p.played.length, 4, 'played 每人一份');
+  assert.equal(p.played[1].length, 1, '座位 1 已出 1 张');
+  assert.equal(p.played[0].length, 2, '座位 0 已出 2 张');
+  assert.equal(p.lastPlayer, 2);
+  assert.equal(p.passes, 3);
+  assert.deepEqual(p.finished, [3]);
+});
+
+test('GD_V3_HISTORY=1：history 的 card_type 与 hands 一致（牌编码往返）', () => {
+  const script = `
+    import { gameToPayload } from ${JSON.stringify(V3_FILE)};
+    import { buildDeck } from './rules.js';
+    import { PHASE } from './game.js';
+    const deck = buildDeck().slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const hands = [[], [], [], []];
+    deck.forEach((c, i) => hands[i % 4].push(c));
+    const g = {
+      seed: 8, level: '2', hands, history: [
+        { seat: 1, action: 'play', cards: [hands[1][0]], seq: 0 },
+      ], discard: [], lastPlay: null, lastPlaySeat: null, currentSeat: 0, passCount: 0,
+      finished: [], finishRank: {}, phase: PHASE.PLAYING, players: [0, 1, 2, 3],
+    };
+    const p = gameToPayload(g, 0);
+    console.log(JSON.stringify({ h: p.history[0][1], played1: p.played[1] }));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    env: { ...process.env, GD_V3_HISTORY: '1' },
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const { h, played1 } = JSON.parse(r.stdout.trim());
+  assert.deepEqual(h, played1, 'history 与 played 的 card_type 一致');
+});

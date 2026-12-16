@@ -1482,6 +1482,32 @@
       "purpose": "profile sweep 注入钩子：env GD_MCTS_PROFILE_V2 为 JSON 字符串（如 {\"payoff\":{\"rankFirst\":60}}），由 resolveV2Profile(env) 在 per-decision 读取并覆盖 V2_MCTS_PROFILE 候选值，供 tools/PROFILE_SWEEP.md 的 profile_sweep 工具注入参数扫描。账本 schema 要求 default/on 为字符串，故写 default=\"0\"（未设 env → 冻结默认、逐字节等价）、on=\"1\"（已设 env → 任意 JSON 串，非 0/1 语义）。pairing=none、probe=false：这是实验工具/底盘开关，不是棋力 A/B 实验本身。",
       "report": "tools/PROFILE_SWEEP.md",
       "conclusion": "工具钩子登记：默认无 env 时逐字节等价；T3 测试（env 键名为 'GD_MCTS_PROFILE_' + 'V2' 拼接）已覆盖默认值、合法 JSON 注入、非法 JSON 回退等分支。不构成棋力结论。"
+    },
+    "v3-history": {
+      "id": "v3-history",
+      "flag": "GD_V3_HISTORY",
+      "default": "0",
+      "on": "1",
+      "owner": "games/guandan/engines/v3.js",
+      "engine": "v3",
+      "readTiming": "module-load",
+      "arms": {
+        "on": "history-fed",
+        "off": "history-empty"
+      },
+      "pairing": "mirror-seed",
+      "tier": "5",
+      "metric": "win-rate",
+      "selfcheck": {
+        "minPairs": 400,
+        "probe": true
+      },
+      "control": false,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "阶段2（2026-12-16）：v3 潜渊历史上下文开关。默认关 payload 与改动前逐字节等价（历史恒空）；GD_V3_HISTORY=1 时 gameToPayload 追加 history/played/lastPlayer/passes/finished，经 gd_decide_server 透传到 Rust set_view（S1 新增 5 个可选参数），把对局历史喂给 RL（此前 set_view 强制清零 played/history）。需 400 对 v3@v1 配对镜像 A/B 才采纳。",
+      "report": "reports/v3-stage2-history-1216.md",
+      "conclusion": "待 400 对 A/B（v3@v1 tier5 同 seed 配对镜像）判定；CI 跨 50% 中性退役，显著 >50% 才采纳。"
     }
   }
 }

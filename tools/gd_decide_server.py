@@ -6,9 +6,14 @@ guandan-rl 常驻 HTTP 决策服务（生产灰度原型，2026-12-15）。
 **仍是原型**：未接 systemd，仅用于灰度验证稳定性与并发行为。
 
 接口：
-  POST /decide   body: {"level":int, "current":int, "hands":[[ct,...]x4], "last":[ct数组]|null}
+  POST /decide   body: {"level":int, "current":int, "hands":[[ct,...]x4], "last":[ct数组]|null,
+                        "history":[{...}]|null, "played":[[ct,...]x4]|null,
+                        "lastPlayer":int|null, "passes":int|null, "finished":[int]|null}
                  响应: {"move":[kind,key,[cards]]} 或 {"error":"..."}
   GET  /health   响应: {"ok":true, "model":"guandan-medium.pt"}
+
+history/played 等为可选（阶段2，2026-12-16）：缺省时保持旧语义（history/played 清零、
+last_player=current、passes=0、finished 空），老 payload 向后兼容。
 
 last 说明：领出传 null；跟牌传「上一手的 card_type 数组」，服务端用 _core.classify_cards
 反推出 (kind,key) 构造 last_move（零手写映射，与 guandan-rl 内部判定完全一致）。
@@ -53,8 +58,32 @@ def decide(req):
         cls = _core.classify_cards(lcards, int(level))
         if cls:
             lm = tuple(cls[0])  # (kind, key, cards)
+    # 阶段2（2026-12-16）：历史上下文可选透传；缺省 None 保持旧的「清零」语义（向后兼容）。
+    # history 条目：客户端发 [seat, [cards]]（本平台不掌握 guandan-rl 的 kind/key 枚举），
+    # 服务端用 _core.classify_cards 反推 (kind,key) → set_view 的 (player,kind,key,cards)。
+    history = req.get("history")
+    if history is not None:
+        hx = []
+        for h in history:
+            seat_i, cards_i = int(h[0]), [int(c) for c in h[1]]
+            cls = _core.classify_cards(cards_i, int(level))
+            if not cls:
+                continue
+            k, ky, cc = cls[0]
+            hx.append((seat_i, int(k), int(ky), [int(c) for c in cc]))
+        history = hx
+    played = req.get("played")
+    if played is not None:
+        played = [[int(c) for c in p] for p in played]
+    last_player = req.get("lastPlayer")
+    passes = req.get("passes")
+    finished = req.get("finished")
+    if finished is not None:
+        finished = [int(s) for s in finished]
     g.set_view([level, level], 0, level, hands, current,
-               [], False, [0, 0], 1, [], 0, lm)
+               [], False, [0, 0], 1, [], 0, lm,
+               history=history, played=played, last_player=last_player,
+               passes=passes, finished=finished)
     mv = agent.choose(g)
     kind, key, cards = mv
     return [int(kind), int(key), [int(c) for c in cards]]
