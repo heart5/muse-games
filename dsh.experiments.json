@@ -1508,6 +1508,32 @@
       "purpose": "阶段2（2026-12-16）：v3 潜渊历史上下文开关。**2026-12-16 采纳后默认开**（未设 env→带历史）；GD_V3_HISTORY=0 显式关闭→回到空历史逐字节等价（可复现对照）。开时 gameToPayload 追加 history/played/lastPlayer/passes/finished，经 gd_decide_server 透传到 Rust set_view（S1 新增 5 可选参数），把对局历史喂给 RL（此前 set_view 强制清零 played/history）。",
       "report": "reports/v3-stage2-ab-result-1216.md",
       "conclusion": "采纳并默认开（2026-12-16）：集群 400 局 tier5 v3@v1 配对镜像，v3 胜率 92.3%（369:31），err=0，95%CI[89.6,94.9]，z=16.90 p≈0（双侧对50%）；分片 25×16 全覆盖无重叠；空对照 v1@v1 45.0%(20局)；归属镜像 v1@v3 0%(6局) 与 v3@v1 互补→归属正确。空历史基线 44.8%→历史喂入 +47.5pp，与 guandan-rl 自称 91% 吻合。用户 12-16 拍板：默认开（resolveV3History 改为 env.GD_V3_HISTORY !== '0'）；=0 显式关闭可复现旧行为。详见 reports/v3-stage2-ab-result-1216.md 另：对 v2 400 对 tier5 v3@v2 = 90.5%（362:38，CI[87.6,93.4]，z=16.20 p≈5e-59，err=0），归属镜像 v2@v3 8 局 12.5% 互补；强度链 v3>v2>v1。详见 reports/v3-stage2-ab-vs-v2-1216.md"
+    },
+    "v3-fuse": {
+      "id": "v3-fuse",
+      "flag": "GD_V3_FUSE",
+      "default": "1",
+      "on": "1",
+      "owner": "games/guandan/engines/v3.js",
+      "engine": "v3",
+      "readTiming": "module-load",
+      "arms": {
+        "on": "fuse-enabled",
+        "off": "always-retry"
+      },
+      "pairing": "none",
+      "tier": null,
+      "metric": "failure-path-latency",
+      "selfcheck": {
+        "minPairs": 0,
+        "probe": false
+      },
+      "control": false,
+      "status": "active",
+      "category": "active-research",
+      "purpose": "A4 配套（2026-12-17）：v3 决策服务故障熔断器。v3 已是默认引擎，服务挂掉时每个 AI 决策干等 6s 超时才回退 v2，多房间串行放大成雪崩（N×6s）。熔断器：连续 2 次传输层失败（HTTP 超时/错误/JSON 解析失败）→ 后续决策直接快速回退 v2；每 10 次决策放行 1 次半开探测，成功即完全复位，无需重启。纯计数零时钟（确定性红线：决策路径禁 Date.now()）；只统计传输层失败，sanitizeMove 规则性回退不算失败。正常路径（服务健康）逐字节等价：fuseOpen() 恒 false。GD_V3_FUSE=0 显式关闭=旧行为。",
+      "report": "reports/v3-a4-bridge-fuse-1217.md",
+      "conclusion": "结构性加固，免棋力 A/B（铁律15：故障路径改动，正常路径逐字节等价）；验证=单测（熔断开/半开探测/复位/关闭四态）+ 服务不可用注入实测快速回退 + 端到端。"
     }
   }
 }

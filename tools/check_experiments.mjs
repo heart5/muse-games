@@ -83,6 +83,9 @@ const AUTHORITATIVE_FLAGS = [
   // 2026-12-16 阶段2：v3 历史上下文开关（默认 0=历史恒空逐字节等价；1=payload 追加
   // history/played/lastPlayer/passes/finished 喂给 RL，见 reports/v3-stage2-history-1216.md）
   'GD_V3_HISTORY',
+  // 2026-12-17 A4 配套：v3 决策服务故障熔断器（默认开，计数式零时钟；=0 回到每次硬试 6s
+  // 的旧行为逐字节等价；只统计传输层失败，规则性回退不算；见 reports/v3-a4-bridge-fuse-1217.md）
+  'GD_V3_FUSE',
 ];
 
 // 已知「非实验」生产 env（部署/运维配置，不属治理实验开关，不进账本）：

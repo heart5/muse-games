@@ -142,6 +142,50 @@ function ensureWorker() {
   worker.unref?.();
 }
 
+// ── 故障熔断器（2026-12-17 · A4 配套，默认开）─────────────────────────────
+// 痛点：v3 是默认引擎，决策服务（HCX:7101）挂掉/网络断时，每个 AI 决策都要干等
+// 6s 超时才回退 v2，且 Atomics.wait 同步阻塞主线程——多房间同时在线 = N×6s 串行
+// 卡顿雪崩（v3 全局单 worker 本就串行）。熔断器让连续失败后**直接快速回退**，
+// 不再发注定失败的 HTTP；服务恢复后自动半开探测，无需重启。
+//
+// 设计约束（与体系红线对齐）：
+//   - **零时钟**：只用请求计数（faliures/successes），不读 Date.now()——确定性红线
+//     （决策路径禁止墙上时钟，见 docs/L1-HANDOFF.md §5）。
+//   - 只统计**传输层失败**（HTTP 超时/错误/响应截断/JSON 解析失败 → syncDecide 返 null）；
+//     sanitizeMove 的规则性回退（非法牌型等）不算失败——那是正常适配，不是故障。
+//   - 正常路径零改动：服务健康时 fuseOpen() 恒 false，行为与改动前逐字节等价。
+//   - env GD_V3_FUSE=0 显式关闭（回到每次都硬试 6s 的旧行为）；未设/其他值 → 默认开。
+//   - 阈值与探测间隔为内部常量（机制非性格，与 mcts.js MECH_DEFAULTS 同口径）。
+const FUSE_THRESHOLD = 2;   // 连续失败 2 次 → 熔断（2 次已足以区分「偶发抖动」与「服务挂了」）
+const FUSE_PROBE_EVERY = 10; // 熔断期间每 10 次决策放行 1 次「半开探测」，成功即复位
+
+function resolveV3Fuse(env = process.env) {
+  return env.GD_V3_FUSE !== '0';
+}
+export { resolveV3Fuse };
+const V3_FUSE = resolveV3Fuse();
+
+// 模块级熔断状态（跨房间共享：决策服务是全局单例，故障也是全局的）
+const fuse = { failures: 0, opens: 0, decisions: 0 };
+
+function fuseOpen() {
+  if (!V3_FUSE) return false;
+  if (fuse.failures < FUSE_THRESHOLD) return false;
+  fuse.decisions++;
+  // 半开探测：熔断期间每 PROBE_EVERY 次决策放行一次真实请求（取模，零时钟）
+  return fuse.decisions % FUSE_PROBE_EVERY !== 0;
+}
+
+function fuseRecord(ok) {
+  if (!V3_FUSE) return;
+  if (ok) {
+    fuse.failures = 0;   // 任何一次成功（含半开探测成功）→ 完全复位
+    fuse.decisions = 0;
+  } else {
+    fuse.failures++;
+  }
+}
+
 // 同步 HTTP 调用：返回 { move:[kind,key,cards] } 或 null（失败/超时）
 function syncDecide(payload) {
   ensureWorker();
@@ -277,12 +321,19 @@ export function decide(game, seat, tier = 2, styleKnobs) {
   const payload = gameToPayload(game, seat);
   if (!payload) return v2Decide(game, seat, tier, styleKnobs);
 
+  // 熔断检查：连续失败达到阈值后直接快速回退 v2，不再干等 6s 超时
+  //（半开探测请求仍会放行，成功即自动复位；GD_V3_FUSE=0 关闭此机制）
+  if (fuseOpen()) return v2Decide(game, seat, tier, styleKnobs);
+
   let result = null;
   try {
     result = syncDecide(payload);
   } catch {
     result = null;
   }
+  // 传输结果记账：拿到合法响应结构（含 move 字段）= 成功；null/畸形 = 失败。
+  // 注意：sanitizeMove 的规则性拒绝不算失败（见熔断器头注释）。
+  fuseRecord(!!(result && result.move));
 
   if (result && result.move) {
     const mv = sanitizeMove(game, seat, result.move);
@@ -303,3 +354,5 @@ export function decideTribute(game, seat) {
 // 仅暴露无副作用的序列化/规则适配/HTTP 桥接入口，供 v3.test.js 在不启动 Python
 // 服务、不留 worker 常驻的前提下做单元级验证。生产 decide() 仍调用同一批函数。
 export { cardToType, typeToCards, gameToPayload, sanitizeMove, syncDecide, levelToInt };
+// 熔断器状态/常量导出：仅供测试观察与重置（不进生产决策路径）
+export { fuse, FUSE_THRESHOLD, FUSE_PROBE_EVERY };

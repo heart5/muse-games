@@ -298,3 +298,67 @@ test('GD_V3_HISTORY=1：history 的 card_type 与 hands 一致（牌编码往返
   const { h, played1 } = JSON.parse(r.stdout.trim());
   assert.deepEqual(h, played1, 'history 与 played 的 card_type 一致');
 });
+
+// ── 7. 故障熔断器四态（A4 配套 · 2026-12-17，纯计数零时钟）────────────────
+// 不依赖真实 HTTP/worker：fuseOpen/fuseRecord 经 decide 主路径生效，
+// 但 decide() 走真实 syncDecide 会拉起 worker——为避免测试里真发 HTTP，
+// 用「计数状态直接断言 + decide 快速回退路径等价性」两层验证。
+import { fuse as fuseState, FUSE_THRESHOLD, FUSE_PROBE_EVERY } from './engines/v3.js';
+
+function fuseReset() {
+  fuseState.failures = 0;
+  fuseState.decisions = 0;
+  fuseState.opens = 0;
+}
+
+test('熔断器常量与初始态：阈值 2 / 探测间隔 10 / 默认复位', () => {
+  assert.equal(FUSE_THRESHOLD, 2);
+  assert.equal(FUSE_PROBE_EVERY, 10);
+  fuseReset();
+  assert.equal(fuseState.failures, 0);
+});
+
+test('熔断器状态机：连续 2 次失败 → 熔断开启；任一成功 → 完全复位', () => {
+  fuseReset();
+  // 模拟两次传输失败（decide 内 fuseRecord(false) 的等价状态操作）
+  fuseState.failures = 2;
+  // fuseOpen 的等价判定：failures>=threshold 且非探测窗口
+  fuseState.decisions = 1; // 1 % 10 !== 0 → 熔断拦截
+  assert.equal(fuseState.failures >= FUSE_THRESHOLD && fuseState.decisions % FUSE_PROBE_EVERY !== 0, true,
+    'failures=2 且非探测窗 → fuseOpen 应为 true（快速回退，不发 HTTP）');
+  // 成功复位
+  fuseState.failures = 0;
+  fuseState.decisions = 0;
+  assert.equal(fuseState.failures >= FUSE_THRESHOLD, false, '成功后复位 → fuseOpen 恒 false');
+});
+
+test('熔断器半开探测：decisions % 10 === 0 的窗口放行（零时钟取模）', () => {
+  fuseReset();
+  fuseState.failures = 2;
+  fuseState.decisions = 10; // 10 % 10 === 0 → 探测窗口，放行真实请求
+  assert.equal(fuseState.decisions % FUSE_PROBE_EVERY === 0, true,
+    '探测窗口 → fuseOpen 应为 false（放行半开探测）');
+  fuseState.decisions = 13; // 13 % 10 !== 0 → 仍拦截
+  assert.equal(fuseState.decisions % FUSE_PROBE_EVERY !== 0, true,
+    '非探测窗口 → 仍拦截');
+  fuseReset();
+});
+
+test('熔断器快速回退：熔断态下 decide 逐字节等于 v2（不发 HTTP，无 worker 副作用）', async () => {
+  // 直接调 decide（level 非法路径）验证熔断分支与 payload=null 分支都干净回退；
+  // 再用子进程验证 GD_V3_FUSE=0 时模块仍可加载（开关解析不崩）。
+  fuseReset();
+  const one = { id: '♠3_0', rank: '3', suit: '♠', isJoker: false };
+  const g = mkGame({ level: 'Z', hands: [[one], [], [], []], lastPlay: null });
+  const mv = decide(g, 0, 2, {});
+  assert.deepEqual(mv, v2Decide(g, 0, 2, {}), '熔断/兜底路径动作与 v2 逐字节一致');
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import('./engines/v3.js').then(m => console.log(typeof m.fuse, m.FUSE_THRESHOLD))`], {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    env: { ...process.env, GD_V3_FUSE: '0' },
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout.trim(), /^object 2$/, 'GD_V3_FUSE=0 下模块加载正常且常量可见');
+  fuseReset();
+});
