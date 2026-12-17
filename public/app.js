@@ -1880,26 +1880,93 @@ function renderPlaySlots(g) {
   }
 }
 
+// 闪烁根治（2026-12-18）：三家座位改为「骨架建一次 + 局部更新」。
+// 旧实现每次出牌因 cardCount 变化而整块 innerHTML 重写，头像节点被销毁重建 → 肉眼可见跳动。
+// 现在头像/名牌节点只在座位身份变化时重建；出牌只改 .pcount 文字与 class，DOM 节点不动。
 function renderSeats(g) {
   const box = document.querySelector('.seats');
   if (!box) return;
-  // 闪烁治理：内容没变就不重写 innerHTML（重写会导致头像/牌面闪一下）
   const me = g.mySeat;
   const relOf = (seat) => (me >= 0 ? ((seat - me + 4) % 4) : seat);
 
   // 四方牌桌：上＝对面(2)，左＝上家(3)，右＝下家(1)，下＝我（由 self-seat 渲染）
   // 逆时针出牌：我(下) → 右 → 上 → 左 → 我
-  const POS = { 2: 'pos-top', 3: 'pos-left', 1: 'pos-right' };
-  let html = '';
-  for (const rel of [3, 2, 1]) {
+  const POS = { 3: 'pos-left', 2: 'pos-top', 1: 'pos-right' };
+  const ORDER = [3, 2, 1];
+
+  // 骨架身份签名：三家座位的「谁坐在哪个相对位」+ 我的基准座位。
+  // 只在换座/换局时才重建骨架；普通出牌（仅张数/名次/轮次变化）不重建。
+  const seated = ORDER.map((rel) => {
     const s = g.seats.find((x) => relOf(x.seat) === rel);
-    const pos = POS[rel];
-    if (!s) { html += `<div class="seat ${pos} empty"></div>`; continue; }
-    html += seatBlock(s, g, rel, pos);
+    return s ? `${s.seat}:${s.name || ''}:${!!s.isAI}:${s.avatar || ''}` : '_';
+  }).join('|');
+  const key = `${me}#${seated}`;
+  if (box.dataset.seatKey !== key) {
+    box.dataset.seatKey = key;
+    box.innerHTML = ORDER.map((rel) =>
+      `<div class="seat ${POS[rel]}" data-rel="${rel}">
+         <div class="avatar"></div>
+         <div class="pname"></div>
+         <div class="pcount"></div>
+       </div>`).join('');
+    // 骨架重建后清空内容签名，强制下面首帧全量填充
+    box.querySelectorAll('.seat').forEach((el) => { el.dataset.bodySig = ''; });
   }
-  if (box.dataset.sig === html) return;   // 没变就不动 DOM
-  box.dataset.sig = html;
-  box.innerHTML = html;
+
+  for (const rel of ORDER) {
+    const el = box.querySelector(`.seat[data-rel="${rel}"]`);
+    if (!el) continue;
+    const s = g.seats.find((x) => relOf(x.seat) === rel);
+    if (!s) {
+      el.className = `seat ${POS[rel]} empty`;
+      if (el.dataset.bodySig !== 'empty') { el.dataset.bodySig = 'empty'; el.innerHTML = ''; }
+      continue;
+    }
+
+    const rawRank = g.finishRank?.[s.seat];
+    const rank = rawRank ? Number(rawRank) : 0;
+    const avatarHtml = seatAvatarHtml(s, rank);
+    const pnameHtml = esc(shortName(s.name || '空位')) + (rel === 2 ? ' 队友' : '');
+    const sub = seatCountHtml(g, s, rank);
+    const active = g.currentSeat === s.seat;
+    const isPartner = rel === 2;
+    const offline = !!(s.occupied && !s.isAI && s.connected === false);
+    const cls = ['seat', POS[rel], isPartner ? 'partner' : '', rank ? 'done' : '', offline ? 'offline' : '', active ? 'active' : '']
+      .filter(Boolean).join(' ');
+
+    // 只更新真正会变的部分；头像/名牌内容没变就不碰节点。
+    const av = el.querySelector('.avatar');
+    const avSig = avatarHtml;
+    if (av.dataset.sig !== avSig) { av.dataset.sig = avSig; av.innerHTML = avatarHtml; }
+    const nm = el.querySelector('.pname');
+    if (nm && nm.dataset.sig !== pnameHtml) { nm.dataset.sig = pnameHtml; nm.innerHTML = pnameHtml; }
+    const pc = el.querySelector('.pcount');
+    if (pc && pc.dataset.sig !== sub) { pc.dataset.sig = sub; pc.innerHTML = sub; }
+    if (el.className !== cls) el.className = cls;
+    el.dataset.seat = s.seat;
+  }
+}
+
+// 座位头像内容：真人用账户表情，AI 退回昵称首字；带 AI/离线/名次角标。
+function seatAvatarHtml(s, rank) {
+  let inner;
+  if (s && s.avatar && !s.isAI) inner = `<span class="av-emoji">${esc(s.avatar)}</span>`;
+  else inner = esc(s && s.name ? String(s.name).slice(0, 1) : '?');
+  const aiBadge = s.isAI ? '<span class="ai-badge" aria-label="AI">🤖</span>' : '';
+  const offline = !!(s.occupied && !s.isAI && s.connected === false);
+  const offlineDot = offline ? '<span class="offline-dot" title="离线"></span>' : '';
+  return inner + aiBadge + offlineDot + (rank ? `<span class="rank-badge">${rank}</span>` : '');
+}
+
+// 座位下方的张数/名次文案（出牌时唯一会变的部分）
+function seatCountHtml(g, s, rank) {
+  if (rank) return `<span class="rank-tag r${rank}">${RANK_LABEL[rank] || '第' + rank + '名'}</span>`;
+  if (s.occupied) {
+    const n = s.cardCount;
+    const lvl = typeof n === 'number' ? (n <= 5 ? ' danger' : n <= 10 ? ' warn' : '') : '';
+    return `剩 <span class="pcount-num${lvl}">${n ?? '-'}</span> 张`;
+  }
+  return '空位';
 }
 
 const RANK_LABEL = { 1: '头游', 2: '二游', 3: '三游', 4: '末游' };
