@@ -800,6 +800,21 @@
   text-overflow: ellipsis;
 }
 .result-total-item b { color: var(--text); font-weight: 600; }
+/* 第三阶段 3C-1：连胜战报（结算浮层，纯荣誉展示） */
+.result-streak:empty { display: none; }
+.streak-badge {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border: 1px solid rgba(255,170,60,.35);
+  background: linear-gradient(90deg, rgba(255,140,40,.14), rgba(255,170,60,.04));
+  border-radius: 9px;
+  color: #ffcf8a;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+}
+.streak-badge b { color: #fff; font-size: 16px; }
+.streak-badge em { color: #ff7a45; font-style: normal; font-weight: 700; margin-left: 4px; }
 .result-close {
   margin-top: 14px;
   width: 100%;

@@ -2809,6 +2809,7 @@ function showResult(room) {
       ${rows}
       ${legend}
       <div class="result-total"></div>
+      <div class="result-streak"></div>
       ${teamLine}
       <button class="result-next">再来一场（重新从 2 打起）</button>
       <button class="result-close ghost-link">先看看牌桌</button>
@@ -2821,6 +2822,7 @@ function showResult(room) {
       ${rows}
       ${legend}
       <div class="result-total"></div>
+      <div class="result-streak"></div>
       ${teamLine}
       <button class="result-next">开始下一局 · 打${ownerOfNext(g)}${nextLv}</button>
       <button class="result-close ghost-link">先看看牌桌</button>
@@ -2862,6 +2864,8 @@ function showResult(room) {
   document.body.appendChild(mask);
   // 累计分：本场累计（房间内）直接展示。
   fillResultTotals(mask, g);
+  // 第三阶段 3C-1：连胜战报（本局已由 recordMatch 落库，拉 stats 得当前连胜；失败静默不打断结算）。
+  fillResultStreak(mask);
 }
 
 // 结算卡片累计分：本场累计 = 这一房（从 2 打到过 A 的一场）里每人累计的积分，
@@ -2890,4 +2894,24 @@ function fillResultTotals(mask, room) {
       .join('')}</div>`;
   }
   box.innerHTML = html;
+}
+
+// 第三阶段 3C-1：连胜战报。结算浮层异步拉 /api/account/me/stats（本局已落库），
+// 展示当前连胜/历史最佳；纯荣誉展示，不发任何货币或积分奖励。失败静默（游客/网络异常不打断结算）。
+async function fillResultStreak(mask) {
+  const box = mask.querySelector('.result-streak');
+  if (!box || !TOKEN) return;
+  try {
+    const s = await api('/api/account/me/stats');
+    const cur = Number(s.currentStreak) || 0;
+    const best = Number(s.bestStreak) || 0;
+    if (cur < 2 && best < 2) return; // 不足 2 连胜不展示，避免噪声
+    const isRecord = cur >= 2 && cur === best;
+    const parts = [];
+    if (cur >= 2) parts.push(`当前 <b>${cur}</b> 连头游`);
+    if (best >= 2) parts.push(`最佳 <b>${best}</b> 连`);
+    box.innerHTML = `<div class="streak-badge">🔥 连胜战报 · ${parts.join(' · ')}${isRecord ? ' <em>新纪录！</em>' : ''}</div>`;
+  } catch (_) {
+    // 静默：结算不受影响
+  }
 }

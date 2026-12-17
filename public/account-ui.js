@@ -63,10 +63,12 @@ async function renderAccount(initTab) {
   const body = $('#account-body');
   body.innerHTML = '<div class="acct-loading">加载中…</div>';
   try {
-    const [{ user, avatars }, stats, sess] = await Promise.all([
+    const [{ user, avatars }, stats, sess, ach] = await Promise.all([
       apiFetch('/me'),
       apiFetch('/me/stats'),
       apiFetch('/me/sessions'),
+      // 第三阶段 3C-1：成就轨（失败兜底 null，不阻断账户面板其余部分）
+      apiFetch('/me/achievements').catch(() => null),
     ]);
     if (avatars?.length) _acctAvatars = avatars;
     // 游客态识别：/api/account/me 的 publicUser 已带 is_guest（2026-12-10 修复；
@@ -128,6 +130,22 @@ async function renderAccount(initTab) {
           头游 ${stats.ranks[1]} · 二游 ${stats.ranks[2]} · 三游 ${stats.ranks[3]} · 末游 ${stats.ranks[4]}
         </div>
       </section>
+
+      ${ach && ach.achievements ? `
+      <section class="acct-sec">
+        <h4>成就轨 <span class="ach-count">${ach.unlockedCount}/${ach.achievements.length}</span></h4>
+        <div class="acct-hint">连胜：当前 ${ach.currentStreak} · 最佳 ${ach.bestStreak}（只认头游，纯荣誉展示）</div>
+        <div class="ach-list">
+          ${ach.achievements.map((a) => {
+            const pct = a.target ? Math.min(100, Math.round((a.progress / a.target) * 100)) : 0;
+            return `<div class="ach-item${a.unlocked ? ' done' : ''}">
+              <div class="ach-head"><span class="ach-name">${a.unlocked ? '🏅' : '▫️'} ${esc(a.name)}</span><span class="ach-prog">${a.progress}/${a.target}</span></div>
+              <div class="ach-bar"><i style="width:${pct}%"></i></div>
+              <div class="ach-desc">${esc(a.desc)}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </section>` : ''}
       </div>
 
       <div class="acct-pane" data-acct-pane="settings">

@@ -103,17 +103,60 @@ router.post('/me/email', requireAuth, async (req, res) => {
   res.json({ ok: true, user: publicUser(row) });
 });
 
+// 第三阶段 3C-1：连胜口径（单一标准）——连续「头游 finish_rank=1」的场次为非零连胜，
+// 任一场非头游即清零。rows 入参须为按时间倒序（最新在前）的已结束对局，与 stats 查询一致。
+// 导出为纯函数供 stats / achievements 两端点复用，并便于单测直接覆盖。
+export function computeStreak(rows) {
+  let current = 0;
+  let best = 0;
+  // rows 为倒序，正序遍历（从旧到新）才能正确累计「当前连胜」。
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (Number(rows[i].finish_rank) === 1) {
+      current += 1;
+      if (current > best) best = current;
+    } else {
+      current = 0;
+    }
+  }
+  return { currentStreak: current, bestStreak: best };
+}
+
+// 第三阶段 3C-1：成就轨（荣誉展示，零货币奖励）。所有进度取自现有对局聚合，不新增表、不碰积分。
+// rankCounts: {1:n,2:n,3:n,4:n}；streak: {currentStreak,bestStreak}；top2Rate/winRate 为百分数。
+export function computeAchievements({ rankCounts, streak, winRate, top2Rate, total }) {
+  const wins = rankCounts[1] || 0;
+  const defs = [
+    { id: 'first_win', name: '初露锋芒', desc: '首次头游', metric: 'wins', target: 1, value: wins },
+    { id: 'win_10', name: '牌场老手', desc: '累计 10 次头游', metric: 'wins', target: 10, value: wins },
+    { id: 'win_50', name: '掼蛋高手', desc: '累计 50 次头游', metric: 'wins', target: 50, value: wins },
+    { id: 'win_100', name: '一代宗师', desc: '累计 100 次头游', metric: 'wins', target: 100, value: wins },
+    { id: 'streak_3', name: '三连头游', desc: '连续 3 场头游', metric: 'bestStreak', target: 3, value: streak.bestStreak },
+    { id: 'streak_5', name: '五连霸', desc: '连续 5 场头游', metric: 'bestStreak', target: 5, value: streak.bestStreak },
+    { id: 'streak_10', name: '十全十美', desc: '连续 10 场头游', metric: 'bestStreak', target: 10, value: streak.bestStreak },
+    { id: 'top2_60', name: '稳扎稳打', desc: '前二率达到 60%（至少 10 场）', metric: 'top2Rate', target: 60, value: total >= 10 ? top2Rate : 0 },
+    { id: 'games_50', name: '身经百战', desc: '累计 50 场对局', metric: 'total', target: 50, value: total },
+  ];
+  return defs.map((d) => ({
+    id: d.id,
+    name: d.name,
+    desc: d.desc,
+    progress: Math.min(d.value, d.target),
+    target: d.target,
+    unlocked: d.value >= d.target,
+  }));
+}
+
+// 战绩查询的公共 SQL（stats / achievements 复用，保证连胜与统计同一口径）。
+const STANDING_SQL = `
+  SELECT mp.finish_rank, mp.is_winner, m.ended_at
+  FROM match_players mp
+  JOIN matches m ON m.id = mp.match_id
+  WHERE mp.user_id = ? AND m.ended_at IS NOT NULL
+  ORDER BY m.id DESC`;
+
 // 我的战绩
 router.get('/me/stats', requireAuth, (req, res) => {
-  const rows = db
-    .prepare(
-      `SELECT mp.finish_rank, mp.is_winner, m.ended_at
-       FROM match_players mp
-       JOIN matches m ON m.id = mp.match_id
-       WHERE mp.user_id = ? AND m.ended_at IS NOT NULL
-       ORDER BY m.id DESC`
-    )
-    .all(req.uid);
+  const rows = db.prepare(STANDING_SQL).all(req.uid);
 
   const total = rows.length;
   const wins = rows.filter((r) => Number(r.finish_rank) === 1).length;
@@ -131,6 +174,7 @@ router.get('/me/stats', requireAuth, (req, res) => {
     endedAt: r.ended_at,
   }));
 
+  const streak = computeStreak(rows);
   res.json({
     total,
     wins,
@@ -139,6 +183,35 @@ router.get('/me/stats', requireAuth, (req, res) => {
     top2Rate: total ? Math.round((top2 / total) * 100) : 0,
     ranks,
     recent,
+    currentStreak: streak.currentStreak,
+    bestStreak: streak.bestStreak,
+  });
+});
+
+// 第三阶段 3C-1：成就轨 + 连胜战报数据（纯聚合，零货币奖励）。
+router.get('/me/achievements', requireAuth, (req, res) => {
+  const rows = db.prepare(STANDING_SQL).all(req.uid);
+  const total = rows.length;
+  const wins = rows.filter((r) => Number(r.finish_rank) === 1).length;
+  const top2 = rows.filter((r) => Number(r.finish_rank) <= 2).length;
+  const ranks = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  for (const r of rows) {
+    const k = Number(r.finish_rank);
+    if (ranks[k] !== undefined) ranks[k] += 1;
+  }
+  const winRate = total ? Math.round((wins / total) * 100) : 0;
+  const top2Rate = total ? Math.round((top2 / total) * 100) : 0;
+  const streak = computeStreak(rows);
+  const achievements = computeAchievements({ rankCounts: ranks, streak, winRate, top2Rate, total });
+  res.json({
+    total,
+    wins,
+    winRate,
+    top2Rate,
+    currentStreak: streak.currentStreak,
+    bestStreak: streak.bestStreak,
+    achievements,
+    unlockedCount: achievements.filter((a) => a.unlocked).length,
   });
 });
 

@@ -749,3 +749,14 @@ button.danger {
   padding: 10px 8px; text-align: center; letter-spacing: .5px;
 }
 
+/* 第三阶段 3C-1：成就轨（账户面板「我的战绩」下方） */
+.ach-count { color: var(--muted); font-weight: 400; font-size: 11px; margin-left: 6px; }
+.ach-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.ach-item.done .ach-name { color: var(--gold); }
+.ach-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
+.ach-name { color: var(--text); }
+.ach-prog { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ach-bar { height: 5px; border-radius: 3px; background: #0f1a15; overflow: hidden; margin: 4px 0 2px; }
+.ach-bar i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
+.ach-desc { font-size: 11px; color: var(--muted); }
+
