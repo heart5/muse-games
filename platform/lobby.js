@@ -485,6 +485,8 @@ export class Room {
         pausedAt: this.pausedAt,
         pausedBy: this.pausedBy,
         pausedFrom: this.pausedFrom,
+        // 第三阶段 3A：结算分流用——复盘按钮需要本局 matchId（无对局分支一般为 null）。
+        matchId: this.matchId ?? null,
       };
     }
     const g = this.game;
@@ -517,6 +519,9 @@ export class Room {
       finishRank: g.finishRank,
       history: g.history,
       result: g.result || null,
+      // 第三阶段 3A：结算浮层「复盘本局」按钮据此调 openReplay；
+      // 局终 game_finished 自带 room，前端无需额外协议字段。
+      matchId: this.matchId ?? null,
       // 本局每人积分增量：由 scoring.js 唯一事实源算出，结算浮层直接读，避免前端硬编码规则漂移。
       deltas: g.result ? scoreDeltas({ finishRank: g.finishRank, result: g.result }) : null,
       tribute: g.tributeLog || g.tribute || [],

@@ -2768,6 +2768,7 @@ function showResult(room) {
       ${teamLine}
       <button class="result-next">再来一场（重新从 2 打起）</button>
       <button class="result-close ghost-link">先看看牌桌</button>
+      ${g.matchId ? '<button class="result-replay ghost-link">复盘本局 ›</button>' : ''}
     </div>`;
   } else {
     mask.innerHTML = `<div class="result-card">
@@ -2779,10 +2780,20 @@ function showResult(room) {
       ${teamLine}
       <button class="result-next">开始下一局 · 打${ownerOfNext(g)}${nextLv}</button>
       <button class="result-close ghost-link">先看看牌桌</button>
+      ${g.matchId ? '<button class="result-replay ghost-link">复盘本局 ›</button>' : ''}
     </div>`;
   }
 
   mask.querySelector('.result-close').onclick = () => mask.remove();
+  // 第三阶段 3A：结算三分流——「复盘本局」直接复用 openReplay，matchId 当次固定取值
+  // （next_game/restart_match 会把 room.matchId 清空并新建记录，不能延后读）。
+  const replayBtn = mask.querySelector('.result-replay');
+  if (replayBtn) replayBtn.onclick = () => {
+    const mid = Number(g.matchId);
+    mask.remove();
+    if (mid) openReplay(mid);
+    else toast('本局暂无复盘记录');
+  };
   mask.querySelector('.result-rules-link')?.addEventListener('click', () => {
     window.openAccount?.('rules');
   });
