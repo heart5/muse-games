@@ -76,6 +76,13 @@
 | `reports/v1-profile-sweep-1216.md` | v1（profile 调参 P1.1） | blockOppLeftMax 1/2/5 各 400 对 tier4 镜像 A/B **全中性**（48.5%/48.75%/49.88% err=0，比分偏离 400:400 证注入生效）→ 默认 3 保留不采纳；profile 旋钮线判**边际收益耗尽**（topK/worlds/maxSteps/本键四证据拼图）；过程实锤 dsh-cluster 两缺陷并修复（D1 队列定时器 unref 静默 exit 吞任务、D2 plannedGames 单位假警报，`f292741`） |
 | `reports/v3-a4-bridge-fuse-1217.md` | v3（纳管 A4 + 熔断器） | **A 类 5/5 收口**：桥接契约定性（引擎积木非底座、同步外观不变量、三层回退链冻结）；故障熔断器 `GD_V3_FUSE` 默认开——连续 2 次传输失败快速回退 v2（故障注入实测 6s→9ms）、每 10 次半开探测、纯计数零时钟（确定性 12/12）；单测 278/278、账本 46 条/41 flag、已部署 `ee1ad5e`（23/23 + e2e 6/6 需带 GD_DECIDE_PORT=17101 隧道端口） |
 
+### 2026-12-17 前端架构与手感（Phase 1 / Phase 2）
+
+| 文档 | 覆盖范围 | 要点 |
+|---|---|---|
+| `reports/phase1-frontend-architecture-plan-1217.md` | 前端 Phase 1 架构地基 | 四块：操作队列+微型store（修 room 广播提前解锁连点竞态）、view-model 收敛（过牌人按 seq 匹配）、规则单一出口（服务端下发权威 playable）、错误码结构化；双路调研坐实「文案本就服务端单一源、真正病根是解锁竞态+label 当主键」；用户确认四块全做；已部署 `e877d83`（23/23） |
+| `reports/phase2-frontend-feel-1217.md` | 前端 Phase 2 操作手感 | 四项纯前端、零服务端改动：出牌前牌型预览（实时条+playable 可点选）、提示定位、可折叠记牌器、顶栏规则入口；统一 `selectCardsByIds`；门禁 281/281+12/12；已部署 `102fa96`（23/23 + 生产冒烟） |
+
 > 细节回原报告查，本表只登记不复制结论全文。
 
 ### 集群（dsh-cluster）
