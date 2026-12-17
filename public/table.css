@@ -135,8 +135,11 @@
 .seats { display: contents; }
 
 .seat.pos-top    { grid-area: top;    justify-self: center; align-self: start; }
-.seat.pos-left   { grid-area: left;   justify-self: start;  align-self: center; }
-.seat.pos-right  { grid-area: right;  justify-self: end;    align-self: center; }
+/* 左右两家头像垂直锚到桌心（与 .table-anchor 的 top:40% 同参照），
+   不再随下方手牌区高度伸缩而上下跳动：打牌(手牌多)与结算(无手牌)保持同位。
+   用 vh 线性缩放适配不同屏高；矮屏档在 max-height:480 另覆盖。 */
+.seat.pos-left   { grid-area: left;   justify-self: start;  align-self: start; margin-top: calc(40vh - 160px); }
+.seat.pos-right  { grid-area: right;  justify-self: end;    align-self: start; margin-top: calc(40vh - 160px); }
 
 /* ── 桌面锚点层：相对整屏固定，不随手牌/计时条伸缩而漂移 ── */
 #view-table { position: relative; }
@@ -1371,6 +1374,8 @@
   /* 牌桌中心区：flex:1 自动吃余量，不设固定高；锚点按可视高的 38% 定位 */
   .table-wrap { padding: 2px 8px 4px; }
   .table-anchor { top: 38%; }
+  /* 矮屏横屏锚点改 38%，左右头像垂直锚点同步跟上 */
+  .seat.pos-left, .seat.pos-right { margin-top: calc(38vh - 110px); }
   .analysis { max-height: 40px; }
 
   /* 进贡横幅：独立一行、压扁、不覆盖桌面 */
