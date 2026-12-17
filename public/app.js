@@ -255,6 +255,9 @@ let _analysisShown = false;
 // 数据只来自服务端 analyzeFor，前端不做任何合法性判定。
 let _lastPlayable = [];
 let _lastSuggestion = [];
+// Phase 2 修复：静默 analysis —— 仅为实时预览拉取权威 playable，不弹分析面板。
+// 每次进入自己的回合自动请求一次；用户点「提示」时清空该标志，正常弹面板。
+let _silentAnalysis = false;
 // 真人回合倒计时托管：15 秒模拟选中建议牌、20 秒服务端自动出牌
 let _turnDeadline = null;       // 绝对截止时刻（ms）
 let _turnAction = null;         // 'play' | 'pass'
@@ -1782,6 +1785,12 @@ function renderTableBody() {
       playRttStart = 0;
     }
     if (selected.size || _badSelection) clearSelection();
+    // Phase 2 修复：进入自己的回合即静默拉一次权威 playable，供实时预览使用。
+    // 放在换手分支内保证每手只请求一次，避免每次 room 广播都发。
+    if (isMyTurn && ws && ws.readyState === 1) {
+      _silentAnalysis = true;
+      sendWS({ type: 'analysis', roomId: roomState.id });
+    }
   }
 }
 
@@ -2270,6 +2279,8 @@ $('#btn-reset').onclick = () => {
 $('#btn-hint').onclick = () => {
   if (!roomState) return;
   if (roomState.currentSeat !== roomState.mySeat) return toast('只能在你自己的回合分析');
+  // 用户显式点提示：取消可能挂起的静默请求，保证这次一定弹出面板。
+  _silentAnalysis = false;
   sendWS({ type: 'analysis', roomId: roomState.id });
 };
 
@@ -2392,9 +2403,13 @@ function refreshPreview() {
   if (hit) {
     const info = hit.info || {};
     html = `<span class="pp-ok">已选：${esc(info.label || '牌')}（${info.size || hit.cards.length}张）· 可出</span>`;
+  } else if (!_lastPlayable.length) {
+    // 权威牌型还没到（尚未点「提示」/静默请求在途）：不下"不成牌型"的结论。
+    html = `<span class="pp-warn">已选 ${selected.size} 张 · 点「提示」查看可出牌型</span>`;
   } else {
-    // 未命中只提示「不构成已枚举牌型」，不阻止出牌——最终合法性仍以服务端 ack/error 为准。
-    html = `<span class="pp-warn">已选 ${selected.size} 张 · 尚不成牌型（以服务端判定为准）</span>`;
+    // 有权威数据但未命中：只说"不在当前可出牌型内"，不阻止出牌。
+    // 最终合法性仍以服务端出牌 ack/error 为唯一准绳。
+    html = `<span class="pp-warn">已选 ${selected.size} 张 · 不在当前可出牌型内（以出牌判定为准）</span>`;
   }
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
   el.style.display = '';
@@ -2404,6 +2419,8 @@ function renderAnalysis(d) {
   // 缓存权威数据：预览条、可出牌型点选、提示定位都从这里读，不再各算一份。
   _lastPlayable = Array.isArray(d.playable) ? d.playable : [];
   _lastSuggestion = Array.isArray(d.suggestion) ? d.suggestion : [];
+  // 静默模式：只更新缓存供实时预览，不弹面板（用户没点「提示」）。
+  if (_silentAnalysis) { _silentAnalysis = false; refreshPreview(); return; }
   const el = $('#analysis-body');
   const counts = (d.counts || []).map((c, i) => `${['东','南','西','北'][i]}${c}`).join(' · ');
   let html = `剩余牌数：${counts}<br>`;
