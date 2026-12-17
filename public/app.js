@@ -307,7 +307,6 @@ function clearSelection() {
   clearBadSelection();
   resetPassArm();  // 改选/清选中视为撤销过牌意图
   document.querySelectorAll('#myhand .card.selected').forEach((n) => n.classList.remove('selected'));
-  refreshPreview();
 }
 
 // 「记住当前房间」按账号隔离：同一浏览器换人登录不会串到别人的房间。
@@ -2237,7 +2236,6 @@ function renderMyHand(hand) {
         selected.add(card.id);
         node.classList.add('selected');
       }
-      refreshPreview();  // Phase 2：选牌变化实时刷新牌型预览（只读权威 playable）
       // 手动点牌 = 玩家在线：取消本回合托管（本地立即停 + 服务端同步取消）
       if (_turnDeadline) {
         stopTurnTimer();
@@ -2263,7 +2261,6 @@ function selectCardsByIds(ids) {
     if (on && byStr.has(String(raw))) selected.add(byStr.get(String(raw)));
     node.classList.toggle('selected', on);
   });
-  refreshPreview();
 }
 
 function cardSortVal(c) {
@@ -2493,47 +2490,12 @@ function simulateSelectSuggestion() {
   selectCardsByIds(_turnCards);
 }
 
-// ── Phase 2：出牌前牌型预览 ─────────────────────────────
-// 只读服务端权威 playable（Phase 1 块3 下发），前端不判 canBeat。
-// 把当前选中牌 id 集合与各 playable.cards 比对（按 id 精确匹配），命中即显示牌型。
-function matchPlayable(selSet) {
-  if (!selSet.size || !Array.isArray(_lastPlayable)) return null;
-  for (const p of _lastPlayable) {
-    const cards = Array.isArray(p.cards) ? p.cards : [];
-    if (cards.length !== selSet.size) continue;
-    if (cards.every((id) => selSet.has(String(id)))) return p;
-  }
-  return null;
-}
-
-function refreshPreview() {
-  const el = $('#play-preview');
-  if (!el) return;
-  if (!selected.size) { el.style.display = 'none'; el.innerHTML = ''; return; }
-  const selSet = new Set([...selected].map(String));
-  const hit = matchPlayable(selSet);
-  let html;
-  if (hit) {
-    const info = hit.info || {};
-    html = `<span class="pp-ok">已选：${esc(info.label || '牌')}（${info.size || hit.cards.length}张）· 可出</span>`;
-  } else if (!_lastPlayable.length) {
-    // 权威牌型还没到（尚未点「提示」/静默请求在途）：不下"不成牌型"的结论。
-    html = `<span class="pp-warn">已选 ${selected.size} 张 · 点「提示」查看可出牌型</span>`;
-  } else {
-    // 有权威数据但未命中：只说"不在当前可出牌型内"，不阻止出牌。
-    // 最终合法性仍以服务端出牌 ack/error 为唯一准绳。
-    html = `<span class="pp-warn">已选 ${selected.size} 张 · 不在当前可出牌型内（以出牌判定为准）</span>`;
-  }
-  if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
-  el.style.display = '';
-}
-
 function renderAnalysis(d) {
   // 缓存权威数据：预览条、可出牌型点选、提示定位都从这里读，不再各算一份。
   _lastPlayable = Array.isArray(d.playable) ? d.playable : [];
   _lastSuggestion = Array.isArray(d.suggestion) ? d.suggestion : [];
   // 静默模式：只更新缓存供实时预览，不弹面板（用户没点「提示」）。
-  if (_silentAnalysis) { _silentAnalysis = false; refreshPreview(); return; }
+  if (_silentAnalysis) { _silentAnalysis = false; return; }
   const el = $('#analysis-body');
   const counts = (d.counts || []).map((c, i) => `${['东','南','西','北'][i]}${c}`).join(' · ');
   let html = `剩余牌数：${counts}<br>`;
@@ -2570,7 +2532,6 @@ function renderAnalysis(d) {
   };
   $('#analysis').style.display = 'block';
   _analysisShown = true;
-  refreshPreview();
 }
 
 // ── Phase 2：可折叠记牌器 ────────────────────────────────

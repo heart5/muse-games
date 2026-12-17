@@ -218,14 +218,6 @@ button.big { padding: 15px; font-size: 16px; }
 .analysis-body { font-size: 12.5px; color: #b9cec4; line-height: 1.6; }
 .analysis-body .tag { color: var(--gold); font-weight: 600; }
 
-/* Phase 2：出牌前牌型预览条（手牌与按钮排之间，随选牌实时变化） */
-.play-preview {
-  flex-shrink: 0; padding: 5px 14px; font-size: 12.5px; line-height: 1.4;
-  background: rgba(212,175,90,.08); border-top: 1px solid rgba(212,175,90,.25);
-}
-.play-preview .pp-ok { color: #7fd6a2; font-weight: 600; }
-.play-preview .pp-warn { color: #d9b45e; }
-
 /* Phase 2：分析面板内「可出牌型」可点选 + 建议定位按钮 */
 .analysis-body .locate-btn {
   margin-left: 8px; padding: 2px 9px; font-size: 11.5px; cursor: pointer;
