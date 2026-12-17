@@ -17,6 +17,31 @@
 })();
 
 const API = '';
+// 最小埋点：版本号取 index.html 里 app.js 的 ?v=（bump-assets 自动更新，零维护），
+// 渠道取 URL ?ch=（缺省 organic）。只用于 app_launch 一条事件，失败静默。
+const VER = (() => {
+  const s = document.querySelector('script[src*="app.js"]');
+  const m = s && /(?:^|[?&])v=(\d+)/.exec(s.getAttribute('src') || '');
+  return m ? m[1] : '';
+})();
+const CHANNEL = (() => {
+  try {
+    const c = new URLSearchParams(location.search).get('ch');
+    return c && /^[A-Za-z0-9_-]{1,40}$/.test(c) ? c : 'organic';
+  } catch { return 'organic'; }
+})();
+let launchTracked = false;  // 本次会话是否已上报过启动（避免多次进 lobby 重复计数）
+function trackLaunch() {
+  if (launchTracked || !TOKEN) return;
+  launchTracked = true;
+  try {
+    fetch(API + '/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ event: 'app_launch', ver: VER, channel: CHANNEL }),
+    }).catch(() => {});
+  } catch {}
+}
 let TOKEN = localStorage.getItem('muse_token') || '';
 // L：顶层脏 localStorage 不能让整个 app.js 挂掉（否则登录/试玩按钮全部无绑定）。
 // 复用下方 init() 的容错思路：解析失败按未登录处理并清掉脏键。
@@ -392,6 +417,7 @@ function renderCreateConfigHint() {
 }
 
 function enterLobby() {
+  trackLaunch();  // 最小埋点：真正进入大厅时报一次 app_launch（去重在 trackLaunch 内）
   renderTierPicker();
   renderCreateConfigHint();
   showView('lobby');

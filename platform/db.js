@@ -113,6 +113,18 @@ CREATE TABLE IF NOT EXISTS rankings (
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(game, user_id)
 );
+
+-- 最小埋点：只存能解释核心漏斗的事件（当前仅 app_launch）。
+-- uid 用内部数字 id，不存用户名/邮箱/IP；ts 为服务端 epoch ms；ver 取静态资源 ?v=；channel 仅来源标记。
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  uid INTEGER NOT NULL REFERENCES users(id),
+  event TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  ver TEXT,
+  channel TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_events_event_ts ON events(event, ts);
 `);
 // 迁移：老库补列（必须放在建表之后）
 try {

@@ -3,7 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import authRouter, { verifyToken, assertProdSecret } from './auth.js';
+import authRouter, { verifyToken, requireAuth, assertProdSecret } from './auth.js';
 import accountRouter from './account.js';
 import emailAuthRouter from './emailauth.js';
 import { attachWebSocket, lobby, resumeRestoredRoom, cleanupSweptRooms } from './ws.js';
@@ -86,6 +86,21 @@ app.get('/api/rankings', (req, res) => {
      WHERE r.game = ? ORDER BY r.score DESC, r.wins DESC LIMIT 50`
   ).all(game);
   res.json({ rankings: rows });
+});
+
+// 最小埋点上报：只收白名单事件（当前仅 app_launch），uid 从 token 取不信前端，
+// ts 用服务端时间（防客户端时钟漂移），单条 INSERT。失败静默返回 ok，绝不打断前端流程。
+app.post('/api/events', requireAuth, (req, res) => {
+  try {
+    const allowed = new Set(['app_launch']);
+    const event = typeof req.body?.event === 'string' ? req.body.event : '';
+    if (!allowed.has(event)) return res.json({ ok: true });  // 非白名单：静默丢弃，不报错给前端
+    const ver = typeof req.body?.ver === 'string' ? req.body.ver.slice(0, 40) : null;
+    const channel = typeof req.body?.channel === 'string' ? req.body.channel.slice(0, 40) : 'organic';
+    db.prepare('INSERT INTO events(uid, event, ts, ver, channel) VALUES(?, ?, ?, ?, ?)')
+      .run(req.uid, event, Date.now(), ver, channel);
+  } catch {}
+  res.json({ ok: true });
 });
 
 // 我的历史对局
