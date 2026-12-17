@@ -92,7 +92,7 @@
 
 | 文档 | 覆盖范围 | 要点 |
 |---|---|---|
-| `reports/frontend-stability-fixes-1218.md` | 四个线上前端 bug 修复（用户实测驱动） | ①头像跳动：`renderSeats` 改骨架建一次+局部更新（`3e66079`）；②删「已选牌型」预览提示条，保留提示面板（`9a4656b`）；③刷新续局崩溃：`my_active_room` 轻量坐标误入 `roomState` 致 `renderSeats` 崩，`handleWS` 按 type 分流 + seats 防御（`febbb4f`）；④打牌时左右头像与桌心错位：`align-self:center` 随牌桌高度漂移，改 `margin-top:calc(40vh - 160px)` 锚到桌心，打牌/结算 cy 差 198px→2px（`3848546`）。纯 public/ 改动，单测292/契约14/L0 16全过，生产 23/23，终版 v=`1797528046500` |
+| `reports/frontend-stability-fixes-1218.md` | 四个线上前端 bug 修复 + 结算浮层瘦身（用户实测驱动） | ①头像跳动：`renderSeats` 改骨架建一次+局部更新（`3e66079`）；②删「已选牌型」预览提示条，保留提示面板（`9a4656b`）；③刷新续局崩溃：`my_active_room` 轻量坐标误入 `roomState` 致 `renderSeats` 崩，`handleWS` 按 type 分流 + seats 防御（`febbb4f`）；④打牌时左右头像与桌心错位：`align-self:center` 随牌桌高度漂移，改 `margin-top:calc(40vh - 160px)` 锚到桌心，打牌/结算 cy 差 198px→2px（`3848546`）；⑤结算浮层瘦身：删重复「查看规则」、次要按钮并排、padding/行距压缩，卡片 634px→453px（`ce60fa0`）。另记暂缓项「左右头像上方黑块」（间歇、5 视口未复现，判 paint 竞态，等复现再修）。纯 public/ 改动，单测292/契约14/L0 16全过，生产 23/23，终版 v=`1797529822975` |
 
 > 细节回原报告查，本表只登记不复制结论全文。
 
