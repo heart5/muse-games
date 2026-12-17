@@ -226,20 +226,24 @@
   z-index: 2;
   width: 206px;         /* 窄于四向出牌间距，给左右槽让位；居中成方块 */
   pointer-events: none;
-  height: 80px;         /* 两行提示 + 过牌行固定槽高，不随内容增减 */
+  height: 100px;        /* 三行提示 + 过牌行固定槽高，不随内容增减 */
 }
 #last-play { width: 100%; height: 100%; text-align: center; }
-/* 三行各自绝对定位：第一行「谁出的牌型」恒 top:0，第二行「待压」恒 top:24px，过牌行恒 top:46px */
+/* 四行各自绝对定位、行高固定：①谁出牌 top:0 ②牌型 top:24 ③等待压牌 top:50 ④过牌 top:74。
+   过牌行出现/消失都不挪动前三行（防扇动）。 */
 #last-play > .label,
 #last-play > .lp-placeholder {
   position: absolute; top: 0; left: 0; right: 0;
 }
-#last-play > .lp-hint {
+#last-play > .lp-type {
   position: absolute; top: 24px; left: 0; right: 0;
+}
+#last-play > .lp-hint {
+  position: absolute; top: 50px; left: 0; right: 0;
   font-size: 11px; color: var(--muted);
 }
 #last-play > .lp-passed {
-  position: absolute; top: 46px; left: 0; right: 0;
+  position: absolute; top: 74px; left: 0; right: 0;
 }
 
 /* 贵州酱酒品牌水印：印在牌桌中央，像赌场桌面烫金标。
@@ -456,10 +460,15 @@
 /* 待压提示语义配色：人名中性、动词弱、牌型高亮、待压提示最弱 */
 .last-play .lp-who { color: var(--text); font-weight: 600; }
 .last-play .lp-verb { color: var(--muted); font-size: 11px; }
+.last-play > .lp-type {
+  display: block;
+  text-align: center;
+}
 .last-play .lp-type {
   color: #f4d98a;
   font-weight: 700;
-  padding: 1px 6px;
+  font-size: 14px;
+  padding: 2px 10px;
   border-radius: 4px;
   background: rgba(244, 217, 138, .12);
 }
@@ -1261,7 +1270,7 @@
   .play-right-slot.reveal { left: calc(50% + 76px); }
 
   /* 四方城：竖屏提示框居中收窄，我出的牌下移与三家对称 */
-  .table-anchor .center { top: 0; height: 80px; width: 160px; }
+  .table-anchor .center { top: 0; height: 100px; width: 160px; }
   .last-play { flex-wrap: nowrap; }
 
   /* 对手头像/名牌缩小，给牌桌中间让位 */
@@ -1378,7 +1387,7 @@
 
   /* ── 横屏：左右槽横躺竖叠，牌略收小；偏移 84px 防出界 ── */
   .play-top { top: -30px; }
-  .self-play-center { top: 46px; }
+  .self-play-center { top: 60px; }
   .play-left-slot, .play-right-slot {
     flex-direction: column;
     align-items: center;
@@ -1401,10 +1410,11 @@
   .play-right-slot.reveal .mini { transform: rotate(-90deg); }
   .play-left-slot.reveal .mini, .play-right-slot.reveal .mini { margin: -3px 0; }
   .play-top, .self-play-center { max-width: 40vw; }
-  /* 横屏空间紧：提示框居中压扁，我出的牌在其下方 */
-  .table-anchor .center { top: 0; height: 44px; width: 180px; }
-  #last-play > .lp-hint { top: 16px; }
-  #last-play > .lp-passed { top: 30px; }
+  /* 横屏空间紧：三行提示压紧行距，我出的牌在其下方 */
+  .table-anchor .center { top: 0; height: 58px; width: 180px; }
+  #last-play > .lp-type  { top: 16px; }
+  #last-play > .lp-hint  { top: 34px; font-size: 10px; }
+  #last-play > .lp-passed { top: 46px; }
   .last-play { flex-wrap: wrap; }
 
   /* 对手区压扁 */

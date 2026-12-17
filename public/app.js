@@ -1169,6 +1169,14 @@ function toggleSessionDetail(sid, node) {
 /* ---------- 牌桌 ---------- */
 // 牌桌采用「我的视角」：座位以我为基准重排，提示里的称呼也要跟上，
 // 不能再露出「东/南/西/北」这种桌面上看不到的方位（进贡/还贡专属）。
+// 统一短名：牌桌上的玩家名最多显示 5 个字，超出的截掉并加省略号。
+// 收口到一处，名牌/待压提示/结算/积分明细显示一致，不会出现有的长有的短。
+function shortName(name, max = 5) {
+  const s = String(name ?? '');
+  const chars = [...s];
+  return chars.length > max ? chars.slice(0, max).join('') + '…' : s;
+}
+
 function relSeatName(seat) {
   const me = roomState && roomState.mySeat;
   // 参观者没有座位（mySeat=-1），退回绝对方位，别让进贡提示里的名字变空白。
@@ -1721,7 +1729,7 @@ function seatBlock(s, g, rel, pos) {
   // 摊牌已移到桌心四向槽（见 renderPlaySlots），座位下不再重复
   return `<div class="${cls}${active}" data-seat="${s.seat}">
     <div class="avatar">${avatarHtml(s)}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
-    <div class="pname">${esc(s.name || '空位')}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
+    <div class="pname">${esc(shortName(s.name || '空位'))}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
     <div class="pcount">${sub}</div>
   </div>`;
 }
@@ -1777,7 +1785,7 @@ function renderSelfSeat(g) {
   // 头像条：留在底部，只显示身份与张数
   const html = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
     <span class="self-avatar">${me.avatar && !me.isAI ? `<span class="av-emoji">${esc(me.avatar)}</span>` : esc((me.name || '我').slice(0, 1))}</span>
-    <span class="self-name">${esc(me.name || '我')}</span>
+    <span class="self-name">${esc(shortName(me.name || '我'))}</span>
     <span class="self-status">${status}</span>
   </div>`;
   if (box.dataset.sig === html) return;   // 没变就不动 DOM（治闪烁）
@@ -1822,7 +1830,7 @@ function renderWaiting(occupied) {
     let cls = 'seat-pick ' + (POS[s.seat] || '');
     let label = names[s.seat];
     if (s.occupied) {
-      label += ` ${esc(s.name || '')}${s.isAI ? '🤖' : ''}`;
+      label += ` ${esc(shortName(s.name || ''))}${s.isAI ? '🤖' : ''}`;
       cls += isMine ? ' mine' : isPartner ? ' partner' : ' taken';
     } else {
       cls += ' empty';
@@ -1986,16 +1994,16 @@ function renderLastPlay(lp) {
   // 本墩已过牌的人：过牌是对「本墩」的响应，归到桌心本墩信息里，不再各家面前重复显示。
   const passedNames = Object.keys(roomState?.seatPlays || {})
     .filter((s) => roomState.seatPlays[s]?.passed)
-    .map((s) => nameOf(Number(s)));
+    .map((s) => shortName(nameOf(Number(s))));
   const passLine = passedNames.length
     ? `<div class="lp-passed">${esc(passedNames.join('、'))} 不要</div>`
     : '';
-  // 四方城：待压提示居中桌心，两行——第一行「谁 出的 牌型」，第二行「待压」。
-  // 语义分层：谁出的（中性白）· 动作（弱金）· 牌型（金色高亮），一眼分清三者。
-  const html = `<div class="label"><span class="lp-who">${esc(seatName)}</span>` +
-    `<span class="lp-verb">出的</span>` +
-    `<span class="lp-type">${esc(lp.info?.label || '')}</span></div>` +
-    `<div class="lp-hint">待压</div>${passLine}`;
+  // 四方城桌心提示，三行各答一个问题——谁打的 / 打的什么 / 现在该干嘛：
+  // ①「<名字> 出牌」中性叙事；②牌型金色高亮；③「等待压牌」弱提示。层层递进，不挤在一行。
+  const html = `<div class="label"><span class="lp-who">${esc(shortName(seatName))}</span>` +
+    `<span class="lp-verb">出牌</span></div>` +
+    `<div class="lp-type">${esc(lp.info?.label || '')}</div>` +
+    `<div class="lp-hint">等待压牌</div>${passLine}`;
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
 }
 
@@ -2415,7 +2423,7 @@ function showResult(room) {
       const seat = Object.keys(rankOf).find((k) => rankOf[k] === rk);
       if (seat === undefined) return '';
       const sNum = Number(seat);
-      const name = g.seats.find((x) => x.seat === sNum)?.name || '座位' + sNum;
+      const name = shortName(g.seats.find((x) => x.seat === sNum)?.name || '座位' + sNum);
       const isMe = sNum === mySeat;
       const win = isMyTeam(sNum);
       const d = deltaOf[sNum] ?? 0;
@@ -2519,7 +2527,7 @@ function fillResultTotals(mask, room) {
     .map((s) => {
       const v = ms[s.seat];
       if (v === undefined || v === null) return '';
-      return `${esc(s.name)}：${v >= 0 ? '+' : ''}${v} 分`;
+      return `${esc(shortName(s.name))}：${v >= 0 ? '+' : ''}${v} 分`;
     })
     .filter(Boolean);
   let html = '';
