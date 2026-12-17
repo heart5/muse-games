@@ -89,6 +89,7 @@ export function attachWebSocket(server) {
 
     ws.on('close', () => {
       const set = userSockets.get(userId);
+      let lastGone = false;
       if (set) {
         set.delete(ws);
         // 一个用户可开多个标签页：只有最后一条连接断开才取消参观订阅，
@@ -96,6 +97,17 @@ export function attachWebSocket(server) {
         if (set.size === 0) {
           userSockets.delete(userId);
           removeUserFromAllWatchers(userId);
+          lastGone = true;
+        }
+      }
+      // 3B-B3 断线感知：该用户最后一条连接断开时，把其所在房间的座位标为离线并广播。
+      // 只改展示态 connected，不改房间状态、不停定时器（托管仍可打完，避免僵尸封盘房）。
+      if (lastGone) {
+        for (const room of lobby.rooms.values()) {
+          const seat = room.seatOf(userId);
+          if (seat < 0) continue;
+          if (room.seats[seat]) room.seats[seat].connected = false;
+          broadcast(room, { type: 'room_update' });
         }
       }
     });
@@ -283,6 +295,14 @@ function handleMessage(ws, msg) {
       case 'list_rooms':
         send(ws, { type: 'rooms', rooms: lobby.list(ws.userId) });
         break;
+
+      // 3B-B1：按账号定位「我还在进行的对局」，供换设备/清缓存后一键续上。
+      // 只读：不 join、不改状态，只回执房间坐标与进度。
+      case 'my_active_room': {
+        const active = lobby.activeRoomFor(ws.userId);
+        send(ws, { type: 'my_active_room', room: active });
+        break;
+      }
 
       // 列出可选的 AI 引擎（v1/v2/v3），供客户端在创建房间/改设置时展示与选择。
       case 'get_engines':

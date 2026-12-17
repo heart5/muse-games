@@ -313,21 +313,32 @@ function clearSelection() {
 // 「记住当前房间」按账号隔离：同一浏览器换人登录不会串到别人的房间。
 // 老版本存的是裸 room id，读出来发现 key 不匹配就丢弃。
 function roomMemKey(uid) { return `muse_room_${uid}`; }
+// 3B-B2：房间记忆升级 localStorage（跨标签/跨会话），sessionStorage 仅作旧数据迁移读取。
+// 服务端 my_active_room 是跨设备权威来源，本地记忆只用来加速同一浏览器重连。
 function saveRoomMem(rid) {
   try {
     if (!rid || !USER) return;
-    sessionStorage.setItem(roomMemKey(USER.id), rid);
+    localStorage.setItem(roomMemKey(USER.id), rid);
   } catch {}
 }
 function clearRoomMem() {
   try { sessionStorage.removeItem('muse_room'); } catch {}
-  if (USER) { try { sessionStorage.removeItem(roomMemKey(USER.id)); } catch {} }
+  if (USER) {
+    try { localStorage.removeItem(roomMemKey(USER.id)); } catch {}
+    try { sessionStorage.removeItem(roomMemKey(USER.id)); } catch {}
+  }
 }
 function loadRoomMem() {
   // 裸的旧格式 muse_room 不认账号，是串房的根源，直接忽略（并清掉）。
   try { sessionStorage.removeItem('muse_room'); } catch {}
   if (USER) {
-    try { return sessionStorage.getItem(roomMemKey(USER.id)); } catch {}
+    try {
+      const local = localStorage.getItem(roomMemKey(USER.id));
+      if (local) return local;
+      // 迁移：旧 sessionStorage 里有、localStorage 没有则搬过来。
+      const old = sessionStorage.getItem(roomMemKey(USER.id));
+      if (old) { localStorage.setItem(roomMemKey(USER.id), old); return old; }
+    } catch {}
   }
   return null;
 }
@@ -518,6 +529,7 @@ function connectWS() {
     // 参观订阅随连接走：断线时服务端清了订阅，重连后要按当前参观目标重新订阅。
     if (watchingRoomId) sendWS({ type: 'watch_room', roomId: watchingRoomId });
     sendWS({ type: 'list_rooms' });
+    sendWS({ type: 'my_active_room' }); // 3B-B1：按账号查我仍在打的局（换设备续局用）
     sendWS({ type: 'get_engines' });   // O：拉取服务端引擎注册表，替换本地兜底常量
   };
 
@@ -605,6 +617,10 @@ function handleWS(msg) {
       break;
     case 'rooms':
       renderRooms(msg.rooms);
+      break;
+    case 'my_active_room':
+      // 3B-B1/B2：服务端按账号定位我仍在打的局；只在大厅展示续局横幅，不自动跳转。
+      renderResumeBanner(msg.room);
       break;
     case 'engines':
       // O：用服务端注册表刷新引擎列表，避免本地 AI_ENGINES 常量与服务端漂移。
@@ -968,6 +984,31 @@ function formatRoomAge(createdAt) {
   const hour = Math.floor(min / 60);
   if (hour < 24) return `${hour} 小时前`;
   return `${Math.floor(hour / 24)} 天前`;
+}
+
+// 3B-B2：按服务端 my_active_room 回执渲染「继续上次对局」横幅。
+// 只在大厅显示、显式点击才 join（不偷偷跳转）；paused 房设 pendingResumeRoomId，
+// 复用既有「收到该房 room 回执且 status=paused 再发 resume_room」机制避免竞态。
+function renderResumeBanner(room) {
+  const el = $('#resume-banner');
+  if (!el) return;
+  if (!room || !room.id) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const statusText = room.paused ? '已封盘 · 点此继续' :
+    room.status === 'finished' ? '等下一局 · 点此回到牌桌' : '进行中 · 点此续上';
+  const sub = `第 ${room.roundNo ?? '?'} 局 · 打${room.level ?? '?'}${room.pausedAt ? ' · ' + formatRoomAge(room.pausedAt) + '封盘' : ''}`;
+  el.innerHTML = `<div class="rb-info"><div class="rb-title">🃏 继续上次的对局</div>` +
+    `<div class="rb-meta">${statusText} · ${sub}</div></div>` +
+    `<button type="button" id="btn-resume-active">继续</button>`;
+  el.style.display = '';
+  const btn = el.querySelector('#btn-resume-active');
+  if (btn) btn.onclick = () => {
+    const rid = room.id;
+    if (room.paused) pendingResumeRoomId = rid;   // 回执驱动解封
+    currentRoomId = rid;
+    leftRoom = false;
+    saveRoomMem(rid);
+    sendWS({ type: 'join_room', roomId: rid });
+  };
 }
 
 function renderRooms(rooms) {
@@ -1869,7 +1910,9 @@ function seatBlock(s, g, rel, pos) {
   const active = g.currentSeat === s.seat ? ' active' : '';
   const isPartner = rel === 2;
   const done = rank > 0;
-  const cls = ['seat', pos || '', isPartner ? 'partner' : '', done ? 'done' : '']
+  // 3B-B3：真人断线置灰 + 头像角标；AI 不参与在线态。
+  const offline = !!(s.occupied && !s.isAI && s.connected === false);
+  const cls = ['seat', pos || '', isPartner ? 'partner' : '', done ? 'done' : '', offline ? 'offline' : '']
     .filter(Boolean)
     .join(' ');
 
@@ -1888,8 +1931,9 @@ function seatBlock(s, g, rel, pos) {
   // 摊牌已移到桌心四向槽（见 renderPlaySlots），座位下不再重复
   // AI 小图标挪到头像右上角徽标（s.isAI），名牌只留名字，省横向空间。
   const aiBadge = s.isAI ? '<span class="ai-badge" aria-label="AI">🤖</span>' : '';
+  const offlineDot = offline ? '<span class="offline-dot" title="离线"></span>' : '';
   return `<div class="${cls}${active}" data-seat="${s.seat}">
-    <div class="avatar">${avatarHtml(s)}${aiBadge}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
+    <div class="avatar">${avatarHtml(s)}${aiBadge}${offlineDot}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
     <div class="pname">${esc(shortName(s.name || '空位'))}${isPartner ? ' 队友' : ''}</div>
     <div class="pcount">${sub}</div>
   </div>`;

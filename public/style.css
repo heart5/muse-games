@@ -116,6 +116,16 @@ button.big { padding: 15px; font-size: 16px; }
 .panel { display: none; }
 .panel.active { display: block; }
 
+/* 3B-B2：换设备/清缓存后「继续上次对局」续局横幅 */
+.resume-banner {
+  background: linear-gradient(135deg, #1c3327, #16261e);
+  border: 1px solid var(--gold); border-radius: 11px;
+  padding: 12px 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px;
+}
+.resume-banner .rb-info { flex: 1; }
+.resume-banner .rb-title { font-size: 14px; font-weight: 600; color: var(--gold); }
+.resume-banner .rb-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.resume-banner button { background: var(--gold); color: #1a1a1a; padding: 9px 14px; font-size: 13px; font-weight: 600; border-radius: 8px; white-space: nowrap; }
 .room-list { display: flex; flex-direction: column; gap: 9px; }
 .room-item {
   background: #17251f; border: 1px solid #24382d; border-radius: 11px;

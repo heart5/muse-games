@@ -469,6 +469,8 @@ export class Room {
           avatar: s?.avatar ?? null,
           isAI: s?.isAI ?? false,
           occupied: !!s,
+          // 3B-B3 断线感知：无 game 分支也带（房间未开局时同样展示在线态）。
+          connected: s ? s.connected !== false : false,
         })),
         hostId: this.hostId,
         mySeat: this.seatOf(forUserId),
@@ -508,6 +510,8 @@ export class Room {
         avatar: s?.avatar ?? null,
         isAI: s?.isAI,
         occupied: !!s,
+        // 3B-B3 断线感知：AI 恒在线；真人按最近一次连接状态展示。
+        connected: s ? (s.isAI || s.connected !== false) : false,
         cardCount: g.hands[i].length,
         finishRank: g.finishRank[i] ?? null,
       })),
@@ -717,6 +721,28 @@ export class Lobby {
     }
     if (loaded || failed) console.log(`[suspend] 恢复封盘房间 ${loaded} 个，失败 ${failed} 个`);
     return { loaded, failed };
+  }
+
+  // 3B-B1：按账号找「我仍在座且未结束」的房间，供换设备/清缓存后续局。
+  // 只读、零副作用；优先封盘房（paused），其次进行中/结算待开下一局。
+  // 回执轻量坐标 + 进度，前端据此展示「继续上次的对局（第N局·打X）」。
+  activeRoomFor(userId = null) {
+    if (userId == null) return null;
+    // 纯只读：幽灵房清理由 list()/定时 sweep 负责，这里不删改任何房间。
+    const mine = [...this.rooms.values()]
+      .filter((r) => r.seatOf(userId) >= 0 && ['playing', 'finished', 'paused'].includes(r.status))
+      .map((r) => ({
+        id: r.id,
+        status: r.status,
+        level: r.level,
+        roundNo: r.roundNo,
+        paused: r.status === 'paused',
+        pausedAt: r.pausedAt ?? null,
+      }));
+    if (!mine.length) return null;
+    // 封盘房优先恢复；同房多状态理论上不会，取第一个即可。
+    mine.sort((a, b) => (a.paused === b.paused ? 0 : a.paused ? -1 : 1));
+    return mine[0];
   }
 
   list(userId = null) {
