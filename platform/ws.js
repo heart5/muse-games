@@ -5,6 +5,8 @@ import { Lobby, DEFAULT_ROOM_STYLE } from './lobby.js';
 import { avatarChar } from './account.js';
 import { play, PHASE, submitTribute, aiTributeCard, decideWith, decideWithAxes, getEngine, listEngines, normalizeStyle, identify } from '../games/guandan/index.js';
 import { scoreDeltas } from '../games/guandan/scoring.js';
+// Phase 1 块3：可出牌型枚举的权威口径（P-1 锁定文件，只 import 调用不改）。
+import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 import { captureSuggestion, captureHumanAction, cancelCapture } from './style_capture.js';
 import { snapshotDecisionContext, packDecisionContext } from '../games/guandan/decision_context.js';
 import { performance } from 'node:perf_hooks';
@@ -158,13 +160,31 @@ function countWatchedRooms(userId) {
   return n;
 }
 
+// Phase 1 块4：出牌错误的稳定结构化 code。内核 game.js（P-2 锁定）只返回中文文案，
+// 这里做文案→code 映射，不碰内核；前端据此判断「是否保留选中+亮重选」，不再用中文正则。
+// 老客户端忽略 code、只读 message，行为不变；新客户端优先读 code。
+export function errorCode(err) {
+  if (!err) return 'UNKNOWN';
+  if (err === '不是合法牌型') return 'ILLEGAL_PATTERN';
+  if (err === '管不上这手牌') return 'CANNOT_BEAT';
+  if (err === '未选择牌' || err === '有重复的牌' || err === '手牌里没有这张') return 'BAD_CARDS';
+  if (err === '没轮到你' || err === '不在出牌阶段' || err === '你已出完' || err === '你是领出方，不能过') return 'NOT_YOUR_TURN';
+  if (err.includes('进贡') || err.includes('还贡') || err === '你没有这张牌') return 'TRIBUTE_STATE';
+  return 'ROOM_STATE';
+}
+
 // 出牌/不要的单播回执：把客户端带的 seq 原样带回，让前端不用等 15s 兜底。
 // 只对合法整数 seq 回执；缺失/非法则忽略（老客户端不发 seq，保持兼容）。
 function ackAction(ws, msg, action, ok, error) {
   if (!Number.isInteger(msg.seq)) return;
   const ack = { type: 'action_ack', seq: msg.seq, action, ok: !!ok };
-  if (!ok && error) ack.error = error;
+  if (!ok && error) { ack.error = error; ack.code = errorCode(error); }
   send(ws, ack);
+}
+
+// 错误提示：老客户端只读 message；新客户端读 code。两者同发，向后兼容。
+function sendError(ws, message) {
+  send(ws, { type: 'error', message, code: errorCode(message) });
 }
 
 function broadcast(room, obj, filter = null) {
@@ -557,16 +577,16 @@ function handleMessage(ws, msg) {
         // 注意：error 消息仍照发（老客户端靠它提示），ack 是新增的第 4 条路径。
         if (!room || !room.game) {
           ackAction(ws, msg, 'play', false, '房间不存在或牌局未开始');
-          return send(ws, { type: 'error', message: '房间不存在或牌局未开始' });
+          return sendError(ws, '房间不存在或牌局未开始');
         }
         if (room.status === 'paused') {
           ackAction(ws, msg, 'play', false, '牌局已封盘，先恢复再出牌');
-          return send(ws, { type: 'error', message: '牌局已封盘，先恢复再出牌' });
+          return sendError(ws, '牌局已封盘，先恢复再出牌');
         }
         const seat = room.seatOf(ws.userId);
         if (seat < 0) {
           ackAction(ws, msg, 'play', false, '你不在桌上');
-          return send(ws, { type: 'error', message: '你不在桌上' });
+          return sendError(ws, '你不在桌上');
         }
         // 先在 cancel 前取当回合建议快照：cancelTurnTimer 会把 turnSuggestion 清成 null，
         // 若在之后读，captureDecision 的 suggestion 永远为 null（真人的 E4/E5 判据据此失效）。
@@ -585,7 +605,7 @@ function handleMessage(ws, msg) {
         if (!res.ok) {
           logSlowOp('play_cards.reject', __t0, { roomId: msg.roomId, seat, err: res.error });
           ackAction(ws, msg, 'play', false, res.error);
-          return send(ws, { type: 'error', message: res.error });
+          return sendError(ws, res.error);
         }
         cancelTurnTimer(room, seat);   // 出牌成功，取消本回合托管
         captureHumanAction({ roomId: msg.roomId, seat, action: 'play', cards: msg.cards, suggestion: servedSug });
@@ -601,16 +621,16 @@ function handleMessage(ws, msg) {
         touchRoom(room);
         if (!room || !room.game) {
           ackAction(ws, msg, 'pass', false, '房间不存在或牌局未开始');
-          return send(ws, { type: 'error', message: '房间不存在或牌局未开始' });
+          return sendError(ws, '房间不存在或牌局未开始');
         }
         if (room.status === 'paused') {
           ackAction(ws, msg, 'pass', false, '牌局已封盘，先恢复再出牌');
-          return send(ws, { type: 'error', message: '牌局已封盘，先恢复再出牌' });
+          return sendError(ws, '牌局已封盘，先恢复再出牌');
         }
         const seat = room.seatOf(ws.userId);
         if (seat < 0) {
           ackAction(ws, msg, 'pass', false, '你不在桌上');
-          return send(ws, { type: 'error', message: '你不在桌上' });
+          return sendError(ws, '你不在桌上');
         }
         // 同 play 分支：cancel 前取建议快照，避免 captureDecision 拿到 null。
         const servedSug = room.turnSuggestion && room.turnSuggestion.seat === seat ? room.turnSuggestion : null;
@@ -620,7 +640,7 @@ function handleMessage(ws, msg) {
         if (!res.ok) {
           logSlowOp('pass.reject', __t0, { roomId: msg.roomId, seat, err: res.error });
           ackAction(ws, msg, 'pass', false, res.error);
-          return send(ws, { type: 'error', message: res.error });
+          return sendError(ws, res.error);
         }
         cancelTurnTimer(room, seat);   // 不要成功，取消本回合托管
         captureHumanAction({ roomId: msg.roomId, seat, action: 'pass', cards: null, suggestion: servedSug });
@@ -1004,6 +1024,19 @@ export function analyzeFor(game, seat, tier = 3, engineId = 'v1') {
   // （若要讨论「建议也受房间风格影响」，属产品决策，见 L1-3 报告「待总控决策」。）
   const suggestion = decideWith(engineId, game, seat, Number(tier) || 3);
   const counts = [0, 1, 2, 3].map((s) => game.hands[s].length);
+  // Phase 1 块3：服务端权威枚举「本手可出的所有牌型」，只回该座位本人。
+  // 前端据此只读渲染提示/预览，不再自己判 canBeat、不再用中文 label 当主键。
+  // 压缩成 {cards:[id], info:{type,label,power,size,bombLevel}}，避免下发整个牌对象。
+  const playable = enumeratePlays(hand, game.level, prev).map((p) => ({
+    cards: p.cards.map((c) => c.id),
+    info: {
+      type: p.info.type,
+      label: p.info.label,
+      power: p.info.power,
+      size: p.info.size ?? p.cards.length,
+      ...(p.info.bombLevel != null ? { bombLevel: p.info.bombLevel } : {}),
+    },
+  }));
   return {
     seat,
     handCount: hand.length,
@@ -1013,6 +1046,7 @@ export function analyzeFor(game, seat, tier = 3, engineId = 'v1') {
     suggestionInfo: suggestion.cards ? 'ok' : null,
     isLead: !prev,
     prevInfo: prev,
+    playable,
   };
 }
 

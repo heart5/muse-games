@@ -112,33 +112,63 @@ let _inWatchExit = false;  // exitWatch 内部直接切 DOM，防止 showView �
 // 「恢复牌局」待解封的房间 id：点按钮时登记，收到该房间的 room 状态回执后再发
 // resume_room。用于取代原先 join_room + resume_room 几乎同时连发的写法（有竞态）。
 let pendingResumeRoomId = null;
-// 出牌按钮的 pending 锁：点击瞬间置 true 并禁用按钮，任何界面重绘都清回 false。
-// 目的：公网往返 500~1500 ms 期间给出立刻可见的反馈，并挡住连点重复提交。
-let playPending = false;
-let playPendingTimer = null;  // 出牌兜底解锁定时器（防服务端静默丢弃导致按钮卡死）
-let actionSeq = 0;            // 出牌/不要的单调序号，服务端原样回执用于匹配本次请求
-// 当前 pending 出牌的序号：ack 只有 seq 精确匹配才解锁/结算，避免延迟的旧 ack 误清新一手。
-// 由 markPlayPending(seq) 设置，由 clearPlayPending()（五条解锁路径的统一入口）清零。
-let pendingActionSeq = null;
-// 出牌按钮「上锁/解锁」统一走这里：render 重绘、error 分支、action_ack、
-// 15s 兜底、断线清理五条路径保持同一行为，避免文本/disabled 状态不一致。
+// ── Phase 1 块1：微型 store + 操作队列（交互态单一入口）──────────────────
+// 病根（2026-12-17 修复）：旧代码把「按钮重绘」当成出牌成功的主释放点——
+// setButtons() 开头无条件 clearPlayPending()，而任何带 room 的消息都会 renderTable→setButtons。
+// 于是出牌请求后、ack 到达前若服务端先推一条无关 room 广播，就会提前解锁，
+// 15s 兜底与 seq 精确匹配（ackAction 回执）全部失效 → 玩家可连点重复提交。
+// 新纪律：按钮态 与 pending 锁彻底分离。setButtons 只管 display/enabled/text；
+// pending 锁只由操作队列的 4 条明确路径解除：seq 匹配的 ack / error / 15s 超时 / 断线。
+let actionSeq = 0;            // 出牌/不要共用的单调序号，服务端 action_ack 原样回执
+// 当前在途请求 {kind:'play'|'pass', seq}；同一时刻最多一个，串行挡连点。
+// null 表示空闲。play 的 seq 必被 ack 精确匹配；pass 也分配 seq 纳入同一队列。
+let pendingAction = null;
+let pendingActionTimer = null;  // 兜底解锁定时器（防服务端静默丢弃导致按钮卡死）
+const PLAY_TIMEOUT_MS = 15000;
+
+// 出牌按钮「上锁/解锁」的 UI 表现：只由操作队列调用，setButtons 不再碰。
 function setPlayBtn(pending) {
   const b = document.getElementById('btn-play');
   if (!b) return;
   b.disabled = !!pending;
   b.textContent = pending ? '出牌中…' : '出牌';
 }
-// 清掉本次出牌的 pending 锁与计时，不重置 RTT（由调用方决定是否结算）。
-function clearPlayPending() {
-  playPending = false;
-  pendingActionSeq = null;
-  clearTimeout(playPendingTimer);
-  setPlayBtn(false);
+// 队列是否忙碌（供按钮 handler 挡连点/挡在途 pass）。
+function actionBusy() { return pendingAction !== null; }
+
+// 单一上锁入口：分配 seq、置在途请求、锁按钮、起兜底定时器。
+// kind='play' 锁出牌按钮；kind='pass' 只记在途（按钮保持原样，靠二次确认态表现）。
+function beginAction(kind) {
+  const seq = ++actionSeq;
+  pendingAction = { kind, seq };
+  clearTimeout(pendingActionTimer);
+  if (kind === 'play') {
+    setPlayBtn(true);
+    pendingActionTimer = setTimeout(() => {
+      if (!pendingAction || pendingAction.seq !== seq) return;
+      resolveAction(seq, 'timeout');
+      toast('出牌没被确认，可以重试');
+    }, PLAY_TIMEOUT_MS);
+  } else {
+    pendingActionTimer = setTimeout(() => {
+      if (!pendingAction || pendingAction.seq !== seq) return;
+      resolveAction(seq, 'timeout');
+    }, PLAY_TIMEOUT_MS);
+  }
+  return seq;
 }
-function markPlayPending(seq) {
-  playPending = true;
-  pendingActionSeq = Number.isInteger(seq) ? seq : null;
-  setPlayBtn(true);
+
+// 单一解锁入口：只有 seq 精确匹配的在途请求才会被解除，杜绝延迟旧 ack 误清新请求。
+// reason: 'ack' | 'error' | 'timeout' | 'disconnect'。返回被解除的请求（null 表示不匹配/已空闲）。
+function resolveAction(seq, reason) {
+  if (!pendingAction) return null;
+  if (Number.isInteger(seq) && seq !== pendingAction.seq) return null;
+  const done = pendingAction;
+  pendingAction = null;
+  clearTimeout(pendingActionTimer);
+  pendingActionTimer = null;
+  if (done.kind === 'play') setPlayBtn(false);
+  return done;
 }
 // 「不要」二次确认：仅在「已选牌」时启用——防止手滑把一手能压的牌过掉。
 // 未选牌时点一次直接过（熟手零摩擦）。armed 态必须有超时与多点撤销，绝不滞留。
@@ -234,6 +264,14 @@ let _turnSelectAt = 15000;
 let _handOrder = [];            // 手牌 DOM 顺序 → card.id，供托管模拟选中
 let _lastTurnKey = null;        // 轮次签名：推进时清掉旧选中态
 const PLAY_ERROR_RE = /不是合法牌型|管不上这手牌|未选择牌|手牌里没有这张|有重复的牌/;
+// Phase 1 块4：结构化错误码优先。只有「牌本身非法」才保留选中+亮重选；
+// 回合/房间类错误（NOT_YOUR_TURN/ROOM_STATE 等）不该亮重选。
+// code 缺失时回退中文正则，兼容尚未升级的服务端。
+const BAD_CARD_CODES = ['ILLEGAL_PATTERN', 'CANNOT_BEAT', 'BAD_CARDS'];
+function isBadCardsError(code, message) {
+  if (code) return BAD_CARD_CODES.includes(code);
+  return PLAY_ERROR_RE.test(message || '');
+}
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
@@ -500,10 +538,10 @@ function connectWS() {
     _connOkUntil = 0;
     clearTimeout(_connResetTimer);
     updateConnStatus();
-    // B：断线时若有未确认的出牌，立即解锁按钮并提示，避免 15s 内卡死或重连后重复出牌。
-    // 与 error / render / action_ack 共用 clearPlayPending，不引入新锁。
-    if (playPending) {
-      clearPlayPending();
+    // B：断线时若有在途请求，立即解锁并提示，避免 15s 内卡死或重连后重复提交。
+    // Phase 1 块1：走 resolveAction 的 disconnect 路径（不清 seq，直接丢弃在途请求）。
+    const done = resolveAction(null, 'disconnect');
+    if (done?.kind === 'play') {
       playRttStart = 0;
       toast('连接中断，上一手未确认，恢复后请重试');
     }
@@ -523,10 +561,9 @@ function sendWS(obj) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
 }
 // 出牌/不要请求带单调序号，服务端用 action_ack 原样回执，前端据此精确解锁与计 RTT。
-// 传 seq 时用调用方已分配的序号（保证与 markPlayPending 记录的 pendingActionSeq 一致）；
-// 不传则在这里分配（pass 等无 pending 锁的路径）。
+// Phase 1 块1：seq 一律由 beginAction() 分配，sendAction 只透传，杜绝两处分配导致错配。
 function sendAction(obj, seq) {
-  obj.seq = Number.isInteger(seq) ? seq : ++actionSeq;
+  obj.seq = seq;
   sendWS(obj);
   return obj.seq;
 }
@@ -665,22 +702,22 @@ function handleWS(msg) {
       break;
     case 'action_ack': {
       // C：出牌/不要的服务端回执。仅单播给发起者，seq 原样带回。
-      // 必须 seq 精确匹配当前 pending：延迟到达的旧 ack 不得误清新的一手。
-      if (!Number.isInteger(msg.seq) || msg.seq !== pendingActionSeq) break;
-      const ok = msg.ok !== false;
-      const rtt = playRttStart ? Date.now() - playRttStart : 0;
-      clearPlayPending();
-      if (ok && rtt) {
-        // 只有成功才计入往返统计（失败是客户端错误，不代表网络质量）。
-        // 与轮次推进处的结算互斥：那里靠 if (playRttStart) 守卫，这里已置 0 故不会重复。
-        connStat.playRtts.push(rtt);
-        if (connStat.playRtts.length > 30) connStat.playRtts.shift();
-      }
-      playRttStart = 0;
-      if (!ok) {
-        // 拒绝：提示统一由 case 'error' 的 toast(msg.message) 负责（服务端已为所有拒绝路径补发 error），
-        // 这里只保留选中态处理，避免同一句话被提示两次。
-        if (PLAY_ERROR_RE.test(msg.error || '') && selected.size) markBadSelection();
+      // Phase 1 块1：解锁统一走 resolveAction，seq 精确匹配才生效——延迟旧 ack 不得误清新请求。
+      const done = resolveAction(msg.seq, 'ack');
+      if (!done) break;  // 无在途请求或 seq 不匹配：忽略（含老客户端无 seq 的兼容场景）
+      if (done.kind === 'play') {
+        const ok = msg.ok !== false;
+        const rtt = playRttStart ? Date.now() - playRttStart : 0;
+        if (ok && rtt) {
+          // 只有成功才计入往返统计（失败是客户端错误，不代表网络质量）。
+          // 与轮次推进处的结算互斥：那里靠 if (playRttStart) 守卫，这里已置 0 故不会重复。
+          connStat.playRtts.push(rtt);
+          if (connStat.playRtts.length > 30) connStat.playRtts.shift();
+        }
+        playRttStart = 0;
+        // Phase 1 块4：优先用结构化 code 判断「牌本身非法→保留选中+亮重选」；
+        // 老服务端无 code 时回退中文正则，保持兼容。
+        if (!ok && isBadCardsError(msg.code, msg.error) && selected.size) markBadSelection();
       }
       break;
     }
@@ -689,16 +726,14 @@ function handleWS(msg) {
       // 「恢复牌局」失败（房间不存在/已在别处恢复等）：清掉待解封标记，
       // 否则它会一直挂着，下一次进任何房间都可能被误当成待恢复目标。
       pendingResumeRoomId = null;
-      // 出牌被拒（牌点错/管不上）时服务端回 error，但**不会**广播 room，
-      // 所以不会触发 renderTable 那条解锁路径 → 按钮会永远卡在「出牌中…」。
-      // 必须在这里显式解锁。这是 2026-12-07 用户实测的 bug：
-      // 「牌点错了出不去，一直显示出牌中，只能点不要」。
-      if (playPending) {
-        clearPlayPending();
-        playRttStart = 0;  // 这次出牌没成功，不计入往返统计
-      }
-      // 非法牌型/管不上：保留已选牌，亮「重选」，不用从头再点一遍
-      if (PLAY_ERROR_RE.test(msg.message || '') && selected.size) markBadSelection();
+      // 出牌/过牌被拒时服务端回 error，但**不会**广播 room。
+      // Phase 1 块1：解锁统一走 resolveAction，不校验 seq（error 无 seq），清空在途请求。
+      // 这修复了 2026-12-07 用户实测的「牌点错了一直显示出牌中」卡死 bug。
+      const done = resolveAction(null, 'error');
+      if (done?.kind === 'play') playRttStart = 0;  // 出牌失败不计入往返统计
+      // 非法牌型/管不上：保留已选牌，亮「重选」，不用从头再点一遍。
+      // Phase 1 块4：code 优先，中文正则兜底老服务端。
+      if (isBadCardsError(msg.code, msg.message) && selected.size) markBadSelection();
       if (_nextPending?.btn?.isConnected) {
         _nextPending.btn.disabled = false;
         _nextPending.btn.textContent = '重试：开始下一局';
@@ -1280,14 +1315,12 @@ function setButtons(mode, opts = {}) {
 
   const next = $('#btn-next');
 
-  // 每次进入任何模式都先复位文本，避免进贡阶段改过的「确定还贡」残留到出牌阶段
-  play.textContent = '出牌';
+  // 每次进入任何模式都先复位文本，避免进贡阶段改过的「确定还贡」残留到出牌阶段。
+  // Phase 1 块1：重绘只管按钮显示，绝不再碰 pending 锁——解锁只认操作队列的 4 条明确路径。
+  // 若出牌在途（pendingAction.kind==='play'），保留「出牌中…」锁态，别被重绘覆盖回去。
+  play.textContent = pendingAction?.kind === 'play' ? '出牌中…' : '出牌';
   resetPassArm();  // 重绘即撤销上一手残留的过牌确认态
   pass.textContent = '不要';
-  // 任何一次界面重绘都视为「上一手已落地」，解开出牌按钮的 pending 锁。
-  // 这是出牌成功的主释放点（room 广播触发重绘）。失败走 error 分支解锁，
-  // 服务端静默丢弃走 15 秒超时兜底 —— 三条路径保证按钮永不卡死。
-  clearPlayPending();
   if (next) next.textContent = '下一局';
 
   if (mode === 'tribute') {
@@ -1344,7 +1377,8 @@ function setButtons(mode, opts = {}) {
     pass.style.display = '';
     hint.style.display = '';
     if (next) next.style.display = 'none';
-    play.disabled = !opts.isMyTurn;
+    // 出牌在途时强制保持禁用（pending 锁优先于回合态），防止重绘期间连点重复提交。
+    play.disabled = !opts.isMyTurn || pendingAction?.kind === 'play';
     // 领出回合「不要」可点但不能真发 pass（内核规定领出方不能过）：点了给明确提示，
     // 避免禁用按钮点了毫无反应、玩家误以为卡死（2026-12-13 实测反馈）。
     pass.disabled = !opts.isMyTurn;
@@ -1612,8 +1646,64 @@ function renderScoreStrip(g) {
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; el.style.display = ''; }
 }
 
+// ── Phase 1 块2：单一 view-model ─────────────────────────────────
+// 纯函数：输入房间投影 room + 交互态 ui，产出牌桌展示所需的全部语义，零 DOM、零副作用。
+// 目的：把「规则语义/状态判断」从渲染里抽出来收敛到一处；参观视图用同一函数、只是 room 换成
+// {mySeat:-1,myHand:null} 的投影，不再临时篡改全局 roomState（旧反模式）。
+// 挂 window.__tableVM 只为验证，不改变数据流。
+function buildTableVM(room, ui = {}) {
+  if (!room) return null;
+  const mySeat = room.mySeat ?? -1;
+  const isMyTurn = mySeat >= 0 && room.currentSeat === mySeat;
+  const hasLastPlay = !!room.lastPlay;
+  const lp = room.lastPlay || null;
+  // 待压者：从 history 反推「针对当前 lastPlay 这手牌之后」的 pass。
+  // 基准优先用 seq（服务端单调），label 相等仅作老数据兜底——不再把中文文案当主键。
+  const history = Array.isArray(room.history) ? room.history : [];
+  let passedSeats = [];
+  if (lp) {
+    let baseSeq = -1;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const h = history[i];
+      if (h.action !== 'play' || h.seat !== lp.seat) continue;
+      if (typeof h.seq === 'number') { baseSeq = h.seq; break; }
+      if (h.info?.label === lp.info?.label) { baseSeq = i; break; }
+    }
+    if (baseSeq >= 0) {
+      const after = history.filter((h) => h.action === 'pass' && h.seat !== lp.seat &&
+        typeof h.seq === 'number' && h.seq > baseSeq);
+      passedSeats = [...new Set(after.map((h) => h.seat))];
+    } else {
+      passedSeats = Object.keys(room.seatPlays || {})
+        .filter((s) => Number(s) !== lp.seat && room.seatPlays[s]?.passed).map(Number);
+    }
+  }
+  const seats = room.seats || [];
+  const nameOf = (s) => seats.find((x) => x.seat === s)?.name || '玩家';
+  let statusText;
+  if (room.status === 'finished') statusText = room.passed ? '已通关' : '本局结束';
+  else statusText = isMyTurn ? '轮到你出' : '等待他人';
+  return {
+    room, mySeat, isMyTurn, hasLastPlay, statusText,
+    lastPlay: lp,
+    lastPlayView: lp ? {
+      seat: lp.seat,
+      seatName: shortName(nameOf(lp.seat)),
+      typeText: esc(lp.info?.label || '') + (Array.isArray(lp.cards) && lp.cards.length ? ` · ${lp.cards.length}张` : ''),
+      passedNames: passedSeats.map((s) => shortName(nameOf(s))),
+    } : null,
+    buttons: {
+      mode: room.status === 'finished' ? 'finished' : 'playing',
+      isMyTurn, hasLastPlay,
+    },
+  };
+}
+
 function renderTableBody() {
   const g = roomState;
+  // Phase 1 块2：单一 VM 作为牌桌语义源（纯函数产出，供子 render 只读消费）。
+  const vm = buildTableVM(g, { selected, passArmed });
+  window.__tableVM = vm;
   // 顶栏：只留局数，双方级数交给顶栏下方的级数条
   const tl = g.teamLevels || [];
   const lvText = g.roundNo ? `第${g.roundNo}局` : `打${g.level}`;
@@ -1629,8 +1719,8 @@ function renderTableBody() {
   // 四向出牌槽：对家在上方、上家在左、下家在右，全部横排
   renderPlaySlots(g);
 
-  // 桌面上的牌
-  renderLastPlay(g.lastPlay);
+  // 桌面上的牌（Phase 1 块2：renderLastPlay 只读 VM）
+  renderLastPlay(g.lastPlay, vm?.lastPlayView);
   renderMyHand(g.myHand || []);
 
   // 进贡阶段优先于其它状态：手牌仍可点选，确认按钮提交进贡/还贡
@@ -2032,54 +2122,37 @@ function cardSortVal(c) {
   return '23456789'.indexOf(c.rank) >= 0 ? +c.rank : ['10','J','Q','K','A'].indexOf(c.rank) + 10;
 }
 
-// 桌面中央：只作「需要压什么」的紧凑提示，牌面一律画在各家自己面前
-function renderLastPlay(lp) {
+// 桌面中央：只作「需要压什么」的紧凑提示，牌面一律画在各家自己面前。
+// Phase 1 块2：只读 VM 的 lastPlayView，不再自己遍历 roomState/history、不再拿中文 label 当主键。
+// 保留 lp 参数仅为兼容旧调用点；传 vm 时用 view 分支（参观也可复用，不碰全局）。
+function renderLastPlay(lp, vmLastPlayView) {
   const el = $('#last-play');
   if (!el) return;
+  if (vmLastPlayView) {
+    const v = vmLastPlayView;
+    const passLine = v.passedNames.length
+      ? `<div class="lp-passed">${esc(v.passedNames.join('、'))} 不要</div>`
+      : '';
+    const html = `<div class="label"><span class="lp-who" data-lp-seat="${Number(v.seat)}">${esc(v.seatName)}</span>` +
+      `<span class="lp-verb">出牌</span></div>` +
+      `<div class="lp-type">${v.typeText}</div>` +
+      `<div class="lp-hint">等待压牌</div>${passLine}`;
+    if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
+    return;
+  }
   if (!lp) {
     if (el.dataset.sig !== 'wait') { el.dataset.sig = 'wait'; el.innerHTML = '<div class="label">等待出牌</div>'; }
     return;
   }
+  // 兼容兜底（未传 vm 的老调用）：简化展示，不再做 history 反推
   const seats = roomState?.seats || [];
-  const nameOf = (s) => seats.find((x) => x.seat === s)?.name || '玩家';
-  const seatName = nameOf(lp.seat);
-  // 本墩已过牌的人：只列「针对当前 lastPlay 这手牌」的 pass。
-  // 后端 seatPlays 只在整圈走完时清空，压牌后旧 pass 会残留；直接遍历会把转过圈的人也挂上。
-  // 用 history 反推：找到当前 lastPlay 那次 play 的 seq，只统计其后发生的 pass。
-  const history = Array.isArray(roomState?.history) ? roomState.history : [];
-  const label = lp.info?.label || '';
-  let baseSeq = -1;
-  for (let i = history.length - 1; i >= 0; i--) {
-    const h = history[i];
-    if (h.action === 'play' && h.seat === lp.seat && h.info?.label === label) {
-      baseSeq = typeof h.seq === 'number' ? h.seq : i;
-      break;
-    }
-  }
-  let passedSeats;
-  if (baseSeq >= 0) {
-    // 基准之后、针对当前待压牌的过牌人（按 seq 排序去重，排除出牌者本人）
-    const after = history.filter((h) => h.action === 'pass' && h.seat !== lp.seat &&
-      typeof h.seq === 'number' && h.seq > baseSeq);
-    passedSeats = [...new Set(after.map((h) => h.seat))];
-  } else {
-    // 兜底：history 暂缺该 play（极端同步时序）时退回旧口径，至少不漏显示
-    passedSeats = Object.keys(roomState?.seatPlays || {})
-      .filter((s) => Number(s) !== lp.seat && roomState.seatPlays[s]?.passed)
-      .map(Number);
-  }
-  const passedNames = passedSeats.map((s) => shortName(nameOf(s)));
-  const passLine = passedNames.length
-    ? `<div class="lp-passed">${esc(passedNames.join('、'))} 不要</div>`
-    : '';
-  // 四方城桌心提示，三行各答一个问题——谁打的 / 打的什么 / 现在该干嘛：
-  // ①「<名字> 出牌」中性叙事；②牌型金色高亮（带张数）；③「等待压牌」弱提示。层层递进，不挤在一行。
+  const seatName = seats.find((x) => x.seat === lp.seat)?.name || '玩家';
   const lpCount = Array.isArray(lp.cards) ? lp.cards.length : 0;
   const typeText = esc(lp.info?.label || '') + (lpCount ? ` · ${lpCount}张` : '');
   const html = `<div class="label"><span class="lp-who" data-lp-seat="${Number(lp.seat)}">${esc(shortName(seatName))}</span>` +
     `<span class="lp-verb">出牌</span></div>` +
     `<div class="lp-type">${typeText}</div>` +
-    `<div class="lp-hint">等待压牌</div>${passLine}`;
+    `<div class="lp-hint">等待压牌</div>`;
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
 }
 
@@ -2108,22 +2181,12 @@ $('#btn-play').onclick = () => {
     toast('正在重连，稍等一下再出牌…');
     return;
   }
-  // 即时反馈：公网往返实测 500~1500 ms，等回执再变界面会有「按了没反应」的体感。
-  // 先分配 seq，让 pendingActionSeq 与发出的 seq 完全一致（ack 只能在 send 之后到达，无竞态）。
-  const seq = ++actionSeq;
-  markPlayPending(seq);
-  // 记录出牌往返：从这里开始计时，收到 action_ack 或 room 广播推进 history 时结算。
+  // Phase 1 块1：在途请求未结算时挡住连点（ack/error/超时/断线四条路径才会清）。
+  if (actionBusy()) { toast('上一手还在确认中，稍等…', 1500); return; }
+  // 单一上锁入口：分配 seq + 锁按钮 + 15s 兜底定时器，全部收在 beginAction。
+  const seq = beginAction('play');
+  // 记录出牌往返：从这里开始计时，收到匹配的 action_ack 时结算。
   playRttStart = Date.now();
-  // 兜底解锁：正常由 room 广播重绘或 error 分支解锁。但若服务端静默丢弃
-  // （房间中途消失、消息在网络上丢了），两个路径都不会来，按钮会永远卡住。
-  // 15 秒后强制解锁并提示，让玩家能重试（远比卡死只能点「不要」好）。
-  clearTimeout(playPendingTimer);
-  playPendingTimer = setTimeout(() => {
-    if (!playPending) return;
-    clearPlayPending();
-    playRttStart = 0;
-    toast('出牌没被确认，可以重试');
-  }, 15000);
   sendAction({ type: 'play_cards', roomId: roomState.id, cards }, seq);
   // 不清选择：等服务端回执。成功时 room 广播推进 history，由 renderTableBody 的轮次签名清除；
   // 失败（非法牌型/管不上）时 error 分支保留选中并亮「重选」，不用从头再点。
@@ -2148,7 +2211,10 @@ $('#btn-pass').onclick = () => {
     passArmTimer = setTimeout(resetPassArm, PASS_ARM_MS);
     return;
   }
-  sendAction({ type: 'pass', roomId: roomState.id });
+  // Phase 1 块1：pass 也纳入同一操作队列，与出牌串行，避免 ack 语义混杂/连点。
+  if (actionBusy()) { toast('上一手还在确认中，稍等…', 1500); return; }
+  const seq = beginAction('pass');
+  sendAction({ type: 'pass', roomId: roomState.id }, seq);
   resetPassArm();
   clearSelection();
   closeAnalysis();
@@ -2295,6 +2361,12 @@ function renderAnalysis(d) {
     html += `<span class="tag">建议：</span>出 ${d.suggestion.map((c) => (c.isJoker ? c.rank + '王' : c.suit + c.rank)).join(' ')}`;
   } else {
     html += '<span class="tag">建议：</span>这手要不起，建议「不要」';
+  }
+  // Phase 1 块3：可出牌型由服务端权威枚举下发，前端只读展示，不再自己判 canBeat。
+  // 只列出牌型文案 + 张数；具体选牌交互留待 Phase 2。
+  if (Array.isArray(d.playable) && d.playable.length) {
+    const list = d.playable.map((p) => `${esc(p.info?.label || '牌')}${p.info?.size ? `(${p.info.size}张)` : ''}`).join('、');
+    html += `<br><span class="tag">可出牌型（权威）：</span>${list}`;
   }
   el.innerHTML = html;
   $('#analysis').style.display = 'block';

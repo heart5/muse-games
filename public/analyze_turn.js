@@ -2,6 +2,9 @@
 // 为浏览器直接加载，内联了必要的纯判断（identify/canBeat/isWild/isBombInfo
 // 的轻量等价判断），零 import。判据保守，措辞用「疑似」，口径同
 // reports/human-games-systematic-scan-1211.md。Node 端权威实现见内核模块。
+// ⚠️ Phase 1 块3 定性：本文件仅供「复盘逐手分析」展示，其内联规则判断是保守近似，
+// **不参与任何出牌合法性判定**。对局中的权威可出牌型由服务端 analyze 下发的 playable 提供
+// （前端只读）；本副本不得被对局主流程调用，避免语义漂移影响玩家。
 
 const RANK_ORDER = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 
