@@ -1886,9 +1886,11 @@ function seatBlock(s, g, rel, pos) {
   }
 
   // 摊牌已移到桌心四向槽（见 renderPlaySlots），座位下不再重复
+  // AI 小图标挪到头像右上角徽标（s.isAI），名牌只留名字，省横向空间。
+  const aiBadge = s.isAI ? '<span class="ai-badge" aria-label="AI">🤖</span>' : '';
   return `<div class="${cls}${active}" data-seat="${s.seat}">
-    <div class="avatar">${avatarHtml(s)}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
-    <div class="pname">${esc(shortName(s.name || '空位'))}${s.isAI ? ' 🤖' : ''}${isPartner ? ' 队友' : ''}</div>
+    <div class="avatar">${avatarHtml(s)}${aiBadge}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
+    <div class="pname">${esc(shortName(s.name || '空位'))}${isPartner ? ' 队友' : ''}</div>
     <div class="pcount">${sub}</div>
   </div>`;
 }
@@ -2466,9 +2468,15 @@ function renderAnalysis(d) {
 const DECK_RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const CC_RANK_LABEL = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 function ccRankText(r) { return CC_RANK_LABEL[r] || String(r); }
+// rank 归一化：整副牌用数字(11/12/13/14)，真实牌对象用字符串('J'/'Q'/'K'/'A')。
+// 减法两侧必须走同一把钥匙，否则 played/hand 减不掉（原 bug：K-♠ 永远匹配不上 13-♠）。
+function ccRankNum(rank) {
+  const s = String(rank).toUpperCase();
+  return ({ J: 11, Q: 12, K: 13, A: 14 })[s] ?? (Number(s) || 0);
+}
 function cardKey(c) {
   if (c.isJoker) return c.isBig ? 'BJ' : 'SJ';
-  return `${c.rank}-${c.suit}`;
+  return `${ccRankNum(c.rank)}-${c.suit}`;
 }
 function renderCardCounter() {
   const box = $('#card-counter');
