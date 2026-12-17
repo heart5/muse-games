@@ -1674,7 +1674,7 @@ function renderPlaySlots(g) {
   const me = g.mySeat ?? -1;
   if (me < 0) {
     for (const id of ['#play-top', '#play-left-slot', '#play-right-slot']) {
-      const el = $(id); if (el) { el.dataset.sig = ''; el.innerHTML = ''; }
+      const el = $(id); if (el) { el.dataset.sig = ''; el.innerHTML = ''; el.classList.remove('is-source'); }
     }
     return;
   }
@@ -1698,6 +1698,11 @@ function renderPlaySlots(g) {
     if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
     el.classList.toggle('finished', !!p && !!g.finishRank?.[seat] && !!html);
     el.classList.toggle('reveal', !!(reveal && reveal.length));
+    // 待压来源槽：当前 lastPlay 是谁出的，就在他面前那个槽加金边角标，
+    // 与桌心三行叙事呼应，玩家一眼定位「要压谁的牌」。不用新节点，只加修饰类；
+    // 摊牌(finished/reveal) 与空槽不加，避免误导。
+    const isSource = seat != null && g.lastPlay && seat === g.lastPlay.seat && !!(p && p.cards && p.cards.length) && !(reveal && reveal.length);
+    el.classList.toggle('is-source', !!isSource);
   }
 }
 
@@ -2042,10 +2047,12 @@ function renderLastPlay(lp) {
     ? `<div class="lp-passed">${esc(passedNames.join('、'))} 不要</div>`
     : '';
   // 四方城桌心提示，三行各答一个问题——谁打的 / 打的什么 / 现在该干嘛：
-  // ①「<名字> 出牌」中性叙事；②牌型金色高亮；③「等待压牌」弱提示。层层递进，不挤在一行。
-  const html = `<div class="label"><span class="lp-who">${esc(shortName(seatName))}</span>` +
+  // ①「<名字> 出牌」中性叙事；②牌型金色高亮（带张数）；③「等待压牌」弱提示。层层递进，不挤在一行。
+  const lpCount = Array.isArray(lp.cards) ? lp.cards.length : 0;
+  const typeText = esc(lp.info?.label || '') + (lpCount ? ` · ${lpCount}张` : '');
+  const html = `<div class="label"><span class="lp-who" data-lp-seat="${Number(lp.seat)}">${esc(shortName(seatName))}</span>` +
     `<span class="lp-verb">出牌</span></div>` +
-    `<div class="lp-type">${esc(lp.info?.label || '')}</div>` +
+    `<div class="lp-type">${typeText}</div>` +
     `<div class="lp-hint">等待压牌</div>${passLine}`;
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
 }

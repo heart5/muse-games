@@ -430,6 +430,15 @@
   color: var(--muted);
   padding: 2px 0;
 }
+/* 待压来源槽：要压的那家面前牌加金色光晕，一眼定位「压谁」。
+   只加 outline/发光，不改字号、行高、位置——横屏 34px 高度也不溢出。 */
+.play-top.is-source .mini,
+.play-left-slot.is-source .mini,
+.play-right-slot.is-source .mini {
+  outline: 1.5px solid rgba(244, 217, 138, .9);
+  outline-offset: 1px;
+  box-shadow: 0 0 9px rgba(232, 184, 75, .55);
+}
 /* ── 中央提示：待压信息，待在桌心下方。固定槽高，出现与否都不挪动出牌槽 ── */
 .center {
   height: 34px;
