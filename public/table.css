@@ -229,7 +229,7 @@
   height: 104px;        /* 三行提示 + 过牌行固定槽高；过牌行上移后留呼吸距，不压下方我出的牌 */
 }
 #last-play { width: 100%; height: 100%; text-align: center; }
-/* 四行各自绝对定位、行高固定：①谁出牌 top:0 ②牌型 top:24 ③等待压牌 top:50 ④过牌 top:70。
+/* 四行各自绝对定位、行高固定：①谁出牌 top:0 ②牌型 top:24 ③等待压牌 top:50 ④过牌 top:68。
    过牌行上移，底边 ~82px 正好贴住下方我出的牌槽(top:82)，不压牌面；出现/消失都不挪前三行（防扇动）。 */
 #last-play > .label,
 #last-play > .lp-placeholder {
@@ -243,7 +243,7 @@
   font-size: 11px; color: var(--muted);
 }
 #last-play > .lp-passed {
-  position: absolute; top: 70px; left: 0; right: 0;
+  position: absolute; top: 68px; left: 0; right: 0;
 }
 
 /* 贵州酱酒品牌水印：印在牌桌中央，像赌场桌面烫金标。
@@ -1414,7 +1414,7 @@
   .table-anchor .center { top: 0; height: 62px; width: 180px; }
   #last-play > .lp-type  { top: 16px; }
   #last-play > .lp-hint  { top: 34px; font-size: 10px; }
-  #last-play > .lp-passed { top: 42px; }
+  #last-play > .lp-passed { top: 40px; }
   .last-play { flex-wrap: wrap; }
 
   /* 对手区压扁 */
