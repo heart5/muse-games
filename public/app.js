@@ -2831,32 +2831,33 @@ function showResult(room) {
 
   const mask = document.createElement('div');
   mask.className = 'result-mask';
-  const legend = `<div class="result-legend"><button class="result-rules-link" type="button">查看规则 ›</button></div>`;
+  // 查看规则已从浮层移除：顶栏常驻「?」已提供同一入口，浮层内重复且占高。
+  // 次要按钮「先看看牌桌」「复盘本局」并排一行，省一整行高度。
+  const minorBtns = `<div class="result-minor">
+      <button class="result-close ghost-link">先看看牌桌</button>
+      ${g.matchId ? '<button class="result-replay ghost-link">复盘本局 ›</button>' : ''}
+    </div>`;
   if (passed) {
     mask.innerHTML = `<div class="result-card">
       <h2>🏆 通关！</h2>
       <div class="rsub">${myTeam === winTeam ? '你们' : '对方'}过 A 通关，本场到此结束</div>
       ${rows}
-      ${legend}
       <div class="result-total"></div>
       <div class="result-streak"></div>
       ${teamLine}
       <button class="result-next">再来一场（重新从 2 打起）</button>
-      <button class="result-close ghost-link">先看看牌桌</button>
-      ${g.matchId ? '<button class="result-replay ghost-link">复盘本局 ›</button>' : ''}
+      ${minorBtns}
     </div>`;
   } else {
     mask.innerHTML = `<div class="result-card">
       <h2>${title}</h2>
       <div class="rsub">${sub}</div>
       ${rows}
-      ${legend}
       <div class="result-total"></div>
       <div class="result-streak"></div>
       ${teamLine}
       <button class="result-next">开始下一局 · 打${ownerOfNext(g)}${nextLv}</button>
-      <button class="result-close ghost-link">先看看牌桌</button>
-      ${g.matchId ? '<button class="result-replay ghost-link">复盘本局 ›</button>' : ''}
+      ${minorBtns}
     </div>`;
   }
 
@@ -2870,9 +2871,6 @@ function showResult(room) {
     if (mid) openReplay(mid);
     else toast('本局暂无复盘记录');
   };
-  mask.querySelector('.result-rules-link')?.addEventListener('click', () => {
-    window.openAccount?.('rules');
-  });
   const nextBtn = mask.querySelector('.result-next');
   if (nextBtn) {
     const retryText = passed ? '重试：再来一场' : '重试：开始下一局';

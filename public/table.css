@@ -714,30 +714,30 @@
   background: #16302a;
   border: 1px solid #2f5548;
   border-radius: 16px;
-  padding: 22px 20px;
+  padding: 16px 18px;
   width: 100%;
   max-width: 340px;
   text-align: center;
 }
 .result-card h2 {
-  font-size: 20px;
+  font-size: 19px;
   color: var(--gold);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 .result-card .rsub {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--muted);
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 .result-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 9px;
+  padding: 6px 11px;
   background: #1c3a32;
-  border-radius: 9px;
-  margin-bottom: 7px;
-  font-size: 14px;
+  border-radius: 8px;
+  margin-bottom: 5px;
+  font-size: 13.5px;
 }
 .result-row.win { background: #1f4630; border: 1px solid #3d7a5c; }
 .result-row .rk {
@@ -756,76 +756,67 @@
 }
 .result-row .rs.plus { color: #4ade80; }
 .result-row .rs.minus { color: #f87171; }
-.result-legend {
-  font-size: 11px;
-  color: var(--muted);
-  margin: 4px 0 12px;
-  text-align: center;
-  opacity: .85;
-}
-.result-rules-link {
-  background: none;
-  border: none;
-  padding: 2px 4px;
-  color: var(--gold);
-  font-size: 12px;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.result-rules-link:hover { opacity: .8; }
 .result-total {
-  margin: 2px 0 12px;
-  padding: 10px 12px;
+  margin: 8px 0 0;
+  padding: 7px 10px;
   background: rgba(0,0,0,.18);
-  border-radius: 9px;
+  border-radius: 8px;
   text-align: left;
-  font-size: 13px;
+  font-size: 12px;
 }
 .result-total:empty { display: none; }
 .result-total-title {
   color: var(--gold);
   font-weight: 700;
-  font-size: 12px;
-  margin-bottom: 6px;
+  font-size: 11.5px;
+  margin-bottom: 3px;
 }
 .result-total-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 8px;
+  gap: 1px 8px;
 }
 .result-total-item {
   color: var(--muted);
-  line-height: 1.6;
+  line-height: 1.45;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .result-total-item b { color: var(--text); font-weight: 600; }
-/* 第三阶段 3C-1：连胜战报（结算浮层，纯荣誉展示） */
+/* 第三阶段 3C-1：连胜战报（结算浮层，纯荣誉展示）——压成一行小字 */
 .result-streak:empty { display: none; }
 .streak-badge {
-  margin: 0 0 12px;
-  padding: 9px 12px;
+  margin: 8px 0 0;
+  padding: 6px 10px;
   border: 1px solid rgba(255,170,60,.35);
   background: linear-gradient(90deg, rgba(255,140,40,.14), rgba(255,170,60,.04));
-  border-radius: 9px;
+  border-radius: 8px;
   color: #ffcf8a;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.4;
   text-align: left;
 }
-.streak-badge b { color: #fff; font-size: 16px; }
+.streak-badge b { color: #fff; font-size: 14px; }
 .streak-badge em { color: #ff7a45; font-style: normal; font-weight: 700; margin-left: 4px; }
+
+/* 次要按钮并排一行（先看看牌桌 / 复盘本局） */
+.result-minor {
+  display: flex;
+  gap: 8px;
+  margin-top: 9px;
+}
+.result-minor .ghost-link { margin-top: 0; flex: 1; min-width: 0; }
 .result-close {
-  margin-top: 14px;
+  margin-top: 0;
   width: 100%;
-  padding: 12px;
-  background: var(--green);
-  color: #fff;
+  padding: 10px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid #2f5548;
   border-radius: 10px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -971,15 +962,15 @@
   display: flex;
   gap: 8px;
   justify-content: center;
-  margin: 12px 0 4px;
-  font-size: 12.5px;
+  margin: 8px 0 0;
+  font-size: 12px;
   color: var(--muted);
   flex-wrap: wrap;
 }
 .result-teams span {
   background: #1c3a32;
   border-radius: 6px;
-  padding: 4px 9px;
+  padding: 3px 9px;
 }
 .result-teams .tw {
   background: #1f4630;
@@ -988,9 +979,9 @@
 }
 .result-teams .rmy { background: transparent; color: #7fd4a8; }
 .result-next {
-  margin-top: 14px;
+  margin-top: 10px;
   width: 100%;
-  padding: 13px;
+  padding: 11px;
   background: var(--green);
   color: #fff;
   border-radius: 10px;
