@@ -1948,7 +1948,8 @@ function renderSeats(g) {
   }
 }
 
-// 座位头像内容：真人用账户表情，AI 退回昵称首字；带 AI/离线/名次角标。
+// 座位头像内容：真人用账户表情，AI 退回昵称首字；带 AI/离线角标。
+// 名次不再用角标盖住头像——下方 rank-tag（头游/二游/三游/末游）已表达名次。
 function seatAvatarHtml(s, rank) {
   let inner;
   if (s && s.avatar && !s.isAI) inner = `<span class="av-emoji">${esc(s.avatar)}</span>`;
@@ -1956,7 +1957,7 @@ function seatAvatarHtml(s, rank) {
   const aiBadge = s.isAI ? '<span class="ai-badge" aria-label="AI">🤖</span>' : '';
   const offline = !!(s.occupied && !s.isAI && s.connected === false);
   const offlineDot = offline ? '<span class="offline-dot" title="离线"></span>' : '';
-  return inner + aiBadge + offlineDot + (rank ? `<span class="rank-badge">${rank}</span>` : '');
+  return inner + aiBadge + offlineDot;
 }
 
 // 座位下方的张数/名次文案（出牌时唯一会变的部分）
@@ -2001,7 +2002,7 @@ function seatBlock(s, g, rel, pos) {
   const aiBadge = s.isAI ? '<span class="ai-badge" aria-label="AI">🤖</span>' : '';
   const offlineDot = offline ? '<span class="offline-dot" title="离线"></span>' : '';
   return `<div class="${cls}${active}" data-seat="${s.seat}">
-    <div class="avatar">${avatarHtml(s)}${aiBadge}${offlineDot}${done ? `<span class="rank-badge">${rank}</span>` : ''}</div>
+    <div class="avatar">${avatarHtml(s)}${aiBadge}${offlineDot}</div>
     <div class="pname">${esc(shortName(s.name || '空位'))}${isPartner ? ' 队友' : ''}</div>
     <div class="pcount">${sub}</div>
   </div>`;
