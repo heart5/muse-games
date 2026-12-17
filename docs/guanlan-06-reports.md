@@ -80,6 +80,7 @@
 
 | 文档 | 覆盖范围 | 要点 |
 |---|---|---|
+| `reports/phase3b-resume-enhance-1217.md` | 前端 Phase 3B 断点续局增强 | 补齐三场景：B1 服务端 my_active_room 按账号定位在座未结束房（封盘优先）；B2 记忆升级 localStorage + 大厅「继续上次对局」横幅（显式点击 join、paused 复用回执驱动解封）；B3 断线置 connected=false 广播 + 前端离线灰点。不做全员离线自动封盘（避免僵尸封盘房）。单测 287/287 + 真机 + 23/23；HEAD `bc49473` |
 | `reports/phase3a-result-replay-1217.md` | 前端 Phase 3A 结算三分流 | 第3期第一梯队：两路调研发现历史复盘已完整可用，仅缺结算页一键复盘入口；publicState 两分支下发 matchId + 结算浮层（通关/未通关）加「复盘本局」复用 openReplay；单测 283/283 + 真机 + 生产 23/23；HEAD `385023a` |
 | `reports/frontend-roadmap-1217.md` | **前端五期全局排期（单一来源）** | 据会话 seq 4515 原始提案回填：原则「先观测防误触→架构地基→手感→体系→可选」、五期内容/依赖/工期/风险；状态：第 0/1/2 期已上线、第 3 期（对局体系）与第 4 期（可选增强）未启动；第 3 期依赖（埋点+状态机）已就绪可立项 |
 | `reports/phase1-frontend-architecture-plan-1217.md` | 前端 Phase 1 架构地基 | 四块：操作队列+微型store（修 room 广播提前解锁连点竞态）、view-model 收敛（过牌人按 seq 匹配）、规则单一出口（服务端下发权威 playable）、错误码结构化；双路调研坐实「文案本就服务端单一源、真正病根是解锁竞态+label 当主键」；用户确认四块全做；已部署 `e877d83`（23/23） |
