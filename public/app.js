@@ -595,8 +595,10 @@ function handleWS(msg) {
     renderWatchTable();
     return;
   }
-  // 任何携带 room 状态的消息都刷新牌桌（但已主动离开时不再接管视图）
-  if (msg.room && !leftRoom) {
+  // 任何携带「完整房间状态」的消息都刷新牌桌（但已主动离开时不再接管视图）。
+  // my_active_room 只带轻量坐标（无 seats/hand），必须排除，否则 renderTable 会因
+  // 缺少 seats 崩溃，且把续局横幅数据误当成牌桌状态（2026-12-18 实测：刷新后恢复牌局异常）。
+  if (msg.room && !leftRoom && msg.type !== 'my_active_room') {
     roomState = msg.room;
     // 「恢复牌局」的第二步：确认人已经进了目标房间，再发解封。
     // 用回执驱动而非连发，避免 join/resume 竞态（见 renderRooms 里的说明）。
@@ -1884,7 +1886,7 @@ function renderPlaySlots(g) {
 // 现在头像/名牌节点只在座位身份变化时重建；出牌只改 .pcount 文字与 class，DOM 节点不动。
 function renderSeats(g) {
   const box = document.querySelector('.seats');
-  if (!box) return;
+  if (!box || !Array.isArray(g?.seats)) return;   // 轻量 room（如 my_active_room）无 seats，跳过
   const me = g.mySeat;
   const relOf = (seat) => (me >= 0 ? ((seat - me + 4) % 4) : seat);
 
