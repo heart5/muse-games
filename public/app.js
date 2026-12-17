@@ -1990,11 +1990,12 @@ function renderLastPlay(lp) {
   const passLine = passedNames.length
     ? `<div class="lp-passed">${esc(passedNames.join('、'))} 不要</div>`
     : '';
-  // 语义分层：谁出的（中性白）· 动作（弱金）· 牌型（金色高亮），一眼分清三者
+  // 四方城：待压提示居中桌心，两行——第一行「谁 出的 牌型」，第二行「待压」。
+  // 语义分层：谁出的（中性白）· 动作（弱金）· 牌型（金色高亮），一眼分清三者。
   const html = `<div class="label"><span class="lp-who">${esc(seatName)}</span>` +
     `<span class="lp-verb">出的</span>` +
-    `<span class="lp-type">${esc(lp.info?.label || '')}</span>` +
-    `<span class="lp-hint">· 待压</span></div>${passLine}`;
+    `<span class="lp-type">${esc(lp.info?.label || '')}</span></div>` +
+    `<div class="lp-hint">待压</div>${passLine}`;
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
 }
 
