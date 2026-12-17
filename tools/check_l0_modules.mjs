@@ -34,10 +34,10 @@ ck('inferDealer 进贡方', inferDealer(acts) === 2);
 ck('inferDealer 无进贡', inferDealer([{ action: 'play', seat: 3 }]) === 3);
 
 // 2) identify 全绿（子进程）。基线随测试数量同步：2026-12-10 顺序无关 +6 → 64，
-//    王对三带对规则补正 +3 → 67/67。
+//    王对三带对规则补正 +3 → 67，2026-12-17 歧义牌型 alts 回归 +1 → 68/68。
 const t = spawnSync(process.execPath, ['--test', 'games/guandan/identify.test.js'], { cwd: ROOT, encoding: 'utf8' });
 const pass = t.stdout.match(/^ℹ pass (\d+)$/m);
-ck('identify.test.js 67/67', t.status === 0 && pass && Number(pass[1]) === 67);
+ck('identify.test.js 68/68', t.status === 0 && pass && Number(pass[1]) === 68);
 
 // 3) P2 能力契约
 ck('TIER_CAPABILITIES 1-5', Object.keys(TIER_CAPABILITIES).length === 5 && TIER_CAPABILITIES[5].belief === true);

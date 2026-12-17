@@ -216,11 +216,16 @@ export function play(game, seat, cards, action = 'play') {
   if (!cards.every((c) => handById.has(c.id))) return { ok: false, error: '手牌里没有这张' };
   const realCards = cards.map((c) => handById.get(c.id));
 
-  const info = identify(realCards, game.level);
+  let info = identify(realCards, game.level);
   if (!info) return { ok: false, error: '不是合法牌型' };
   const prevInfo = game.lastPlay ? game.lastPlay.info : null;
   if (prevInfo && !canBeat(info, prevInfo)) {
-    return { ok: false, error: '管不上这手牌' };
+    // 歧义牌型（如 88 99 + 2 百搭 = 778899 三连对 或 888999 钢板）：
+    // identify 主牌型按惯例判三连对，但若某个候选牌型能压过上一手，按该候选成立。
+    // 找到后替换 info，使 lastPlay/history/桌心提示都按实际生效的牌型记录。
+    const alt = (info.alts || []).find((a) => canBeat(a, prevInfo));
+    if (alt) info = alt;
+    else return { ok: false, error: '管不上这手牌' };
   }
 
   // 执行（lastPlay/history/seatPlays 一律存真实牌对象）

@@ -16,8 +16,8 @@
     "games/guandan/identify.js": {
       "level": "P-2",
       "role": "牌型识别（67/67 门禁）",
-      "sha256": "5e3b317baa958e3558194789dc4f36ea295b8a456b407bcd9a4650dc2f44ac7a",
-      "note": "2026-12-15 B1-B4 硬错修复：级牌炸按级牌值、炸弹张数优先、连对百搭补新对/拒王、钢板拒 joker；identify.test.js 仍 67/67，新增回归在 l0rules_identify.test.js。"
+      "sha256": "73933ea7f9d9dbf5c06f17aac97679f41453abbc9a7d1f7deab7364ddffdbbf3",
+      "note": "2026-12-17：歧义牌型（2连续点数各2张+2百搭）主牌型仍按惯例判三连对，附加 alts 钢板候选供出牌校验结合上一手选用；原 67 口径不变，新增 identify.test 回归。"
     },
     "games/guandan/actions.js": {
       "level": "P-2",
@@ -37,8 +37,8 @@
     "games/guandan/game.js": {
       "level": "P-2",
       "role": "对局状态机（规则层核心）",
-      "sha256": "b60dbcf95eb129a89aa11d0f8a986dc9976b7e7f9e5176f7b16cf48cf495824b",
-      "note": "2026-12-15 B5/B6：还贡透传 t.given 做大小校验；play() 按 id 回查真实牌对象识别/记史。"
+      "sha256": "404952c52874dcfc0b2a58d13b6d03cbc869d616d257a917783503968af72542",
+      "note": "2026-12-17：play() 主牌型压不过时查 info.alts 候选（歧义牌型按能否压制上一手选用），命中则替换 info 记入 lastPlay/history。"
     },
     "games/guandan/tribute.js": {
       "level": "P-2",

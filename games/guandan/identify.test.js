@@ -326,6 +326,24 @@ test('钢板不连续不成立 555777', () => {
   assert.equal(r, null);
 });
 
+// 歧义牌型：2 连续点数各 2 张 + 2 百搭 → 主牌型三连对，钢板作为候选附在 alts。
+// 出牌校验（game.js）结合上一手选择能压制的候选：压钢板时应按 888999 钢板成立。
+test('钢板歧义 88 99 + 2百搭：主牌型三连对，alts 含钢板 888999', () => {
+  const r = identify([
+    card('♠', '8', 0), card('♣', '8', 0),
+    card('♦', '9', 0), card('♠', '9', 0),
+    card('♥', '2', 0), card('♥', '2', 1),
+  ], '2');
+  assert.equal(r.type, 'consecutive_pairs');
+  const plateAlt = (r.alts || []).find((a) => a.type === 'plate');
+  assert.ok(plateAlt, '应附钢板候选');
+  assert.equal(plateAlt.power, 9);
+  // 钢板候选能压 333444（power=4）钢板
+  assert.equal(canBeat(plateAlt, { type: 'plate', power: 4, size: 6 }), true);
+  // 三连对主牌型压不过钢板（牌型不同）
+  assert.equal(canBeat(r, { type: 'plate', power: 4, size: 6 }), false);
+});
+
 // ── 顺子 A 高低 ──
 test('10JQKA 成立，A 当大', () => {
   const r = identify([

@@ -58,16 +58,24 @@ export function identify(cards, level) {
     if (st) return st;
   }
 
-  if (n === 6) {
-    const cp = detectConsecutivePairs(cards, level);
-    if (cp) return cp;
+  // 钢板：3 的倍数且 ≥6 张（2 连=6、3 连=9、4 连=12）
+  let plate = null;
+  if (n >= 6 && n % 3 === 0) {
+    plate = detectPlate(cards, level);
   }
 
-  // 钢板：3 的倍数且 ≥6 张（2 连=6、3 连=9、4 连=12）
-  if (n >= 6 && n % 3 === 0) {
-    const pl = detectPlate(cards, level);
-    if (pl) return pl;
+  if (n === 6) {
+    const cp = detectConsecutivePairs(cards, level);
+    if (cp) {
+      // 歧义牌型：6 张「2 连续点数各 2 张 + 2 百搭」既可组成三连对(如 88 99 + 2百搭→778899)，
+      // 也可组成钢板(888999)。主牌型仍按惯例判三连对（保持 AI/分析/回放口径不变），
+      // 但把钢板作为候选附在 alts 里，由出牌校验结合上一手判断能否压制（见 game.js）。
+      if (plate && plate.type !== cp.type) cp.alts = [plate];
+      return cp;
+    }
   }
+
+  if (plate) return plate;
 
   return null;
 }
