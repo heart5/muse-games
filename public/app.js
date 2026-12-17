@@ -251,6 +251,10 @@ let replayStep = 0;
 let replayPlaying = false, replaySpeed = 900, replayTimer = null;
 let _lastAnalyzedHand = null;
 let _analysisShown = false;
+// Phase 2：缓存最近一次 analysis 下发的权威可出牌型与建议，供实时预览 / 点选 / 定位复用。
+// 数据只来自服务端 analyzeFor，前端不做任何合法性判定。
+let _lastPlayable = [];
+let _lastSuggestion = [];
 // 真人回合倒计时托管：15 秒模拟选中建议牌、20 秒服务端自动出牌
 let _turnDeadline = null;       // 绝对截止时刻（ms）
 let _turnAction = null;         // 'play' | 'pass'
@@ -300,6 +304,7 @@ function clearSelection() {
   clearBadSelection();
   resetPassArm();  // 改选/清选中视为撤销过牌意图
   document.querySelectorAll('#myhand .card.selected').forEach((n) => n.classList.remove('selected'));
+  refreshPreview();
 }
 
 // 「记住当前房间」按账号隔离：同一浏览器换人登录不会串到别人的房间。
@@ -1722,6 +1727,7 @@ function renderTableBody() {
   // 桌面上的牌（Phase 1 块2：renderLastPlay 只读 VM）
   renderLastPlay(g.lastPlay, vm?.lastPlayView);
   renderMyHand(g.myHand || []);
+  renderCardCounter();  // Phase 2：记牌器随手牌/历史刷新（只读 roomState，不改全局）
 
   // 进贡阶段优先于其它状态：手牌仍可点选，确认按钮提交进贡/还贡
   const tributeKind = renderTribute(g);
@@ -1766,6 +1772,8 @@ function renderTableBody() {
   const turnKey = g.roundNo + ':' + g.history?.length;
   if (_lastTurnKey !== turnKey) {
     _lastTurnKey = turnKey;
+    _lastPlayable = [];  // Phase 2：换手即丢弃上一手权威牌型/建议，避免预览串手
+    _lastSuggestion = [];
     resetPassArm();  // 换手即撤销过牌确认态（与改选、托管一致）
     // 出牌往返结算：轮次真正推进了，说明这次出牌已经被服务端接受并广播回来。
     if (playRttStart) {
@@ -2019,7 +2027,7 @@ function cardHTML(c, idx, clickable) {
   // 大小王：贵州酱酒徽标做牌面，大王金框 / 小王银框，下方留小字标识
   if (c.isJoker) {
     const big = c.isBig ? 'big' : 'small';
-    return `<div class="card joker ${big}" data-idx="${idx}">
+    return `<div class="card joker ${big}" data-idx="${idx}" data-card-id="${esc(c.id)}">
       <span class="j-logo"></span>
       <span class="j-label">${c.isBig ? '大王' : '小王'}</span>
     </div>`;
@@ -2033,7 +2041,7 @@ function cardHTML(c, idx, clickable) {
   // 只在底部放牌角——叠列露出底部；不重复放顶部，避免杂乱。
   const corner = `<span class="rk${String(c.rank).length > 1 ? ' w2' : ''}">${c.rank}</span><span class="suit">${c.suit}</span>`;
   const mark = isLevel ? `<span class="lvmark">${isWild ? '百搭' : '级'}</span>` : '';
-  return `<div class="${cls}" data-idx="${idx}">
+  return `<div class="${cls}" data-idx="${idx}" data-card-id="${esc(c.id)}">
     <span class="pip"></span>
     ${mark}
     <span class="corner">${corner}</span>
@@ -2107,6 +2115,7 @@ function renderMyHand(hand) {
         selected.add(card.id);
         node.classList.add('selected');
       }
+      refreshPreview();  // Phase 2：选牌变化实时刷新牌型预览（只读权威 playable）
       // 手动点牌 = 玩家在线：取消本回合托管（本地立即停 + 服务端同步取消）
       if (_turnDeadline) {
         stopTurnTimer();
@@ -2114,6 +2123,25 @@ function renderMyHand(hand) {
       }
     };
   });
+}
+
+// Phase 2：把一组牌 id 设为当前选中并点亮对应手牌节点（统一入口，三处复用）。
+// 用于「可出牌型点选」「提示定位」「托管模拟选中」，避免三份重复实现。
+// ids 可能来自服务端 JSON（数字或字符串），统一按字符串比较，但 selected 里存原始 card.id 类型。
+function selectCardsByIds(ids) {
+  const want = new Set((Array.isArray(ids) ? ids : []).map(String));
+  // 从手牌建「字符串 id → 原始 id」映射，保证 selected 里存的类型与 myHand.card.id 一致
+  const byStr = new Map();
+  (roomState?.myHand || []).forEach((c) => byStr.set(String(c.id), c.id));
+  selected.clear();
+  const nodes = document.querySelectorAll('#myhand .card');
+  nodes.forEach((node, i) => {
+    const raw = node.dataset.cardId ?? _handOrder[i];
+    const on = raw != null && want.has(String(raw));
+    if (on && byStr.has(String(raw))) selected.add(byStr.get(String(raw)));
+    node.classList.toggle('selected', on);
+  });
+  refreshPreview();
 }
 
 function cardSortVal(c) {
@@ -2245,6 +2273,9 @@ $('#btn-hint').onclick = () => {
   sendWS({ type: 'analysis', roomId: roomState.id });
 };
 
+// Phase 2 ④：牌桌顶栏「?」→ 复用账户面板已有的「规则说明」tab，无需新页面。
+$('#btn-rules').onclick = () => window.openAccount?.('rules');
+
 $('#btn-analyze-close').onclick = () => {
   $('#analysis').style.display = 'none';
 };
@@ -2331,46 +2362,128 @@ function renderTurnCountdown() {
   _turnTickTimer = setTimeout(renderTurnCountdown, 250);
 }
 
-// 模拟人工选中：清空当前选择，把建议的牌逐张点亮（浮起），和手动点击一致
+// 模拟人工选中：清空当前选择，把建议的牌逐张点亮（浮起），和手动点击一致。
+// Phase 2：与「提示定位」「可出牌型点选」共用 selectCardsByIds 统一入口。
 function simulateSelectSuggestion() {
   if (_turnAction !== 'play' || !_turnCards.length) return;
-  selected.clear();
-  const nodes = document.querySelectorAll('#myhand .card');
-  nodes.forEach((node, i) => {
-    const card = roomState?.myHand?.[i];
-    // 用 data-idx 无法直取 card.id，改为按排序后的手牌顺序匹配（groupHand 顺序）
-    // 这里通过全局排序映射：_handOrder 在 renderMyHand 时写入
-    const id = _handOrder[i];
-    if (id && _turnCards.includes(id)) {
-      selected.add(id);
-      node.classList.add('selected');
-    }
-  });
+  selectCardsByIds(_turnCards);
+}
+
+// ── Phase 2：出牌前牌型预览 ─────────────────────────────
+// 只读服务端权威 playable（Phase 1 块3 下发），前端不判 canBeat。
+// 把当前选中牌 id 集合与各 playable.cards 比对（按 id 精确匹配），命中即显示牌型。
+function matchPlayable(selSet) {
+  if (!selSet.size || !Array.isArray(_lastPlayable)) return null;
+  for (const p of _lastPlayable) {
+    const cards = Array.isArray(p.cards) ? p.cards : [];
+    if (cards.length !== selSet.size) continue;
+    if (cards.every((id) => selSet.has(String(id)))) return p;
+  }
+  return null;
+}
+
+function refreshPreview() {
+  const el = $('#play-preview');
+  if (!el) return;
+  if (!selected.size) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const selSet = new Set([...selected].map(String));
+  const hit = matchPlayable(selSet);
+  let html;
+  if (hit) {
+    const info = hit.info || {};
+    html = `<span class="pp-ok">已选：${esc(info.label || '牌')}（${info.size || hit.cards.length}张）· 可出</span>`;
+  } else {
+    // 未命中只提示「不构成已枚举牌型」，不阻止出牌——最终合法性仍以服务端 ack/error 为准。
+    html = `<span class="pp-warn">已选 ${selected.size} 张 · 尚不成牌型（以服务端判定为准）</span>`;
+  }
+  if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
+  el.style.display = '';
 }
 
 function renderAnalysis(d) {
+  // 缓存权威数据：预览条、可出牌型点选、提示定位都从这里读，不再各算一份。
+  _lastPlayable = Array.isArray(d.playable) ? d.playable : [];
+  _lastSuggestion = Array.isArray(d.suggestion) ? d.suggestion : [];
   const el = $('#analysis-body');
-  const counts = d.counts.map((c, i) => `${['东','南','西','北'][i]}${c}`).join(' · ');
+  const counts = (d.counts || []).map((c, i) => `${['东','南','西','北'][i]}${c}`).join(' · ');
   let html = `剩余牌数：${counts}<br>`;
   if (d.isLead) {
     html += `<span class="tag">你现在是领出方</span>，可以自由出任何牌型。<br>`;
   } else if (d.prevInfo) {
     html += `上家出了【${esc(d.prevInfo.label)}】，你需要更大的同类型牌或炸弹。<br>`;
   }
-  if (d.suggestion && d.suggestion.length) {
-    html += `<span class="tag">建议：</span>出 ${d.suggestion.map((c) => (c.isJoker ? c.rank + '王' : c.suit + c.rank)).join(' ')}`;
+  if (_lastSuggestion.length) {
+    html += `<span class="tag">建议：</span>出 ${_lastSuggestion.map((c) => (c.isJoker ? c.rank + '王' : c.suit + c.rank)).join(' ')}` +
+      ` <button class="locate-btn" id="btn-locate-suggestion" type="button">点此定位</button>`;
   } else {
     html += '<span class="tag">建议：</span>这手要不起，建议「不要」';
   }
   // Phase 1 块3：可出牌型由服务端权威枚举下发，前端只读展示，不再自己判 canBeat。
-  // 只列出牌型文案 + 张数；具体选牌交互留待 Phase 2。
-  if (Array.isArray(d.playable) && d.playable.length) {
-    const list = d.playable.map((p) => `${esc(p.info?.label || '牌')}${p.info?.size ? `(${p.info.size}张)` : ''}`).join('、');
-    html += `<br><span class="tag">可出牌型（权威）：</span>${list}`;
+  // Phase 2：升级为可点选——点某个牌型即把该组牌高亮选中，省去逐张找牌。
+  if (_lastPlayable.length) {
+    const items = _lastPlayable.map((p, i) =>
+      `<button class="playable-item" data-pi="${i}" type="button">${esc(p.info?.label || '牌')}${p.info?.size ? `(${p.info.size}张)` : ''}</button>`
+    ).join('');
+    html += `<br><span class="tag">可出牌型（权威，点击选牌）：</span><div class="playable-list">${items}</div>`;
   }
   el.innerHTML = html;
+  // 绑定可出牌型点选
+  el.querySelectorAll('.playable-item').forEach((btn) => {
+    btn.onclick = () => {
+      const p = _lastPlayable[Number(btn.dataset.pi)];
+      if (p) { selectCardsByIds(p.cards); toast('已按该牌型选牌，确认后点「出牌」'); }
+    };
+  });
+  const locate = el.querySelector('#btn-locate-suggestion');
+  if (locate) locate.onclick = () => {
+    if (_lastSuggestion.length) { selectCardsByIds(_lastSuggestion); toast('已定位建议牌，可再手动增删'); }
+  };
   $('#analysis').style.display = 'block';
   _analysisShown = true;
+  refreshPreview();
+}
+
+// ── Phase 2：可折叠记牌器 ────────────────────────────────
+// 数据源齐备：整副 108 张（2 副）− 已出牌（roomState.history 中 action==='play'）− 自己手牌。
+// 前端内联一副牌常量（rules.js 是 Node ESM 带 import，不能直接在浏览器用）；只做展示，不判规则。
+const DECK_RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+const CC_RANK_LABEL = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+function ccRankText(r) { return CC_RANK_LABEL[r] || String(r); }
+function cardKey(c) {
+  if (c.isJoker) return c.isBig ? 'BJ' : 'SJ';
+  return `${c.rank}-${c.suit}`;
+}
+function renderCardCounter() {
+  const box = $('#card-counter');
+  const body = $('#cc-body');
+  if (!box || !body) return;
+  if (!roomState || !roomState.myHand || roomState.status === 'waiting') {
+    box.style.display = 'none'; return;
+  }
+  box.style.display = '';
+  // 剩余 = 2 副总量 − 已出 − 自己手牌。大/小王各 2 张。
+  const remain = new Map();
+  const bump = (k, d) => remain.set(k, (remain.get(k) || 0) + d);
+  for (const r of DECK_RANKS) for (const s of ['♠','♥','♣','♦']) bump(`${r}-${s}`, 2);
+  bump('BJ', 2); bump('SJ', 2);
+  const history = Array.isArray(roomState.history) ? roomState.history : [];
+  for (const h of history) {
+    if (h.action !== 'play' || !Array.isArray(h.cards)) continue;
+    for (const c of h.cards) bump(cardKey(c), -1);
+  }
+  for (const c of roomState.myHand) bump(cardKey(c), -1);
+
+  // 按点数聚合（四个花色合计），显示各点数剩余张数；王单列。
+  const byRank = new Map();
+  for (const [k, n] of remain) {
+    const r = k === 'BJ' ? '大王' : k === 'SJ' ? '小王' : ccRankText(Number(k.split('-')[0]));
+    byRank.set(r, (byRank.get(r) || 0) + Math.max(0, n));
+  }
+  const order = [...DECK_RANKS].reverse().map(ccRankText).concat(['大王', '小王']);
+  const html = order.filter((r) => byRank.has(r)).map((r) =>
+    `<span class="cc-cell"><b>${r}</b><i>${byRank.get(r)}</i></span>`
+  ).join('');
+  if (body.dataset.sig !== html) { body.dataset.sig = html; body.innerHTML = html; }
 }
 
 /* ---------- 复盘 ---------- */
