@@ -115,6 +115,24 @@ function markPlayPending(seq) {
   pendingActionSeq = Number.isInteger(seq) ? seq : null;
   setPlayBtn(true);
 }
+// 「不要」二次确认：仅在「已选牌」时启用——防止手滑把一手能压的牌过掉。
+// 未选牌时点一次直接过（熟手零摩擦）。armed 态必须有超时与多点撤销，绝不滞留。
+let passArmed = false;
+let passArmTimer = null;
+const PASS_ARM_MS = 3500;
+// 统一复位入口：文本、样式、定时器、状态一起收，所有「换手/改选/托管/重绘」都走这里。
+function resetPassArm() {
+  passArmed = false;
+  clearTimeout(passArmTimer);
+  passArmTimer = null;
+  const b = document.getElementById('btn-pass');
+  if (b) {
+    b.classList.remove('confirm-arm');
+    // 领出回合「不能不要」由 setButtons 决策，这里只回退到普通文案；
+    // 随后若处于领出态，setButtons 会再改成「不能不要」。
+    if (b.textContent === '确认不出') b.textContent = '不要';
+  }
+}
 // 连接与操作质量打点（只在内存里，不上报）。用于回答「卡顿是不是网络造成的」：
 //   connects/reconnects —— 连接次数与断线次数，重连多说明链路不稳；
 //   samples —— 每次连接建立耗时（TCP+TLS+WS），即每次重连要重付的成本；
@@ -217,6 +235,7 @@ function clearBadSelection() {
 function clearSelection() {
   selected.clear();
   clearBadSelection();
+  resetPassArm();  // 改选/清选中视为撤销过牌意图
   document.querySelectorAll('#myhand .card.selected').forEach((n) => n.classList.remove('selected'));
 }
 
@@ -1237,6 +1256,7 @@ function setButtons(mode, opts = {}) {
 
   // 每次进入任何模式都先复位文本，避免进贡阶段改过的「确定还贡」残留到出牌阶段
   play.textContent = '出牌';
+  resetPassArm();  // 重绘即撤销上一手残留的过牌确认态
   pass.textContent = '不要';
   // 任何一次界面重绘都视为「上一手已落地」，解开出牌按钮的 pending 锁。
   // 这是出牌成功的主释放点（room 广播触发重绘）。失败走 error 分支解锁，
@@ -1630,6 +1650,7 @@ function renderTableBody() {
   const turnKey = g.roundNo + ':' + g.history?.length;
   if (_lastTurnKey !== turnKey) {
     _lastTurnKey = turnKey;
+    resetPassArm();  // 换手即撤销过牌确认态（与改选、托管一致）
     // 出牌往返结算：轮次真正推进了，说明这次出牌已经被服务端接受并广播回来。
     if (playRttStart) {
       connStat.playRtts.push(Date.now() - playRttStart);
@@ -2084,7 +2105,18 @@ $('#btn-pass').onclick = () => {
     toast('你是领出方，不能不要；请出牌，不出将按建议自动出牌', 3200);
     return;
   }
+  // 二次确认：仅当已选牌时启用，防止手滑把能压的牌过掉。
+  // 第一下只「上膛」并提示，3.5s 内第二下才真过；改选/换手/托管都会撤销（见 resetPassArm 挂载点）。
+  if (selected.size > 0 && !passArmed) {
+    passArmed = true;
+    const b = $('#btn-pass');
+    if (b) { b.textContent = '确认不出'; b.classList.add('confirm-arm'); }
+    clearTimeout(passArmTimer);
+    passArmTimer = setTimeout(resetPassArm, PASS_ARM_MS);
+    return;
+  }
   sendAction({ type: 'pass', roomId: roomState.id });
+  resetPassArm();
   clearSelection();
   closeAnalysis();
 };
@@ -2157,6 +2189,7 @@ function stopTurnTimer() {
   _turnCards = [];
   _turnAutoSelected = false;
   clearTimeout(_turnTickTimer);
+  resetPassArm();  // 托管取消/自动出牌：撤销过牌确认态
   const bar = $('#turn-countdown');
   if (bar) { bar.classList.remove('on'); delete bar.dataset.built; }
 }

@@ -571,6 +571,15 @@
   letter-spacing: 0;
 }
 .actions-row button:disabled { opacity: .4; cursor: default; }
+/* 「不要」二次确认上膛态：金色描边+底色，明确提示再点一次才真过。
+   只改描边/底色，不改字号与行高，横屏 34px 高度也不溢出。 */
+.actions-row #btn-pass.confirm-arm {
+  color: var(--gold);
+  font-weight: 700;
+  border-color: var(--gold);
+  background: rgba(232, 184, 75, .16);
+  box-shadow: inset 0 0 0 1px rgba(232, 184, 75, .5);
+}
 /* 重选：被服务端判非法牌型时，在按钮排上方单独占一行，
    与出牌/不要彻底分开，避免误点。 */
 .actions-row #btn-reset {
