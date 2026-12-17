@@ -1991,10 +1991,32 @@ function renderLastPlay(lp) {
   const seats = roomState?.seats || [];
   const nameOf = (s) => seats.find((x) => x.seat === s)?.name || '玩家';
   const seatName = nameOf(lp.seat);
-  // 本墩已过牌的人：过牌是对「本墩」的响应，归到桌心本墩信息里，不再各家面前重复显示。
-  const passedNames = Object.keys(roomState?.seatPlays || {})
-    .filter((s) => roomState.seatPlays[s]?.passed)
-    .map((s) => shortName(nameOf(Number(s))));
+  // 本墩已过牌的人：只列「针对当前 lastPlay 这手牌」的 pass。
+  // 后端 seatPlays 只在整圈走完时清空，压牌后旧 pass 会残留；直接遍历会把转过圈的人也挂上。
+  // 用 history 反推：找到当前 lastPlay 那次 play 的 seq，只统计其后发生的 pass。
+  const history = Array.isArray(roomState?.history) ? roomState.history : [];
+  const label = lp.info?.label || '';
+  let baseSeq = -1;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const h = history[i];
+    if (h.action === 'play' && h.seat === lp.seat && h.info?.label === label) {
+      baseSeq = typeof h.seq === 'number' ? h.seq : i;
+      break;
+    }
+  }
+  let passedSeats;
+  if (baseSeq >= 0) {
+    // 基准之后、针对当前待压牌的过牌人（按 seq 排序去重，排除出牌者本人）
+    const after = history.filter((h) => h.action === 'pass' && h.seat !== lp.seat &&
+      typeof h.seq === 'number' && h.seq > baseSeq);
+    passedSeats = [...new Set(after.map((h) => h.seat))];
+  } else {
+    // 兜底：history 暂缺该 play（极端同步时序）时退回旧口径，至少不漏显示
+    passedSeats = Object.keys(roomState?.seatPlays || {})
+      .filter((s) => Number(s) !== lp.seat && roomState.seatPlays[s]?.passed)
+      .map(Number);
+  }
+  const passedNames = passedSeats.map((s) => shortName(nameOf(s)));
   const passLine = passedNames.length
     ? `<div class="lp-passed">${esc(passedNames.join('、'))} 不要</div>`
     : '';
