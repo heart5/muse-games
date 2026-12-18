@@ -2586,7 +2586,8 @@ function renderCardCounter() {
     byRank.set(r, (byRank.get(r) || 0) + Math.max(0, n));
   }
   const order = [...DECK_RANKS].reverse().map(ccRankText).concat(['大王', '小王']);
-  const html = order.filter((r) => byRank.has(r)).map((r) =>
+  // 只显示仍有剩余的牌：出完（剩 0）的点数不再占位，记牌器保持精简。
+  const html = order.filter((r) => (byRank.get(r) || 0) > 0).map((r) =>
     `<span class="cc-cell"><b>${r}</b><i>${byRank.get(r)}</i></span>`
   ).join('');
   if (body.dataset.sig !== html) { body.dataset.sig = html; body.innerHTML = html; }
