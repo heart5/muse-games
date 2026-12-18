@@ -9,6 +9,7 @@ import emailAuthRouter from './emailauth.js';
 import { attachWebSocket, lobby, resumeRestoredRoom, cleanupSweptRooms } from './ws.js';
 import { auditOrphanMatches } from './lobby.js';
 import { getEngine, listEngines } from '../games/guandan/index.js';
+import { fuseSnapshot as v3FuseSnapshot } from '../games/guandan/engines/v3.js';
 import { scoreDeltas } from '../games/guandan/scoring.js';
 import db from './db.js';
 
@@ -70,6 +71,9 @@ app.get('/api/health', (req, res) => {
     suspendedRooms: suspended,            // 待恢复的封盘房数
     engineDefault: getEngine()?.id || null, // 系统默认引擎（房间可各自覆盖）
     engines: listEngines().map((e) => e.id), // 已注册引擎列表
+    // v3 熔断可观测性（2026-12-18）：累计熔断次数/当前连续失败数，回答"AI 是否曾熔断降智"。
+    // 只读快照，零决策影响；巡检可用它发现"服务慢导致 AI 变笨"的隐性故障。
+    v3Fuse: v3FuseSnapshot(),
   });
 });
 

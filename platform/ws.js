@@ -1020,10 +1020,13 @@ function scheduleAI(room) {
       // 当前 aggressive/conservative 是空占位 → 传 style 与不传逐字节等价（零行为变化）。
       const style = normalizeStyle(p.style ?? room.aiStyle ?? DEFAULT_ROOM_STYLE);
       const mv = decideWithAxes(room.engine || 'v1', room.game, seat, p.aiTier ?? room.aiTier ?? 2, style);
+      // v3 熔断可观测性（2026-12-18）：mv 上的 v3Fallback 标记（若有）随决策上下文落库，
+      // 用于回答"玩家是否遇到 AI 熔断降智"。正常决策无此标记，逐字节等价。
+      const v3Fallback = mv && mv.v3Fallback ? { kind: mv.v3Fallback, opens: mv.v3FuseOpens ?? null } : null;
       captureDecision(room, seat, {
         action: mv.action, cards: mv.cards || [],
         info: mv.action === 'play' ? identify(mv.cards, room.game.level) : null,
-        suggestion: null, isHuman: false,
+        suggestion: null, isHuman: false, v3Fallback,
       });
       const res = play(room.game, seat, mv.cards, mv.action);
       if (res.ok) afterAction(room, res);
@@ -1086,7 +1089,7 @@ function levelToNum(level) {
  * 绝不调用任何决策函数；只读取 game 并写入 room._decisionContexts[seq]。
  * key = history.length（即本手 seq），与 recordMatch 写库时的 seq 对齐。
  */
-function captureDecision(room, seat, { action, cards, info, suggestion, isHuman }) {
+function captureDecision(room, seat, { action, cards, info, suggestion, isHuman, v3Fallback = null }) {
   try {
     const g = room.game;
     if (!g) return;
@@ -1095,6 +1098,7 @@ function captureDecision(room, seat, { action, cards, info, suggestion, isHuman 
     room._decisionContexts[seq] = packDecisionContext(snapshotDecisionContext(g, seat, {
       step: seq, action, cards: cards || [], info: info || null,
       suggestion: suggestion || null, isHuman: !!isHuman,
+      v3Fallback,
       meta: {
         roomId: room.id, engine: room.engine || 'v1', aiTier: room.aiTier ?? null,
         isAI: !!room.seats?.[seat]?.isAI, userId: room.seats?.[seat]?.userId ?? null,

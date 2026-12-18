@@ -303,7 +303,7 @@ test('GD_V3_HISTORY=1：history 的 card_type 与 hands 一致（牌编码往返
 // 不依赖真实 HTTP/worker：fuseOpen/fuseRecord 经 decide 主路径生效，
 // 但 decide() 走真实 syncDecide 会拉起 worker——为避免测试里真发 HTTP，
 // 用「计数状态直接断言 + decide 快速回退路径等价性」两层验证。
-import { fuse as fuseState, FUSE_THRESHOLD, FUSE_PROBE_EVERY } from './engines/v3.js';
+import { fuse as fuseState, FUSE_THRESHOLD, FUSE_PROBE_EVERY, fuseSnapshot } from './engines/v3.js';
 
 function fuseReset() {
   fuseState.failures = 0;
@@ -360,5 +360,22 @@ test('熔断器快速回退：熔断态下 decide 逐字节等于 v2（不发 HT
   });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout.trim(), /^object 2$/, 'GD_V3_FUSE=0 下模块加载正常且常量可见');
+  fuseReset();
+});
+
+test('fuseSnapshot：只读快照反映内存态，且返回副本不改 fuse 本身', () => {
+  fuseReset();
+  fuseState.failures = 2;
+  fuseState.opens = 5;
+  fuseState.decisions = 3;
+  const snap = fuseSnapshot();
+  assert.equal(snap.failures, 2);
+  assert.equal(snap.opens, 5);
+  assert.equal(snap.decisions, 3);
+  assert.equal(snap.threshold, FUSE_THRESHOLD);
+  // 改快照副本不应影响内部 fuse
+  snap.opens = 999;
+  assert.equal(fuseState.opens, 5, '快照是独立对象，改它不影响内部状态');
+  assert.equal(fuseSnapshot().opens, 5);
   fuseReset();
 });

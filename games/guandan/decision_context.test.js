@@ -84,3 +84,22 @@ test('unpack: 老库缺字段走缺省', () => {
   assert.deepEqual(back.cards, []);
   assert.equal(back.level, '2');
 });
+
+test('v3 熔断可观测性：仅熔断回退时落标记，正常决策无此键', () => {
+  const g = fakeGame();
+  // 正常决策：不传 v3Fallback → meta 无标记
+  const normal = snapshotDecisionContext(g, 0, { step: 0, action: 'pass', isHuman: false });
+  assert.equal(normal.meta.v3Fallback, undefined, '正常决策不应有 v3Fallback');
+  assert.equal(normal.meta.v3FuseOpens, undefined, '正常决策不应有 v3FuseOpens');
+  // 熔断回退：传标记 → meta 落库（pack→unpack 往返也保留）
+  const fused = snapshotDecisionContext(g, 0, {
+    step: 0, action: 'pass', isHuman: false,
+    v3Fallback: { kind: 'fuse', opens: 3 },
+  });
+  assert.equal(fused.meta.v3Fallback, 'fuse');
+  assert.equal(fused.meta.v3FuseOpens, 3);
+  const packed = packDecisionContext(fused);
+  const back = unpackDecisionContext(packed, null);
+  assert.equal(back.meta.v3Fallback, 'fuse', 'pack/unpack 往返保留熔断标记');
+  assert.equal(back.meta.v3FuseOpens, 3);
+});

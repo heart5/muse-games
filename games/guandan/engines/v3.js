@@ -168,9 +168,23 @@ const V3_FUSE = resolveV3Fuse();
 // 模块级熔断状态（跨房间共享：决策服务是全局单例，故障也是全局的）
 const fuse = { failures: 0, opens: 0, decisions: 0 };
 
+// 只读观测快照（2026-12-18）：把内存里的熔断状态暴露给平台层落库/巡检。
+// 绝不改动 fuse 本身、不读时钟、不进决策分支——纯观测，正常路径零行为变化。
+function fuseSnapshot() {
+  return {
+    failures: fuse.failures,          // 当前连续传输失败数
+    opens: fuse.opens,                // 累计触发熔断次数（fuseOpen 首次打开时 +1）
+    decisions: fuse.decisions,        // 熔断期累计被拦截的决策数
+    threshold: FUSE_THRESHOLD,
+    enabled: V3_FUSE,
+  };
+}
+
 function fuseOpen() {
   if (!V3_FUSE) return false;
   if (fuse.failures < FUSE_THRESHOLD) return false;
+  // 累计熔断次数：decisions===0 表示本次熔断周期刚开始（fuseRecord 成功时会归零）
+  if (fuse.decisions === 0) fuse.opens++;
   fuse.decisions++;
   // 半开探测：熔断期间每 PROBE_EVERY 次决策放行一次真实请求（取模，零时钟）
   return fuse.decisions % FUSE_PROBE_EVERY !== 0;
@@ -323,7 +337,11 @@ export function decide(game, seat, tier = 2, styleKnobs) {
 
   // 熔断检查：连续失败达到阈值后直接快速回退 v2，不再干等 6s 超时
   //（半开探测请求仍会放行，成功即自动复位；GD_V3_FUSE=0 关闭此机制）
-  if (fuseOpen()) return v2Decide(game, seat, tier, styleKnobs);
+  if (fuseOpen()) {
+    // 观测标记（2026-12-18）：仅标注"本次走了熔断回退"，供平台层落库；不改决策动作本身。
+    const mv = v2Decide(game, seat, tier, styleKnobs);
+    return mv ? { ...mv, v3Fallback: 'fuse', v3FuseOpens: fuse.opens } : mv;
+  }
 
   let result = null;
   try {
@@ -355,4 +373,5 @@ export function decideTribute(game, seat) {
 // 服务、不留 worker 常驻的前提下做单元级验证。生产 decide() 仍调用同一批函数。
 export { cardToType, typeToCards, gameToPayload, sanitizeMove, syncDecide, levelToInt };
 // 熔断器状态/常量导出：仅供测试观察与重置（不进生产决策路径）
-export { fuse, FUSE_THRESHOLD, FUSE_PROBE_EVERY };
+// fuseSnapshot 为只读观测出口，供平台层 health / decision_context 使用。
+export { fuse, FUSE_THRESHOLD, FUSE_PROBE_EVERY, fuseSnapshot };
