@@ -460,17 +460,36 @@ window.museLogout = function museLogout() {
 /* ---------- 大厅 ---------- */
 // C：创建房间按钮下方的当前 AI 配置摘要（进入大厅 / 配置变更时刷新）
 // 文案示例：当前配置：高手 · 磐石 v1 · 稳健；id 找不到对应项时回退显示 id 本身。
-function renderCreateConfigHint() {
+// 引擎是否消费「强度档位/风格」两轴（2026-12-18 诚实化）：
+// v3 潜渊走 RL 主路径，tier/style 对决策零影响（capabilities.V3_CAPABILITIES 官方声明
+// styleKnobsConsumed=false / mctsProfileConsumed=false；生产 9312 手 conservative 挂 v3 零消费）。
+// 只有 v1/v2 真正消费档位与风格。UI 据此隐藏 v3 下的无效选项，避免虚假选择。
+function engineAxesActive(engineId) {
+  return engineId !== 'v3';
+}
+// 供账户设置页调用：无参时取当前引擎（对局中读 roomState.aiEngine，否则读本地偏好）。
+window.MuseEngineAxesActive = function () {
+  const rs = (typeof roomState !== 'undefined') ? roomState : null;
+  const id = (rs && rs.status === 'playing' && rs.aiEngine) ? rs.aiEngine : aiEngine;
+  return engineAxesActive(id);
+};
+
+window.renderCreateConfigHint = function renderCreateConfigHint() {
   const el = document.querySelector('#create-config-hint');
   if (!el) return;
-  const tier = AI_TIERS.find((t) => t.id === aiTier);
   const engine = AI_ENGINES.find((e) => e.id === aiEngine);
+  const engineName = engine ? engine.name : aiEngine;
+  if (!engineAxesActive(aiEngine)) {
+    // v3：档位/风格无效，摘要只显示引擎（避免展示无意义的档位/风格）
+    el.textContent = `当前配置：${engineName}（统一强度；档位/风格仅对磐石/谋定生效）`;
+    return;
+  }
+  const tier = AI_TIERS.find((t) => t.id === aiTier);
   const style = AI_STYLES.find((s) => s.id === aiStyle);
   const tierName = tier ? tier.name : aiTier;
-  const engineName = engine ? engine.name : aiEngine;
   const styleName = style ? style.name : aiStyle;
   el.textContent = `当前配置：${tierName} · ${engineName} · ${styleName}`;
-}
+};
 
 function enterLobby() {
   trackLaunch();  // 最小埋点：真正进入大厅时报一次 app_launch（去重在 trackLaunch 内）

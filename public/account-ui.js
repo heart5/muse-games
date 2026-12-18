@@ -47,6 +47,7 @@ window.refreshAcctSettings = function refreshAcctSettings() {
     renderAcctTiers();
     renderAcctEngines();
     renderAcctStyles();
+    applyEngineAxesVisibility();
   } catch (e) { /* 面板刷新失败不影响主流程 */ }
 };
 
@@ -251,6 +252,7 @@ async function renderAccount(initTab) {
     renderAcctTiers();
     renderAcctEngines();
     renderAcctStyles();
+    applyEngineAxesVisibility();
     bindAccount(user);
     // 大厅「试玩中」提示条点击进来：渲染完自动滚动/聚焦到转正卡片
     if (window._acctFocusClaim) {
@@ -331,6 +333,36 @@ function acctLockHint(id, text, mode) {
   el.style.display = text ? '' : 'none';
 }
 
+// 引擎是否消费「强度档位/风格」两轴（2026-12-18 诚实化）：v3 潜渊走 RL 主路径不消费，
+// 隐藏这两组无效选项；v1/v2 保留。用 app.js 暴露的 window.MuseEngineAxesActive（单一真源），
+// 未就绪时默认显示（保守，避免 JS 加载顺序异常把选项藏掉）。
+function applyEngineAxesVisibility() {
+  const active = typeof window.MuseEngineAxesActive === 'function'
+    ? window.MuseEngineAxesActive() : true;
+  const hide = !active;
+  // 档位块：hint + 选择器 + desc + lock
+  ['acct-tiers', 'acct-tier-desc', 'acct-tier-lock'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = hide ? 'none' : '';
+  });
+  // 档位标题 hint（「自动选手档次」那条无 id，用同 sec 内第一个 acct-hint 定位）
+  const tierSec = document.getElementById('acct-tiers')?.closest('.acct-sec');
+  if (tierSec) {
+    const firstHint = tierSec.querySelector('.acct-hint');
+    if (firstHint && firstHint.id !== 'acct-engine-desc') firstHint.style.display = hide ? 'none' : '';
+  }
+  // 风格块：标题 hint + 选择器 + desc + lock（托管开关保留：它对 v3 仍生效）
+  ['acct-styles', 'acct-style-desc', 'acct-style-lock'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = hide ? 'none' : '';
+  });
+  const styleBox = document.getElementById('acct-styles');
+  if (styleBox) {
+    const styleHint = styleBox.previousElementSibling;
+    if (styleHint && styleHint.classList.contains('acct-hint')) styleHint.style.display = hide ? 'none' : '';
+  }
+}
+
 // 档次：房主 playing/future 可改；非房主只读
 function renderAcctTiers() {
   const box = document.getElementById('acct-tiers');
@@ -367,7 +399,12 @@ function renderAcctEngines() {
   acctLockHint('acct-engine-lock', locked ? reason : '', mode);
   if (locked) return;
   box.querySelectorAll('.acct-tier').forEach((b) => {
-    b.onclick = () => { set(b.dataset.engine); renderAcctEngines(); };
+    b.onclick = () => {
+      set(b.dataset.engine);
+      renderAcctEngines();
+      window.renderCreateConfigHint?.();  // 大厅摘要跟随引擎变化
+      applyEngineAxesVisibility();      // 切到 v3 隐藏档位/风格，切回 v1/v2 恢复
+    };
   });
 }
 
