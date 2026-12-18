@@ -1,7 +1,7 @@
 # 掼蛋 AI 工程 · 文档总索引
 
 > 本文件是整套文档的**唯一入口**。新会话/新同事先读这里，再按需要跳到分册。
-> 最后更新：2026-12-16（当前 HEAD `2de4d10`；前端资源 `?v=` 现为 `1797351406885`；1215-1216 全层修复 + v3 阶段2 已部署）。
+> 最后更新：2026-12-18（1218 P0 收官 + 三件事落地；下午收官唯一入口见 `guandan/reports/v3-trio-wrap-1218.md`，本地总索引见 `guandan/reports/INDEX.md`）。历史 HEAD 快照见下方「一句话现状」各日期段。
 > 三轴/HEAD/下一步的**现状快照只在本文件指向的单一来源维护**（`L1-HANDOFF.md` §7 与 `guanlan-03-axes.md`），
 > 本索引不改也不复述状态；历史阶段结论见下方分册与报告索引。
 
@@ -18,6 +18,7 @@
 | MCTS 到底怎么运作、世界采样/收益/踩坑/两引擎注入 | [08 MCTS 讲透](guanlan-08-mcts.md) |
 | 1215-1216 全层修复原始报告（L1 信念层重构 / MCTS 方案 A 收尾） | [L1 信念层重构](../reports/l1-belief-refactor-1215.md)、[MCTS 方案 A 收尾](../reports/mcts-planA-closeout-1216.md)（全文在 `reports/`，共 29 份，索引见 06） |
 | 马上要动手，最关键的红线是什么 | [施工交接卡](L1-HANDOFF.md)（门禁/部署/红线，新会话必读） |
+| **12-18 最新：P0 收官 + 三件事落地 + 72.1% 口径修正** | **下午收官唯一入口 `guandan/reports/v3-trio-wrap-1218.md`**（Joplin：[掼蛋 v3 下午收官](:/e124b7017d9c4844aa8674fe25ed3cd3)）；本地 43 篇报告索引见 `guandan/reports/INDEX.md` |
 
 ## 二、文档分层原则
 
@@ -78,3 +79,5 @@ MCTS 全解见 [08 MCTS 讲透](guanlan-08-mcts.md)。若要做 aggressive，需
 详见 [v3-stage2-ab-result-1216.md](../reports/v3-stage2-ab-result-1216.md)、
 [v3-stage2-ab-vs-v2-1216.md](../reports/v3-stage2-ab-vs-v2-1216.md)、
 [v3-stage2-history-1216.md](../reports/v3-stage2-history-1216.md) 与 [v3-ab-final-1215.md](../reports/v3-ab-final-1215.md)。
+
+**2026-12-18（P0 收官 + 三件事）**：P0「残局持炸弹不顶牌」一手走完兜底 `GD_FINISH_GUARD` 已上线（46 副 A/B 52.17% 不劣化），根因是模型无「拦头游」价值概念；训练（方案甲）用户暂缓、临门护栏 `GD_ENDGAME_BLOCK`（方案乙）双机 A/B 不达标已否（默认 0）。下午三路调研（持炸空卖/队友掉队/其他方向）后落地三件事并全部上线：①熔断可观测性（health.v3Fuse + meta 标记，commit `d06896c`）；②v3 下隐藏无效档位/风格选项（commit `e03a032`）；③埋点核实已正常 + 修漏斗脚本口径（commit `e51babc`）。**口径修正**：此前「AI 队伍胜率 72.1%」实为真人未拿头游（winnerSeat!=0，106/147），纯 AI 搭档口径仅 47.6%，对外必附脚注。完整收官见 `guandan/reports/v3-trio-wrap-1218.md`（已上传 Joplin，见上方深链）。
