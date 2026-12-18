@@ -53,22 +53,34 @@ const d1 = one(`
   WHERE last_login IS NOT NULL AND created_at IS NOT NULL
     AND julianday(last_login) - julianday(created_at) >= 1
 `).n;
+// 埋点生效时间：首条 app_launch 的服务端时间（epoch ms）。此前注册的用户不产生
+// app_launch，导致「启动」分母偏小、后续步骤「占启动」出现 >100% 的失真数字。
+const trackFirst = hasEvents
+  ? one(`SELECT MIN(ts) AS t FROM events WHERE event='app_launch'`).t
+  : null;
+const trackStartText = trackFirst ? new Date(trackFirst).toISOString() : '无 app_launch 事件';
+// 覆盖完整判据：启动去重 uid 应 ≥ 累计用户；小于即说明埋点覆盖不足。
+const coverageOk = launches >= usersTotal;
 
-const pct = (a, b) => (b > 0 ? (100 * a / b).toFixed(1) + '%' : '—');
+// 分母失真（a > b）时返回 —，避免输出 766.7% 这类误导比例。
+const pct = (a, b) => (b > 0 && a <= b ? (100 * a / b).toFixed(1) + '%' : '—');
 const lines = [
   '# 掼蛋 H5 · 核心漏斗',
   '',
   `> 生成时间：${new Date().toISOString()}　库：${DB_PATH}`,
   '> 口径：启动=app_launch 去重 uid；注册/试玩=users；首局开始/完成=matches+match_players；首胜=is_winner；D1=last_login 距 created_at ≥1 自然日。',
-  '> 埋点上线前「启动」为 0 属正常；本报表只出聚合数，无个人明细。',
+  `> 埋点生效时间（首条 app_launch 服务端时间）：${trackStartText}。此前注册的用户不产生启动事件。`,
+  '> 本报表只出聚合数，无个人明细；「占启动」列仅在启动去重 uid ≥ 累计用户时可信。',
+  '',
+  coverageOk ? '' : '> ⚠️ 埋点覆盖不足：启动去重 uid（' + launches + '）< 累计用户（' + usersTotal + '），「占启动」列已置为 —，请只看「占上一步」列。',
   '',
   '| 步骤 | 人数 | 占启动 | 占上一步 |',
   '|---|---:|---:|---:|',
   `| 启动 app_launch | ${launches} | 100% | — |`,
-  `| 注册/试玩（累计用户） | ${usersTotal}（正式 ${usersFormal} / 游客 ${usersGuest}） | ${pct(usersTotal, launches)} | — |`,
-  `| 首局开始 | ${firstStart} | ${pct(firstStart, launches)} | ${pct(firstStart, usersTotal)} |`,
-  `| 首局完成 | ${firstDone} | ${pct(firstDone, launches)} | ${pct(firstDone, firstStart)} |`,
-  `| 首胜 | ${firstWin} | ${pct(firstWin, launches)} | ${pct(firstWin, firstDone)} |`,
+  `| 注册/试玩（累计用户） | ${usersTotal}（正式 ${usersFormal} / 游客 ${usersGuest}） | ${coverageOk ? pct(usersTotal, launches) : '—'} | — |`,
+  `| 首局开始 | ${firstStart} | ${coverageOk ? pct(firstStart, launches) : '—'} | ${pct(firstStart, usersTotal)} |`,
+  `| 首局完成 | ${firstDone} | ${coverageOk ? pct(firstDone, launches) : '—'} | ${pct(firstDone, firstStart)} |`,
+  `| 首胜 | ${firstWin} | ${coverageOk ? pct(firstWin, launches) : '—'} | ${pct(firstWin, firstDone)} |`,
   '',
   `**D1 回访用户数**：${d1}（占累计用户 ${pct(d1, usersTotal)}）`,
   '',
