@@ -183,8 +183,8 @@ function resetPassArm() {
   const b = document.getElementById('btn-pass');
   if (b) {
     b.classList.remove('confirm-arm');
-    // 领出回合「不能不要」由 setButtons 决策，这里只回退到普通文案；
-    // 随后若处于领出态，setButtons 会再改成「不能不要」。
+    // 领出回合「轮到你领出」由 setButtons 决策，这里只回退到普通文案；
+    // 随后若处于领出态，setButtons 会再改成「轮到你领出」。
     if (b.textContent === '确认不出') b.textContent = '不要';
   }
 }
@@ -1432,7 +1432,7 @@ function setButtons(mode, opts = {}) {
     // 领出回合「不要」可点但不能真发 pass（内核规定领出方不能过）：点了给明确提示，
     // 避免禁用按钮点了毫无反应、玩家误以为卡死（2026-12-13 实测反馈）。
     pass.disabled = !opts.isMyTurn;
-    pass.textContent = opts.isMyTurn && !opts.hasLastPlay ? '不能不要' : '不要';
+    pass.textContent = opts.isMyTurn && !opts.hasLastPlay ? '轮到你领出' : '不要';
     hint.disabled = !opts.isMyTurn;
   }
 }
@@ -2068,10 +2068,16 @@ function renderSelfSeat(g) {
 }
 
 // 出牌展示统一排序：服务端下发的 cards 是玩家点选顺序，直接画出来就是散的。
-// 复用手牌的 groupHand 排序规则（点数从大到小、同点数按花色），保持整桌一致。
+// 不复用 groupHand——那是为手牌设计的，会把级牌顶到最前（cardSortVal 级牌=800），
+// 导致含级牌的顺子被打乱成「J Q 10 9 8」这种既非升也非降的怪序（2026-12-18 实测反馈）。
+// 出牌展示按点数统一降序（大牌在左，与手牌方向一致），级牌按自身点数参与，同点数按花色。
 function orderedCards(cards) {
   if (!Array.isArray(cards)) return [];
-  return groupHand(cards).flatMap((g) => g.cards);
+  const val = (c) => {
+    if (c.isJoker) return c.isBig ? 1000 : 900;
+    return '23456789'.indexOf(c.rank) >= 0 ? +c.rank : ['10', 'J', 'Q', 'K', 'A'].indexOf(c.rank) + 10;
+  };
+  return [...cards].sort((a, b) => val(b) - val(a) || suitSortVal(a) - suitSortVal(b));
 }
 
 function miniCard(c) {
@@ -2348,7 +2354,7 @@ $('#btn-pass').onclick = () => {
   // 领出方不能过（game.js:195 内核铁律）：按钮此时可点但点了只给提示，不发 pass。
   // 以前按钮是 disabled，点了毫无反应、玩家以为卡死；现在明确告知「不出将托管出牌」。
   if (roomState.currentSeat === roomState.mySeat && !roomState.lastPlay) {
-    toast('你是领出方，不能不要；请出牌，不出将按建议自动出牌', 3200);
+    toast('轮到你领出，必须先出牌；不出将按建议自动出牌', 3200);
     return;
   }
   // 二次确认：仅当已选牌时启用，防止手滑把能压的牌过掉。
