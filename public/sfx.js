@@ -69,6 +69,11 @@
     tone('sawtooth', 160, 0.28, 0.26, 55, 0);
     tone('square', 880, 0.12, 0.12, 220, 0.02);
   }
+  // 大牌型（钢板/三连对）：比落牌重、比炸弹轻的双音叩击
+  function big() {
+    tone('triangle', 380, 0.14, 0.24, 180, 0);
+    tone('triangle', 300, 0.16, 0.20, 150, 0.07);
+  }
   // 头游：三音上行小号角（庆祝但克制）
   function win() {
     tone('sine', 523, 0.16, 0.16, 523, 0);
@@ -81,6 +86,7 @@
     enabled: enabled,
     setEnabled: setEnabled,
     play: play,
+    big: big,
     bomb: bomb,
     win: win
   };

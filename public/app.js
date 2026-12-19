@@ -432,21 +432,51 @@ function initSfx() {
   document.addEventListener('keydown', unlockOnce);
 }
 function isJJ() { return document.documentElement.dataset.theme === 'jiangjiu'; }
-// 音效触发：落牌（普通）；炸弹由牌型信息判定
-// 炸弹轻量判定（仅用于选音效，不参与规则）：4 张同点数 / 双王。
-function sfxIsBomb(cards) {
-  if (!Array.isArray(cards)) return false;
-  if (cards.length === 4) {
-    const ranks = cards.map((c) => String(c.id || '').split('_')[0]).filter(Boolean);
-    if (ranks.length === 4 && ranks.every((r) => r === ranks[0])) return true;
-  }
-  if (cards.length === 2 && cards.every((c) => /^joker_/.test(String(c.id || '')))) return true;
-  return false;
+// 音效触发：落牌（普通）/ 大牌型（钢板·三连对）/ 炸弹（含同花顺·四大天王）。
+// 轻量判定仅用于选音效，不参与规则；用 card 的 rank/suit/isJoker 字段，比数 id 可靠。
+// 返回 'bomb' | 'big' | 'play'。
+function sfxCardKind(cards) {
+  if (!Array.isArray(cards) || !cards.length) return 'play';
+  const isJoker = (c) => c && (c.isJoker || /^joker_/.test(String(c.id || '')));
+  const rankOf = (c) => String(c && c.rank || '').toUpperCase();
+  const suitOf = (c) => String(c && c.suit || '');
+  const jokers = cards.filter(isJoker).length;
+  // 四大天王：4 张王（大小王各 2）
+  if (jokers === 4) return 'bomb';
+  // 双王炸：2 张王
+  if (cards.length === 2 && jokers === 2) return 'bomb';
+  const normals = cards.filter((c) => !isJoker(c));
+  if (!normals.length) return 'play';
+  const ranks = normals.map(rankOf);
+  const suits = normals.map(suitOf);
+  const allSameRank = ranks.every((r) => r === ranks[0]);
+  // 同花顺：5 张同花 + 连续点数（轻量：同花且 5 张不同点数即视为大牌型走炸弹音）
+  if (cards.length === 5 && suits.every((x) => x && x === suits[0]) && new Set(ranks).size === 5) return 'bomb';
+  // 炸弹：同点数 4 张及以上（含百搭补位的近似：4+ 张同点）
+  if (allSameRank && normals.length >= 4) return 'bomb';
+  // 钢板：连续点数、每点 3 张（6/9/12 张）；三连对：连续点数、每点 2 张（6 张）
+  const counts = new Map();
+  ranks.forEach((r) => counts.set(r, (counts.get(r) || 0) + 1));
+  const keys = [...counts.keys()];
+  const consecutive = (arr) => {
+    if (arr.length < 2) return false;
+    const order = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+    const idx = arr.map((r) => order.indexOf(r)).filter((i) => i >= 0);
+    if (idx.length !== arr.length) return false;
+    idx.sort((a, b) => a - b);
+    return idx.every((v, i) => i === 0 || v === idx[i - 1] + 1);
+  };
+  const vals = [...counts.values()];
+  if (consecutive(keys) && vals.every((v) => v === 3)) return 'big';   // 钢板
+  if (keys.length === 3 && vals.every((v) => v === 2)) return 'big';   // 三连对
+  return 'play';
 }
 function sfxPlay(cards) {
   const s = sfx();
   if (!s || !isJJ()) return;
-  if (sfxIsBomb(cards)) s.bomb();
+  const kind = sfxCardKind(cards);
+  if (kind === 'bomb') s.bomb();
+  else if (kind === 'big') s.big();
   else s.play();
 }
 function sfxWin() {

@@ -1022,6 +1022,11 @@
 .rank-tag.r2 { background: var(--teammate); color: var(--gold); }
 .rank-tag.r3 { background: var(--teammate); color: #eef7f1; }
 .rank-tag.r4 { background: var(--surface-2); color: var(--muted); }
+/* 贵酱令主题：深底亮字，根治「黄底黄字/浅底金字」看不清（仅 jiangjiu，classic 不变） */
+html[data-theme="jiangjiu"] .rank-tag.r1 { background: #5a3a12; color: #ffd77a; border: 1px solid var(--gold); }
+html[data-theme="jiangjiu"] .rank-tag.r2 { background: #3a3320; color: #ffd77a; border: 1px solid #8a7440; }
+html[data-theme="jiangjiu"] .rank-tag.r3 { background: #2a3328; color: #cfead0; border: 1px solid #5a7458; }
+html[data-theme="jiangjiu"] .rank-tag.r4 { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 
 /* 自己的座位条：出牌按钮上方一条，先确认身份/张数再操作，防止误点别人的牌 */
 .self-seat {
