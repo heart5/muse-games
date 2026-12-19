@@ -137,24 +137,34 @@ function setPlayBtn(pending) {
 function actionBusy() { return pendingAction !== null; }
 
 // 单一上锁入口：分配 seq、置在途请求、锁按钮、起兜底定时器。
-// kind='play' 锁出牌按钮；kind='pass' 只记在途（按钮保持原样，靠二次确认态表现）。
-function beginAction(kind) {
+// kind='play' 锁出牌按钮；'pass' 只记在途（靠二次确认态表现）；
+// 'start'/'next' 锁对应按钮并显示 loading（2026-12-19：消除连点重复开局）。
+// 所有 kind 共用同一 seq 队列，解锁只认精确匹配的回执/超时/断线。
+function beginAction(kind, opts = {}) {
   const seq = ++actionSeq;
-  pendingAction = { kind, seq };
-  clearTimeout(pendingActionTimer);
-  if (kind === 'play') {
-    setPlayBtn(true);
-    pendingActionTimer = setTimeout(() => {
-      if (!pendingAction || pendingAction.seq !== seq) return;
-      resolveAction(seq, 'timeout');
-      toast('出牌没被确认，可以重试');
-    }, PLAY_TIMEOUT_MS);
-  } else {
-    pendingActionTimer = setTimeout(() => {
-      if (!pendingAction || pendingAction.seq !== seq) return;
-      resolveAction(seq, 'timeout');
-    }, PLAY_TIMEOUT_MS);
+  const rec = { kind, seq };
+  // start/next：记住按钮与原文案，上锁显示 loading，超时/失败改为「重试：…」
+  if ((kind === 'start' || kind === 'next') && opts.btn) {
+    const btn = opts.btn;
+    rec.btn = btn;
+    rec.restoreText = btn.textContent;
+    rec.retryText = opts.retryText || `重试：${rec.restoreText}`;
+    btn.disabled = true;
+    btn.textContent = opts.loadingText || '处理中…';
   }
+  pendingAction = rec;
+  clearTimeout(pendingActionTimer);
+  const timeoutToast = {
+    play: '出牌没被确认，可以重试',
+    pass: '过牌没被确认，可以重试',
+    start: '开局没被确认，可以重试',
+    next: '发牌没被确认，可以重试',
+  }[kind];
+  pendingActionTimer = setTimeout(() => {
+    if (!pendingAction || pendingAction.seq !== seq) return;
+    resolveAction(seq, 'timeout');
+    if (timeoutToast) toast(timeoutToast);
+  }, PLAY_TIMEOUT_MS);
   return seq;
 }
 
@@ -168,6 +178,13 @@ function resolveAction(seq, reason) {
   clearTimeout(pendingActionTimer);
   pendingActionTimer = null;
   if (done.kind === 'play') setPlayBtn(false);
+  if ((done.kind === 'start' || done.kind === 'next') && done.btn) {
+    if (done.btn.isConnected) {
+      done.btn.disabled = false;
+      // 超时/失败回「重试：…」，成功（ack ok）由 game_started 的视图重绘接管按钮态。
+      done.btn.textContent = (reason === 'ack') ? done.restoreText : done.retryText;
+    }
+  }
   return done;
 }
 // 「不要」二次确认：仅在「已选牌」时启用——防止手滑把一手能压的牌过掉。
@@ -197,21 +214,18 @@ const connStat = { connects: 0, reconnects: 0, connectAt: 0, lastConnectMs: 0, l
 // 出牌往返计时起点：点击出牌时记时间，轮次推进时结算差值（0 表示没有进行中的测量）。
 let playRttStart = 0;
 // ── 连接状态可见化（A）──────────────────────────────────
-// 复用牌桌顶栏 #table-status：只在它内部追加一个 <span> 显示连接态，
-// 绝不改它的 textContent（局次/轮次/封盘等原有语义由 renderTableBody 负责）。
+// #table-status 拆为「状态文案 #status-text」+「连接态 #conn-status」两个独立子节点，
+// 牌局文案只写 #status-text，绝不再覆盖整个 #table-status——否则连接态会被擦掉（2026-12-19）。
+function setStatusText(t) {
+  const el = document.getElementById('status-text');
+  if (el) el.textContent = t;
+}
 // 仅在签名变化时写 DOM，避免每秒重绘造成抖动。
 let _connSig = null;
 let _connResetTimer = null;
 function updateConnStatus() {
-  const host = document.getElementById('table-status');
-  if (!host) return;
-  let el = host.querySelector('#conn-status');
-  if (!el) {
-    el = document.createElement('span');
-    el.id = 'conn-status';
-    el.className = 'conn-status';
-    host.appendChild(el);
-  }
+  const el = document.getElementById('conn-status');
+  if (!el) return;
   let text = '';
   if (connStat.reconnects > 0 && Date.now() < _connOkUntil) {
     text = '已恢复连接';
@@ -697,7 +711,6 @@ function handleWS(msg) {
       // 参观时只跟 room 广播刷新牌面，不弹玩家专属的结算/动画/toast。
       if (watchingRoomId && msg.room && msg.room.id === watchingRoomId) break;
       document.querySelectorAll('.result-mask').forEach((n) => n.remove());
-      _nextPending = null;
       // 抗贡开局没有 tribute_step/done 消息可触发动画，只在真正的新开局补播一次；
       // 恢复牌局/刷新重进不会收到 game_started，也就不会误弹浮层。
       const room = msg.room || roomState;
@@ -717,6 +730,7 @@ function handleWS(msg) {
       showResult(msg.room);
       break;
     case 'analysis':
+      unlockHint();
       renderAnalysis(msg.data);
       break;
     case 'turn_timer':
@@ -778,11 +792,6 @@ function handleWS(msg) {
       // 非法牌型/管不上：保留已选牌，亮「重选」，不用从头再点一遍。
       // Phase 1 块4：code 优先，中文正则兜底老服务端。
       if (isBadCardsError(msg.code, msg.message) && selected.size) markBadSelection();
-      if (_nextPending?.btn?.isConnected) {
-        _nextPending.btn.disabled = false;
-        _nextPending.btn.textContent = '重试：开始下一局';
-      }
-      _nextPending = null;
       break;
   }
 }
@@ -976,21 +985,18 @@ $('#btn-refresh').onclick = () => {
 };
 
 // 结束态：牌桌上的「下一局」按钮（关掉战果面板后仍可继续）
-$('#btn-next').onclick = () => {
+function requestNextGame(btn) {
   const rid = roomState?.id || currentRoomId;
   if (!rid) return toast('房间信息丢失，请重进');
+  if (actionBusy()) return toast('上一手还在处理中，稍等…', 1500);
   const passed = !!roomState?.passed;
-  const btn = $('#btn-next');
-  btn.disabled = true;
-  btn.textContent = '正在发牌…';
-  sendWS({ type: passed ? 'restart_match' : 'next_game', roomId: rid });
-  setTimeout(() => {
-    if (btn.isConnected && btn.disabled) {
-      btn.disabled = false;
-      btn.textContent = passed ? '重试：再来一场' : '重试：开始下一局';
-    }
-  }, 5000);
-};
+  const seq = beginAction('next', {
+    btn, loadingText: '正在发牌…',
+    retryText: passed ? '重试：再来一场' : '重试：开始下一局',
+  });
+  sendAction({ type: passed ? 'restart_match' : 'next_game', roomId: rid }, seq);
+}
+$('#btn-next').onclick = () => requestNextGame($('#btn-next'));
 
 // 房间卡片的「建桌」相对时间：兼容秒级 / 毫秒级 epoch
 function formatRoomAge(createdAt) {
@@ -1499,7 +1505,7 @@ function renderTable() {
 
   if (roomState.status === 'waiting') {
     $('#view-table')?.classList.remove('is-paused');
-    $('#table-status').textContent = '等待开始';
+    setStatusText('等待开始');
     $('#table-wrap')?.classList.add('waiting-mode');
     const occupied = roomState.seats.filter((s) => s.occupied).length;
     renderWaiting(occupied);
@@ -1516,7 +1522,7 @@ function renderTable() {
   const viewTable = $('#view-table');
   if (roomState.status === 'paused') {
     viewTable?.classList.add('is-paused');
-    $('#table-status').textContent = '已封盘';
+    setStatusText('已封盘');
     const sb = $('#btn-suspend');
     if (sb) sb.style.display = 'none';
     if (mask) {
@@ -1530,7 +1536,7 @@ function renderTable() {
     }
     // 底下的牌桌照常渲染，只是不可操作
     renderTableBody();
-    $('#table-status').textContent = '已封盘';   // 必须在渲染之后，否则被覆盖
+    setStatusText('已封盘');   // 必须在渲染之后，否则被覆盖
     setButtons('paused');
     return;
   }
@@ -1579,7 +1585,7 @@ function renderWatchTable() {
   }
 
   // 顶栏状态：覆盖 renderTableBody 写的「等待他人」等语义
-  $('#table-status').textContent = '参观中 · 不亮手牌';
+  setStatusText('参观中 · 不亮手牌');
   // 手牌区：renderMyHand([]) 会画空区，参观时给一句明确提示
   const myhand = $('#myhand');
   if (myhand) {
@@ -1779,8 +1785,9 @@ function renderTableBody() {
   $('#table-level').textContent = lvText;
   renderLevelBar(g);
   renderScoreStrip(g);
-  $('#table-status').textContent =
-    g.mySeat >= 0 && g.currentSeat === g.mySeat ? '轮到你出' : '等待他人';
+  setStatusText(
+    g.mySeat >= 0 && g.currentSeat === g.mySeat ? '轮到你出' : '等待他人'
+  );
 
   // 座位：以「我」为基准重新排布
   renderSeats(g);
@@ -1796,7 +1803,7 @@ function renderTableBody() {
   // 进贡阶段优先于其它状态：手牌仍可点选，确认按钮提交进贡/还贡
   const tributeKind = renderTribute(g);
   if (tributeKind) {
-    $('#table-status').textContent = tributeKind === 'tribute' ? '轮到你进贡' : '轮到你还贡';
+    setStatusText(tributeKind === 'tribute' ? '轮到你进贡' : '轮到你还贡');
     setButtons('tribute', { label: tributeKind === 'tribute' ? '确定进贡' : '确定还贡' });
     return;
   }
@@ -1808,7 +1815,7 @@ function renderTableBody() {
 
   if (roomState.status === 'finished') {
     const passed = !!g.passed;
-    $('#table-status').textContent = passed ? '已通关' : '本局结束';
+    setStatusText(passed ? '已通关' : '本局结束');
     setButtons('finished', {
       label: passed ? '再来一场（重新从 2 打起）' : `开始下一局 · 打${ownerOfNext(g)}${g.nextLevel || g.level}`,
     });
@@ -2257,6 +2264,8 @@ function renderMyHand(hand) {
         // 让玩家能逐张增删（全清会在只点一张时造成“出牌突然合法”的错觉）。
         clearBadSelection();
       }
+      // 改选即撤销「确认不出」上膛态，避免下次点不要误过牌（2026-12-19）。
+      resetPassArm();
       if (selected.has(card.id)) {
         selected.delete(card.id);
         node.classList.remove('selected');
@@ -2277,6 +2286,7 @@ function renderMyHand(hand) {
 // 用于「可出牌型点选」「提示定位」「托管模拟选中」，避免三份重复实现。
 // ids 可能来自服务端 JSON（数字或字符串），统一按字符串比较，但 selected 里存原始 card.id 类型。
 function selectCardsByIds(ids) {
+  resetPassArm();   // 统一入口改选也撤销上膛态，与手动点牌一致（2026-12-19）
   const want = new Set((Array.isArray(ids) ? ids : []).map(String));
   // 从手牌建「字符串 id → 原始 id」映射，保证 selected 里存的类型与 myHand.card.id 一致
   const byStr = new Map();
@@ -2333,7 +2343,9 @@ function renderLastPlay(lp, vmLastPlayView) {
 
 $('#btn-start').onclick = () => {
   if (!roomState) return;
-  sendWS({ type: 'start_game', roomId: roomState.id });
+  if (actionBusy()) return toast('上一手还在处理中，稍等…', 1500);
+  const seq = beginAction('start', { btn: $('#btn-start'), loadingText: '开局中…', retryText: '重试：开始' });
+  sendAction({ type: 'start_game', roomId: roomState.id }, seq);
 };
 
 $('#btn-play').onclick = () => {
@@ -2376,6 +2388,12 @@ $('#btn-pass').onclick = () => {
     toast('轮到你领出，必须先出牌；不出将按建议自动出牌', 3200);
     return;
   }
+  // 连接没就绪时不能静默丢弃：与出牌按钮(2355)同口径。放在二次确认之前，
+  // 避免断网时还让玩家「上膛」却发不出（2026-12-19）。
+  if (!ws || ws.readyState !== 1) {
+    toast('正在重连，稍等一下再过牌…');
+    return;
+  }
   // 二次确认：仅当已选牌时启用，防止手滑把能压的牌过掉。
   // 第一下只「上膛」并提示，3.5s 内第二下才真过；改选/换手/托管都会撤销（见 resetPassArm 挂载点）。
   if (selected.size > 0 && !passArmed) {
@@ -2414,11 +2432,22 @@ $('#btn-reset').onclick = () => {
   toast('已清空选择，请重新选牌');
 };
 
+let _hintTimer = null;
+function unlockHint() {
+  clearTimeout(_hintTimer);
+  const b = $('#btn-hint');
+  if (b) { b.disabled = false; b.textContent = '提示'; }
+}
 $('#btn-hint').onclick = () => {
   if (!roomState) return;
   if (roomState.currentSeat !== roomState.mySeat) return toast('只能在你自己的回合分析');
+  const b = $('#btn-hint');
+  if (b?.disabled) return;   // 分析中连点拦截
   // 用户显式点提示：取消可能挂起的静默请求，保证这次一定弹出面板。
   _silentAnalysis = false;
+  if (b) { b.disabled = true; b.textContent = '分析中…'; }
+  clearTimeout(_hintTimer);
+  _hintTimer = setTimeout(unlockHint, 8000);   // 兜底：服务端没回也别永久卡住
   sendWS({ type: 'analysis', roomId: roomState.id });
 };
 
@@ -2768,7 +2797,6 @@ $('#btn-back').onclick = () => {
 })();
 
 /* ---------- 终局结算 ---------- */
-let _nextPending = null;
 function showResult(room) {
   if (!room) room = roomState;
   if (!room) return;
@@ -2900,21 +2928,7 @@ function showResult(room) {
   };
   const nextBtn = mask.querySelector('.result-next');
   if (nextBtn) {
-    const retryText = passed ? '重试：再来一场' : '重试：开始下一局';
-    nextBtn.onclick = () => {
-      const rid = roomState?.id || currentRoomId;
-      if (!rid) return toast('房间信息丢失，请重进');
-      nextBtn.disabled = true;
-      nextBtn.textContent = '正在发牌…';
-      _nextPending = { btn: nextBtn };
-      sendWS({ type: passed ? 'restart_match' : 'next_game', roomId: rid });
-      setTimeout(() => {
-        if (nextBtn.isConnected && nextBtn.disabled) {
-          nextBtn.disabled = false;
-          nextBtn.textContent = retryText;
-        }
-      }, 5000);
-    };
+    nextBtn.onclick = () => requestNextGame(nextBtn);
   }
   document.body.appendChild(mask);
   // 累计分：本场累计（房间内）直接展示。

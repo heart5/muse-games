@@ -493,14 +493,15 @@ function handleMessage(ws, msg) {
         touchRoom(room);
         // A：必须在座且为房主（seat 0），封盘房先恢复再开。
         const perm = assertHost(ws, room);
-        if (!perm.ok) return send(ws, { type: 'error', message: perm.error });
+        if (!perm.ok) { ackAction(ws, msg, 'start', false, perm.error); return send(ws, { type: 'error', message: perm.error }); }
         const pauseChk = assertNotPaused(room);
-        if (!pauseChk.ok) return send(ws, { type: 'error', message: pauseChk.error });
+        if (!pauseChk.ok) { ackAction(ws, msg, 'start', false, pauseChk.error); return send(ws, { type: 'error', message: pauseChk.error }); }
         const res = room.start(msg.seed);
-        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        if (!res.ok) { ackAction(ws, msg, 'start', false, res.error); return send(ws, { type: 'error', message: res.error }); }
         room._decisionContexts = {};   // 新局：清空逐手决策上下文
         recordMatchStart(room);   // 开局即落「进行中」记录，重启/崩溃也不丢局
         saveRoom(room);
+        ackAction(ws, msg, 'start', true);
         broadcast(room, { type: 'game_started' });
         broadcastRoomList();
         scheduleAI(room);
@@ -538,15 +539,16 @@ function handleMessage(ws, msg) {
         // B：重开整场会清空 roundNo/teamLevels/matchScores 并覆盖库快照，仅房主可为；
         // 封盘进度同样必须先恢复再重开，否则被整体覆盖。
         const perm = assertHost(ws, room);
-        if (!perm.ok) return send(ws, { type: 'error', message: perm.error });
+        if (!perm.ok) { ackAction(ws, msg, 'start', false, perm.error); return send(ws, { type: 'error', message: perm.error }); }
         const pauseChk = assertNotPaused(room);
-        if (!pauseChk.ok) return send(ws, { type: 'error', message: pauseChk.error });
+        if (!pauseChk.ok) { ackAction(ws, msg, 'start', false, pauseChk.error); return send(ws, { type: 'error', message: pauseChk.error }); }
         const res = room.restartMatch(msg.seed);
-        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        if (!res.ok) { ackAction(ws, msg, 'start', false, res.error); return send(ws, { type: 'error', message: res.error }); }
         room._decisionContexts = {};   // 新的一场：清空逐手决策上下文
         room.matchId = null;      // 新的一场：丢弃上一局记录句柄
         recordMatchStart(room);   // 开局即落库
         saveRoom(room);
+        ackAction(ws, msg, 'start', true);
         broadcast(room, { type: 'game_started' });
         broadcastRoomList();
         scheduleAI(room);
@@ -557,16 +559,18 @@ function handleMessage(ws, msg) {
       case 'next_game': {
         const room = lobby.get(msg.roomId);
         touchRoom(room);
-        if (!room) return send(ws, { type: 'error', message: '房间不存在' });
+        if (!room) { ackAction(ws, msg, 'next', false, '房间不存在'); return send(ws, { type: 'error', message: '房间不存在' }); }
         if (room.seatOf(ws.userId) < 0) {
+          ackAction(ws, msg, 'next', false, '你不在这个房间');
           return send(ws, { type: 'error', message: '你不在这个房间' });
         }
         const res = room.nextRound(msg.seed);
-        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        if (!res.ok) { ackAction(ws, msg, 'next', false, res.error); return send(ws, { type: 'error', message: res.error }); }
         room._decisionContexts = {};   // 新一局：清空逐手决策上下文
         room.matchId = null;      // 新一局：丢弃上局句柄
         recordMatchStart(room);   // 开局即落库
         saveRoom(room);
+        ackAction(ws, msg, 'next', true);
         broadcast(room, { type: 'game_started' });
         broadcastRoomList();
         scheduleAI(room);
