@@ -70,42 +70,16 @@ function refreshSettingsUI() {
   if (typeof window.refreshAcctSettings === 'function') window.refreshAcctSettings();
   renderTableSettings();
 }
-// 顶栏「第几局」后的 AI 设置摘要：有 AI 牌手才出现，一点进账户设置面板。
-// 只占顶栏一行，不额外占牌桌高度；窄屏靠 CSS 逐级隐藏引擎/风格。
+// 顶栏「第几局」后的 AI 设置摘要：2026-12-20 起永久隐藏（顶栏信息过多，档位/引擎/风格
+// 统一从大厅或账户面板「设置」查看）。保留 DOM 与渲染函数仅为兼容，不再显示。
 function roomHasAI(g) {
   return !!(g && Array.isArray(g.seats) && g.seats.some((s) => s && s.isAI));
 }
 function renderTableSettings() {
+  // 顶栏精简（2026-12-20）：AI 摘要（档位/引擎/风格）不再占顶栏，
+  // 统一从大厅或账户面板「设置」查看。DOM 保留仅为兼容，恒隐藏。
   const btn = $('#table-settings-mini');
-  if (!btn) return;
-  const g = roomState;
-  const show = !!g && roomHasAI(g);
-  btn.style.display = show ? '' : 'none';
-  if (!show) return;
-  const levels = window.MuseTiers ? window.MuseTiers.list : AI_TIERS;
-  const engines = window.MuseEngines ? window.MuseEngines.list : AI_ENGINES;
-  const styles = window.MuseStyles ? window.MuseStyles.list : AI_STYLES;
-  // 对局中显示房间实际值，确保不是「看起来改了却没生效」
-  const live = g.status === 'playing';
-  const tierId = live ? g.aiTier : aiTier;
-  const engineId = live ? g.aiEngine : aiEngine;
-  const styleId = live ? (g.aiStyle || g.defaultStyle) : aiStyle;
-  const short = (list, id) => {
-    const x = list.find((y) => y.id === id);
-    return x ? x.name : (id || '—');
-  };
-  const setText = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
-  setText('#tsm-tier', short(levels, tierId));
-  setText('#tsm-engine', short(engines, engineId));
-  setText('#tsm-style', short(styles, styleId));
-  const isHost = g.hostId != null && Number(g.hostId) === Number(USER && USER.id);
-  const readonly = !isHost;
-  btn.onclick = () => {
-    window.openAccount?.();
-    const pane = document.querySelector('.acct-tab[data-acct-tab="settings"]');
-    if (pane) pane.click();
-    if (readonly) toast('设置由房主控制，这里只显示房间实际值');
-  };
+  if (btn) btn.style.display = 'none';
 }
 let leftRoom = false;   // 主动点过「退出」后为 true，防止房间广播把视图拽回去
 let _inWatchExit = false;  // exitWatch 内部直接切 DOM，防止 showView 钩子递归
@@ -2658,8 +2632,14 @@ $('#btn-pass').onclick = () => {
   closeAnalysis();
 };
 
-// D：网络诊断入口。复用 __museConnStat() 的中文友好字段，toast 展示，不占牌桌高度。
-$('#btn-netdiag').onclick = () => {
+// D：网络诊断。复用 __museConnStat() 的中文友好字段，toast 展示。
+// 2026-12-20 起顶栏不再单列「信号」按钮，入口移入「?」规则面板（账户面板 rules tab），
+// 抽成全局函数供两处复用；没有 __museConnStat 时给友好提示而非抛错。
+window.__museNetDiag = function netDiag() {
+  if (typeof window.__museConnStat !== 'function') {
+    toast('网络诊断暂不可用');
+    return;
+  }
   const s = window.__museConnStat();
   const conn = s.建连耗时_ms.平均;
   const rtt = s.出牌往返_ms.平均;

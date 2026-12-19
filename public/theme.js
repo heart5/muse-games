@@ -6,14 +6,14 @@
  *   - 新主题接入只需：①在 VALID 加名字 ②在 CSS 加一套 token 覆盖。
  *
  * 主题：
- *   classic  —— 绿呢赌桌（现状，默认）
- *   jiangjiu —— 贵州酱酒 · 琥珀褐 + 金
+ *   classic  —— 绿呢赌桌（备选，用户可手动切）
+ *   jiangjiu —— 贵州酱酒 · 琥珀褐 + 金（默认，2026-12-20 起）
  */
 (function () {
   'use strict';
   var KEY = 'muse_guandan_theme';
   var VALID = ['classic', 'jiangjiu'];
-  var DEFAULT = 'classic';
+  var DEFAULT = 'jiangjiu';   // 2026-12-20 起默认贵酱主题；老用户 localStorage 偏好照旧尊重
   var root = document.documentElement;
 
   function normalize(name) {

@@ -275,6 +275,11 @@ async function renderAccount(initTab) {
         <div class="acct-rule-line">末游 <b>−3 分</b></div>
         <div class="acct-hint">若头游不是你的队友，则头游 +3、其队友 −1、对方 +1、你（末游）−3；级数随每局结果升降，先过 A 通关。</div>
       </section>
+      <section class="acct-sec">
+        <h4>网络诊断</h4>
+        <div class="acct-hint">查看重连次数、建连耗时与出牌往返延迟。</div>
+        <button id="acct-netdiag" class="ghost small" type="button">查看网络状态</button>
+      </section>
       </div>
     `;
     bindAcctTabs(body);
@@ -500,6 +505,10 @@ function paintThemeButtons(t) {
 }
 
 function bindAccount(user) {
+  // 网络诊断（2026-12-20 从顶栏「信号」移入此规则面板）
+  const diagBtn = $('#acct-netdiag');
+  if (diagBtn) diagBtn.onclick = () => window.__museNetDiag?.();
+
   // 主题切换：局部偏好，与账号/房间无关，任何身份都能改
   document.querySelectorAll('[data-theme-set]').forEach((b) => {
     b.onclick = () => {
