@@ -861,3 +861,41 @@ html[data-theme="jiangjiu"] .login-box::after {
   html[data-theme="jiangjiu"] #view-login::after { opacity: .08; height: 60px; }
   html[data-theme="jiangjiu"] .login-box::after { display: none; }
 }
+
+/* ============ 贵酱令四款产品呈现：元 / 亨 / 利 / 贞（仅 jiangjiu 主题） ============
+   classic 主题下全部 display:none，零视觉变化。
+   品牌红线：习令龙系列（天窖龙/天窖喜/天窖令）不运营、不呈现。 */
+/* 登录首屏四字方印 */
+.jj-series, .jj-topmark, .jj-table-sku, .room-sku { display: none; }
+html[data-theme="jiangjiu"] .jj-series {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 16px;
+  color: var(--gold-deep); font-size: 13px; letter-spacing: 2px;
+}
+html[data-theme="jiangjiu"] .jj-series-cap { font-weight: 600; }
+html[data-theme="jiangjiu"] .jj-series-grid { display: flex; gap: 5px; }
+html[data-theme="jiangjiu"] .jj-sku {
+  width: 26px; height: 26px; display: grid; place-items: center;
+  border: 1px solid var(--gold-deep); border-radius: 3px;
+  font-family: serif, "Songti SC", "SimSun"; font-weight: 700; line-height: 1;
+}
+/* 大厅顶栏四字徽记 */
+html[data-theme="jiangjiu"] .jj-topmark {
+  display: inline-block; margin-left: 8px; color: var(--gold-deep);
+  font-size: 11px; letter-spacing: 1px; opacity: .85; white-space: nowrap;
+}
+/* 房间列表产品徽标 */
+html[data-theme="jiangjiu"] .room-sku {
+  display: inline-block; margin-right: 6px; padding: 1px 5px;
+  border: 1px solid var(--gold-deep); border-radius: 3px;
+  color: var(--gold-deep); font-size: 11px; font-weight: 600;
+}
+/* 牌桌顶栏本桌产品名（文字层，不挡牌面） */
+html[data-theme="jiangjiu"] .jj-table-sku {
+  display: inline-block; margin-left: 6px; color: var(--gold-deep);
+  font-size: 12px; font-weight: 600; letter-spacing: 1px;
+}
+@media (max-width: 430px), (max-height: 480px) {
+  html[data-theme="jiangjiu"] .jj-series { margin: 0 0 8px; font-size: 11px; }
+  html[data-theme="jiangjiu"] .jj-sku { width: 20px; height: 20px; }
+  html[data-theme="jiangjiu"] .jj-table-sku { font-size: 11px; }
+}

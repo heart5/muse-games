@@ -369,9 +369,29 @@ function showView(id) {
   $(`#view-${id}`).classList.add('active');
 }
 
+// ── 贵酱令品牌文案层（仅 toast 包装，不改按钮/操作名）────────────────
+// 原则：只在 jiangjiu 主题下把高频「信息型」短句映射成酱酒说法；
+// 错误/网络/流程类文案一字不改（功能信息优先）；未命中的原样透传。
+// 品牌红线：习令龙系列（天窖龙/天窖喜/天窖令）不运营、不呈现。
+const JJ_TOAST = {
+  '牌局开始': '开席 · 贵酱令',
+  '房间已解散': '席散',
+  '已加入房间': '入席 · 贵酱令',
+  '轮到你出': '该你举杯',
+  '出牌': '落牌',
+  '过牌': '这杯不跟',
+  '提示': '举杯建议',
+};
+function brandToast(msg) {
+  if (document.documentElement.dataset.theme !== 'jiangjiu') return msg;
+  if (typeof msg !== 'string') return msg;
+  // 功能信息（连接/失败/错误/等待/确认/丢失/加载）绝不主题化
+  if (/连接|重连|中断|失败|错误|丢失|处理中|稍等|网络|确认中|未生效|加载|超时|恢复后|重试/.test(msg)) return msg;
+  return JJ_TOAST[msg] || msg;
+}
 function toast(msg, ms = 2000) {
   const el = $('#toast');
-  el.textContent = msg;
+  el.textContent = brandToast(msg);
   el.classList.add('show');
   clearTimeout(el._t);
   el._t = setTimeout(() => el.classList.remove('show'), ms);
@@ -721,7 +741,11 @@ function handleWS(msg) {
         _shownAntiKey = key;
         showTributeFx(log);
       }
-      toast('牌局开始');
+      {
+        const sku = (msg.room || roomState)?.themeName;
+        toast(document.documentElement.dataset.theme === 'jiangjiu' && sku
+          ? '开席 · ' + sku : '牌局开始');
+      }
       break;
     }
     case 'game_finished':
@@ -1113,10 +1137,12 @@ function renderRooms(rooms) {
         const tierName = AI_TIERS.find((t) => t.id === r.aiTier)?.name || '未知';
         const engineName = AI_ENGINES.find((e) => e.id === r.aiEngine)?.name || r.aiEngine || 'v1';
         const aiCount = r.players - r.humans;
+        // 贵酱令四款产品徽标：服务端按房间编号派生 themeName（元/亨/利/贞）
+        const skuTag = r.themeName ? `<span class="room-sku">${esc(r.themeName)}</span>` : '';
         return `
     <div class="room-item${r.mine ? ' mine' : ''}">
       <div class="info">
-        <div class="title">房间 ${r.id.replace('room_', '')} · 打 ${r.level} · <span class="room-tier">${tierName}</span><span class="room-engine">${engineName}</span>${mineTag}${fullTag}</div>
+        <div class="title">${skuTag}房间 ${r.id.replace('room_', '')} · 打 ${r.level} · <span class="room-tier">${tierName}</span><span class="room-engine">${engineName}</span>${mineTag}${fullTag}</div>
         <div class="meta">${statusText} · ${r.players}/4 人（真人 ${r.humans} · AI ${aiCount}）· 建桌 ${formatRoomAge(r.createdAt)}</div>
       </div>
       <button${btnData || ` data-join="${r.id}"${r.canResume ? ' data-resume="1"' : ''}`}${btnAttr}>${btnText}</button>
@@ -1783,6 +1809,9 @@ function renderTableBody() {
   const tl = g.teamLevels || [];
   const lvText = g.roundNo ? `第${g.roundNo}局` : `打${g.level}`;
   $('#table-level').textContent = lvText;
+  // 牌桌顶栏显示本桌对应的贵酱令产品（元/亨/利/贞），仅文字层、不遮牌面
+  const skuEl = $('#table-sku');
+  if (skuEl) skuEl.textContent = g.themeName ? ' · ' + g.themeName : '';
   renderLevelBar(g);
   renderScoreStrip(g);
   setStatusText(

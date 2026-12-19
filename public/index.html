@@ -8,8 +8,8 @@
 <script>
 (function(){try{var t=localStorage.getItem('muse_guandan_theme');if(t==='jiangjiu')document.documentElement.setAttribute('data-theme','jiangjiu');}catch(e){}})();
 </script>
-<link rel="stylesheet" href="/style.css?v=1797666314716">
-<link rel="stylesheet" href="/table.css?v=1797666314716">
+<link rel="stylesheet" href="/style.css?v=1797669488223">
+<link rel="stylesheet" href="/table.css?v=1797669488223">
 </head>
 <body>
 <div id="app">
@@ -22,6 +22,14 @@
       </div>
       <h1 class="sr-only">贵酱掼蛋</h1>
       <p class="sub">赤水河畔 · 以牌会友</p>
+      <!-- 贵酱令核心四款产品：元 / 亨 / 利 / 贞（仅贵酱主题显示）。
+           红线：习令龙系列（天窖龙/天窖喜/天窖令）已不运营，禁止在任何 UI/文案/房间名中引入。 -->
+      <div class="jj-series" aria-label="贵酱令四款产品">
+        <span class="jj-series-cap">贵酱令</span>
+        <div class="jj-series-grid">
+          <span class="jj-sku">元</span><span class="jj-sku">亨</span><span class="jj-sku">利</span><span class="jj-sku">贞</span>
+        </div>
+      </div>
       <div class="guest-cta"><button id="btn-guest" class="primary guest-btn">⚡ 一键试玩</button></div>
       <p class="guest-hint">或登录 / 注册</p>
       <div class="tabs">
@@ -59,6 +67,7 @@
   <section id="view-lobby" class="view">
     <header class="topbar">
       <span class="brand"><img class="brand-logo" src="/assets/guizhou-jiangjiu-emblem.png" alt="">贵酱掼蛋</span>
+      <span class="jj-topmark" aria-hidden="true">元 亨 利 贞</span>
       <span id="user-name" class="user"></span>
       <button id="btn-account" class="ghost small">账户</button>
     </header>
@@ -99,7 +108,7 @@
   <!-- 牌桌 -->
   <section id="view-table" class="view">
     <header class="topbar">
-      <span class="brand"><img class="brand-logo" src="/assets/guizhou-jiangjiu-emblem.png" alt="">贵酱<span class="brand-full">掼蛋</span> · <span id="table-level">2</span></span>
+      <span class="brand"><img class="brand-logo" src="/assets/guizhou-jiangjiu-emblem.png" alt="">贵酱<span class="brand-full">掼蛋</span> · <span id="table-level">2</span><span class="jj-table-sku" id="table-sku"></span></span>
       <!-- AI 陪练时的紧凑摘要：紧跟「第几局」，点它进设置面板；窄屏按层级隐藏 -->
       <button id="table-settings-mini" class="ts-mini" type="button" style="display:none" title="AI 设置">
         <span class="tsm-part tsm-tier"><i>·</i><b id="tsm-tier">—</b></span
@@ -201,11 +210,11 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/theme.js?v=1797666314716"></script>
-<script src="/app.js?v=1797666314716"></script>
-<script src="/account-ui.js?v=1797666314716"></script>
-<script src="/email-ui.js?v=1797666314716"></script>
-<script type="module" src="/replay-board.js?v=1797666314716"></script>
+<script src="/theme.js?v=1797669488223"></script>
+<script src="/app.js?v=1797669488223"></script>
+<script src="/account-ui.js?v=1797669488223"></script>
+<script src="/email-ui.js?v=1797669488223"></script>
+<script type="module" src="/replay-board.js?v=1797669488223"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">

@@ -16,6 +16,14 @@ import { scoreDeltas } from '../games/guandan/scoring.js';
 // 击穿 L1-3 的「脏值一律失效」保证。所以**不要互相引用、不要 import 内核常量来覆盖它**，
 // 也不要在 platform/ 下再写裸 'aggressive' / 'balanced' 字面量（tools/check_platform_style.mjs J 组防回流）。
 export const DEFAULT_ROOM_STYLE = 'aggressive';
+
+// ── 贵酱令核心四款产品：元 / 亨 / 利 / 贞 ────────────────────────────
+// 这四款是唯一对外呈现的产品系列（「乾卦四德」：元亨利贞）。
+// 品牌呈现红线：习令龙系列（天窖龙 / 天窖喜 / 天窖令）已不运营，
+// 禁止在任何 UI、文案、房间名中引入此三款产品。
+// 派生式命名：按房间编号取模，零存储、零前端传参，且与撞号重算逻辑天然一致。
+export const JJ_SKUS = ['贵酱令·元', '贵酱令·亨', '贵酱令·利', '贵酱令·贞'];
+export const skuOfRoom = (id) => JJ_SKUS[Number(String(id).replace('room_', '')) % 4] || JJ_SKUS[0];
 // 白名单 = 合法风格 id 清单（与内核 STYLE_IDS 同集），不是默认值；默认值见上方的 DEFAULT_ROOM_STYLE。
 const AI_STYLES = ['aggressive', 'conservative', 'balanced'];
 // 五档 AI，名称按档位分组
@@ -453,6 +461,7 @@ export class Room {
         id: this.id,
         status: this.status,
         level: this.level,
+        themeName: skuOfRoom(this.id),   // 贵酱令四款产品之一，按房间编号派生
         aiTier: this.aiTier,
         aiEngine: this.engine || 'v1',
         aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
@@ -497,6 +506,7 @@ export class Room {
       id: this.id,
       status: this.status,
       level: g.level,
+      themeName: skuOfRoom(this.id),   // 贵酱令四款产品之一，按房间编号派生
       // L1-3（C）：对局中也要下发这两个值——前端据此渲染「风格只读 + 托管开关可改」
       aiTier: this.aiTier,
       aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
@@ -757,6 +767,7 @@ export class Lobby {
           id: r.id,
           status: r.status,
           level: r.level,
+          themeName: skuOfRoom(r.id),
           players: r.seats.filter(Boolean).length,
           humans: r.seats.filter((s) => s && !s.isAI).length,
           createdAt: r.createdAt,
