@@ -1,17 +1,55 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
+  /* —— 品牌/主题色（换肤时由 html[data-theme] 覆盖） —— */
   --green: #1b5e43;
   --green-dark: #124232;
   --felt: #1e6b4e;
+  --felt-deep: #0d3b2a;       /* 桌布渐变暗端 */
+  --felt-mid: #14543a;        /* 桌布渐变中段 */
   --gold: #e8b84b;
   --gold-light: #ffd36e;      /* 浅金：复盘过牌标记、强调文字 */
+  --gold-deep: #946a08;       /* 浅底上的深金文字 */
+  --teammate: #7fd4a8;        /* 队友标识绿 */
+  --accent: #b9792f;          /* 登录/强调琥珀 */
+  --accent-dark: #8a5320;
+  --accent-glow: #f0b45c;
+  --accent-line: rgba(240,180,92,.35);
+  --accent-wash: rgba(240,180,92,.10);
+  /* —— 中性 —— */
   --disabled-opacity: .4;     /* 统一按钮禁用态 */
   --bg: #0f1a16;
+  --surface: #0f1a15;
+  --surface-2: #1c2b24;
   --card-bg: #fdfcf8;
   --text: #e8f0ec;
   --muted: #8ba99b;
+  --border: #2a4034;
+  /* —— 功能色（换肤通常不变） —— */
+  --positive: #4ade80;
+  --negative: #f87171;
+  --card-red: #c0392b;
   --red: #d94a3d;
   --danger: #e05a4f;
+}
+
+/* —— 贵酱主题：绿呢 → 琥珀褐 + 金。只覆盖视觉 token，不碰规则/状态 —— */
+html[data-theme="jiangjiu"] {
+  --green: #7a3b12;
+  --green-dark: #4a240c;
+  --felt: #8a5223;
+  --felt-deep: #2a1608;
+  --felt-mid: #6b3f1c;
+  --gold: #f0c75e;
+  --gold-light: #ffd98a;
+  --gold-deep: #946a08;       /* 浅底深金保持不变量，保对比度 */
+  --teammate: #e0a860;
+  --bg: #17100b;
+  --surface: #1f140c;
+  --surface-2: #2a1c10;
+  --card-bg: #fff8ec;
+  --text: #f3e9d2;
+  --muted: #b7a184;
+  --border: #4a3520;
 }
 html, body {
   height: 100%;
@@ -25,14 +63,53 @@ html, body {
 .view { display: none; height: 100%; flex-direction: column; }
 .view.active { display: flex; }
 
-/* 登录 */
-#view-login { align-items: center; justify-content: center; padding: 24px; }
-.login-box { width: 100%; max-width: 340px; }
+/* 登录 —— 贵州酱酒主题首屏 */
+#view-login {
+  align-items: center; justify-content: center; padding: 24px;
+  background: radial-gradient(ellipse at 50% 28%, var(--felt-mid) 0%, var(--felt-deep) 68%, var(--bg) 100%);
+  position: relative; overflow-y: auto;
+}
+#view-login::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  opacity: .7; pointer-events: none;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.login-box {
+  width: 100%; max-width: 340px; position: relative;
+  padding: 22px 20px 20px; border-radius: 16px;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-line);
+  box-shadow: 0 10px 36px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.04);
+}
+.login-brand { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 14px; }
+.login-brand .lb-seal { width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 2px 8px rgba(0,0,0,.5)); }
+.login-brand .lb-wordmark { width: min(100%, 300px); height: auto; object-fit: contain; }
 .login-box h1 { font-size: 28px; letter-spacing: 1px; text-align: center; color: var(--gold); }
-.login-box .sub { text-align: center; color: var(--muted); font-size: 13px; margin: 6px 0 22px; }
+.login-box .sub { text-align: center; color: var(--gold-light); font-size: 14px; letter-spacing: 2px; margin: 2px 0 20px; }
+/* 一键试玩：琥珀金渐变 + 外发光，压过下方登录 tab 成为首屏主操作 */
+.guest-cta { margin-bottom: 18px; padding: 3px; border-radius: 13px; background: linear-gradient(135deg, var(--gold), var(--accent)); box-shadow: 0 4px 18px rgba(240,180,92,.28); }
+.guest-cta .guest-btn { background: linear-gradient(135deg, var(--accent), var(--accent-dark)); color: #fff8ec; }
+.guest-cta .guest-btn:active { filter: brightness(.92); }
+/* 矮屏（横屏）：缩品牌头，避免登录框被顶出视口 */
+@media (max-height: 520px) {
+  #view-login { padding: 8px; }
+  .login-box { padding: 8px 16px; }
+  .login-brand { flex-direction: row; gap: 10px; margin-bottom: 4px; }
+  .login-brand .lb-seal { width: 36px; height: 36px; }
+  .login-brand .lb-wordmark { width: min(55%, 180px); }
+  .login-box .sub { margin: 0 0 6px; font-size: 12px; letter-spacing: 1px; }
+  .guest-cta { margin-bottom: 6px; }
+  .guest-cta .guest-btn { padding: 8px; }
+  #view-login .tabs { margin-bottom: 6px; }
+  .login-box input { padding: 7px 12px; margin-bottom: 6px; font-size: 14px; }
+  .login-box .primary { padding: 8px; }
+  .guest-hint { margin: 4px 0; font-size: 12px; }
+  .login-box h1 { font-size: 20px; }
+}
 .login-box input {
   width: 100%; padding: 13px 14px; margin-bottom: 11px;
-  background: #18261f; border: 1px solid #2a4034; border-radius: 10px;
+  background: #18261f; border: 1px solid var(--border); border-radius: 10px;
   color: var(--text); font-size: 15px; outline: none;
 }
 .login-box input:focus { border-color: var(--green); }
@@ -165,8 +242,8 @@ button.big { padding: 15px; font-size: 16px; }
 .match-item .grow { flex: 1; }
 .match-item .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .match-item .mdelta { font-weight: 700; font-size: 14px; }
-.match-item .mdelta.plus { color: #4ade80; }
-.match-item .mdelta.minus { color: #f87171; }
+.match-item .mdelta.plus { color: var(--positive); }
+.match-item .mdelta.minus { color: var(--negative); }
 
 /* 战绩页：场次（整场）列表 + 可展开的每局明细 */
 .sec-title {
@@ -183,8 +260,8 @@ button.big { padding: 15px; font-size: 16px; }
   font-size: 13px; color: var(--muted); padding: 4px 0;
 }
 .session-round .mdelta { font-weight: 700; }
-.session-round .mdelta.plus { color: #4ade80; }
-.session-round .mdelta.minus { color: #f87171; }
+.session-round .mdelta.plus { color: var(--positive); }
+.session-round .mdelta.minus { color: var(--negative); }
 
 /* 牌桌布局见 table.css（避免重复定义冲突） */
 
@@ -195,7 +272,7 @@ button.big { padding: 15px; font-size: 16px; }
   font-size: 13px; font-weight: 700; color: #1a1a1a; position: relative;
   box-shadow: 0 1px 3px rgba(0,0,0,.35); user-select: none; flex-shrink: 0;
 }
-.card.red { color: #c0392b; }
+.card.red { color: var(--card-red); }
 .card.joker { font-size: 10px; }
 .card .suit { font-size: 15px; line-height: 1; }
 .card.selected { transform: translateY(-12px); box-shadow: 0 0 0 2px var(--gold); }
@@ -301,8 +378,8 @@ button.big { padding: 15px; font-size: 16px; }
 .tier-row { display: flex; gap: 6px; }
 .tier-btn {
   flex: 1; padding: 9px 4px; font-size: 13px; cursor: pointer;
-  background: #1c2b24; color: #9fb5a8;
-  border: 1px solid #2a4034; border-radius: 8px;
+  background: var(--surface-2); color: var(--muted);
+  border: 1px solid var(--border); border-radius: 8px;
   transition: all .15s;
 }
 .tier-btn.on {
@@ -338,8 +415,8 @@ button.big { padding: 15px; font-size: 16px; }
 .acct-tiers { display: flex; gap: 6px; margin: 8px 0 6px; }
 .acct-tier {
   flex: 1; padding: 9px 4px; font-size: 13px; cursor: pointer;
-  background: #1c2b24; color: #9fb5a8;
-  border: 1px solid #2a4034; border-radius: 8px;
+  background: var(--surface-2); color: var(--muted);
+  border: 1px solid var(--border); border-radius: 8px;
   transition: all .15s;
 }
 .acct-tier.on {
@@ -370,7 +447,7 @@ button.big { padding: 15px; font-size: 16px; }
 .acct-profile { display: flex; align-items: center; gap: 14px; padding: 6px 0 14px; }
 .acct-avatar {
   width: 54px; height: 54px; border-radius: 50%;
-  background: #1c2b24; border: 1px solid var(--gold);
+  background: var(--surface-2); border: 1px solid var(--gold);
   display: flex; align-items: center; justify-content: center; font-size: 26px;
 }
 .acct-nick { font-size: 16px; font-weight: 700; color: #eaf3ee; }
@@ -382,7 +459,7 @@ button.big { padding: 15px; font-size: 16px; }
 .acct-input {
   flex: 1; width: 100%; box-sizing: border-box;
   padding: 9px 11px; margin-bottom: 7px;
-  background: #0f1a15; border: 1px solid #2a4034; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
   color: #eaf3ee; font-size: 13px;
 }
 .acct-hint { font-size: 11.5px; color: var(--muted); margin: 4px 0 8px; }
@@ -397,20 +474,20 @@ button.big { padding: 15px; font-size: 16px; }
 .acct-avatars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 8px; }
 .acct-av {
   aspect-ratio: 1; border-radius: 8px; cursor: pointer; font-size: 17px;
-  background: #0f1a15; border: 1px solid #2a4034; color: #eaf3ee;
+  background: var(--surface); border: 1px solid var(--border); color: #eaf3ee;
 }
-.acct-av.on { border-color: var(--gold); background: #1c2b24; }
+.acct-av.on { border-color: var(--gold); background: var(--surface-2); }
 
 .acct-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
-.acct-stats div { background: #0f1a15; border-radius: 9px; padding: 9px 4px; }
+.acct-stats div { background: var(--surface); border-radius: 9px; padding: 9px 4px; }
 .acct-stats b { display: block; font-size: 17px; color: var(--gold); }
 .acct-stats span { font-size: 11px; color: var(--muted); }
-.acct-ranks { font-size: 12px; color: #9fb5a8; margin-top: 8px; text-align: center; }
+.acct-ranks { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: center; }
 
 .acct-sessions { display: flex; flex-direction: column; gap: 7px; }
 .acct-sess {
   display: flex; justify-content: space-between; align-items: center;
-  background: #0f1a15; border-radius: 9px; padding: 9px 11px;
+  background: var(--surface); border-radius: 9px; padding: 9px 11px;
 }
 .acct-sess-name { font-size: 13px; color: #eaf3ee; }
 .acct-sess-name em { color: var(--gold); font-style: normal; font-size: 11px; }
@@ -441,7 +518,7 @@ button.danger {
 /* 大厅：AI 档位淡色小徽章 */
 .room-tier {
   display: inline-block; font-size: 11px; color: var(--muted);
-  background: #0f1a15; border-radius: 4px; padding: 1px 6px;
+  background: var(--surface); border-radius: 4px; padding: 1px 6px;
   vertical-align: middle; font-weight: 400;
 }
 
@@ -477,7 +554,7 @@ button.danger {
 
 /* 游戏设置只读态：非房主/对局中不可改 */
 .acct-tier.locked { opacity: .55; cursor: default; }
-.acct-tier.locked:hover { background: #1c2b24; color: #9fb5a8; border-color: #2a4034; }
+.acct-tier.locked:hover { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
 .acct-locked-hint {
   font-size: 11px; color: var(--gold); margin: 6px 0 2px;
   padding: 6px 8px; background: rgba(212,175,55,.08); border-radius: 6px;
@@ -554,8 +631,8 @@ button.danger {
   gap: 8px;
   padding: 10px;
   border-radius: 16px;
-  background: radial-gradient(ellipse at 50% 30%, #1f6b4a 0%, #14543a 60%, #0d3b2a 100%);
-  border: 2px solid #b8893a;
+  background: radial-gradient(ellipse at 50% 30%, var(--felt) 0%, var(--felt-mid) 60%, var(--felt-deep) 100%);
+  border: 2px solid var(--gold);
   box-shadow: inset 0 0 30px rgba(0,0,0,.35), 0 4px 14px rgba(0,0,0,.3);
 }
 .rb-card {
@@ -636,7 +713,7 @@ button.danger {
 .rb-hand .mini .m-rk .m-rk { font-size: 11px; letter-spacing: -.5px; }
 .rb-hand .mini .m-rk.w2 .m-rk.w2 { font-size: 8px; letter-spacing: -1px; }
 .rb-hand .mini .m-suit .m-suit { font-size: 10px; margin-top: 1px; }
-.rb-hand .mini.red.red, .rb-slot .mini.red { color: #c0392b; }
+.rb-hand .mini.red.red, .rb-slot .mini.red { color: var(--card-red); }
 .rb-hand .mini.level.level, .rb-slot .mini.level {
   background: linear-gradient(155deg, #fff6dc, #f6e5b0);
   border-color: rgba(180,120,20,.45);
@@ -749,7 +826,7 @@ button.danger {
 .ach-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
 .ach-name { color: var(--text); }
 .ach-prog { color: var(--muted); font-variant-numeric: tabular-nums; }
-.ach-bar { height: 5px; border-radius: 3px; background: #0f1a15; overflow: hidden; margin: 4px 0 2px; }
+.ach-bar { height: 5px; border-radius: 3px; background: var(--surface); overflow: hidden; margin: 4px 0 2px; }
 .ach-bar i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
 .ach-desc { font-size: 11px; color: var(--muted); }
 

@@ -176,7 +176,13 @@ async function renderAccount(initTab) {
 
       <section class="acct-sec">
         <h4>游戏设置</h4>
-        <div class="acct-hint">自动选手档次（对手 AI 强度）</div>
+        <div class="acct-hint">界面主题（仅影响外观，不影响玩法）</div>
+        <div class="acct-tiers" id="acct-themes">
+          <button class="acct-tier" data-theme-set="classic">绿呢 classic</button>
+          <button class="acct-tier" data-theme-set="jiangjiu">贵酱 jiangjiu</button>
+        </div>
+        <div class="acct-hint" id="acct-theme-desc"></div>
+        <div class="acct-hint" style="margin-top:10px">自动选手档次（对手 AI 强度）</div>
         <div class="acct-tiers" id="acct-tiers"></div>
         <div class="acct-hint" id="acct-tier-desc"></div>
         <div class="acct-locked-hint" id="acct-tier-lock" style="display:none"></div>
@@ -473,7 +479,27 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// 主题按钮选中态：跟随当前主题同步高亮
+function paintThemeButtons(t) {
+  document.querySelectorAll('[data-theme-set]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.themeSet === t);
+  });
+  const desc = document.getElementById('acct-theme-desc');
+  if (desc) desc.textContent = t === 'jiangjiu' ? '当前：贵酱（琥珀褐 · 金）' : '当前：绿呢（经典赌桌）';
+}
+
 function bindAccount(user) {
+  // 主题切换：局部偏好，与账号/房间无关，任何身份都能改
+  document.querySelectorAll('[data-theme-set]').forEach((b) => {
+    b.onclick = () => {
+      if (!window.Theme) return;
+      const t = window.Theme.apply(b.dataset.themeSet, true);
+      paintThemeButtons(t);
+      toast(t === 'jiangjiu' ? '已切到「贵酱」主题' : '已切到「绿呢」主题');
+    };
+  });
+  paintThemeButtons(window.Theme ? window.Theme.current() : 'classic');
+
   // 游客转正：POST /api/auth/claim → 覆盖 localStorage 的新 token → 刷新面板
   const claimBtn = $('#acct-claim-save');
   if (claimBtn) {

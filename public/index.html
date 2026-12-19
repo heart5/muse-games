@@ -1,20 +1,28 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="classic">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0">
-<title>Muse Games · 掼蛋</title>
-<link rel="stylesheet" href="/style.css?v=1797653134098">
-<link rel="stylesheet" href="/table.css?v=1797653134098">
+<title>贵酱掼蛋 · 赤水河畔以牌会友</title>
+<!-- 首屏防闪烁：在 CSS 之前同步定下主题，避免先渲染绿桌再跳酱酒色 -->
+<script>
+(function(){try{var t=localStorage.getItem('muse_guandan_theme');if(t==='jiangjiu')document.documentElement.setAttribute('data-theme','jiangjiu');}catch(e){}})();
+</script>
+<link rel="stylesheet" href="/style.css?v=1797665128746">
+<link rel="stylesheet" href="/table.css?v=1797665128746">
 </head>
 <body>
 <div id="app">
   <!-- 登录页 -->
   <section id="view-login" class="view active">
     <div class="login-box">
-      <h1>Muse Games</h1>
-      <p class="sub">掼蛋 · 三风格 AI 陪练</p>
-      <button id="btn-guest" class="primary guest-btn">⚡ 一键试玩</button>
+      <div class="login-brand">
+        <img class="lb-seal" src="/assets/guizhou-jiangjiu-emblem.png" alt="贵酱印章" width="72" height="72">
+        <img class="lb-wordmark" src="/assets/guizhou-jiangjiu-logo.png" alt="贵酱掼蛋">
+      </div>
+      <h1 class="sr-only">贵酱掼蛋</h1>
+      <p class="sub">赤水河畔 · 以牌会友</p>
+      <div class="guest-cta"><button id="btn-guest" class="primary guest-btn">⚡ 一键试玩</button></div>
       <p class="guest-hint">或登录 / 注册</p>
       <div class="tabs">
         <button class="tab active" data-tab="login">登录</button>
@@ -193,10 +201,11 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/app.js?v=1797653134098"></script>
-<script src="/account-ui.js?v=1797653134098"></script>
-<script src="/email-ui.js?v=1797653134098"></script>
-<script type="module" src="/replay-board.js?v=1797653134098"></script>
+<script src="/theme.js?v=1797665128746"></script>
+<script src="/app.js?v=1797665128746"></script>
+<script src="/account-ui.js?v=1797665128746"></script>
+<script src="/email-ui.js?v=1797665128746"></script>
+<script type="module" src="/replay-board.js?v=1797665128746"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">

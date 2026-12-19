@@ -1,7 +1,7 @@
 /* ============ 牌桌布局 v3：CSS Grid 精确分区，无绝对定位叠加 ============ */
 
 #view-table {
-  background: radial-gradient(circle at 50% 38%, #22654a, #0e1f18 72%);
+  background: radial-gradient(circle at 50% 38%, var(--felt), var(--felt-deep) 72%);
   overflow: hidden;
 }
 
@@ -21,7 +21,7 @@
   max-width: 42vw;
   padding: 3px 8px;
   background: rgba(255,255,255,.04);
-  border: 1px solid #2a4034;
+  border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--text);
   font-size: 11px;
@@ -79,8 +79,8 @@
 .score-strip .ss-title { color: var(--gold); font-weight: 600; font-size: 12px; margin-bottom: 1px; }
 .score-strip .ss-row { color: var(--muted); white-space: nowrap; }
 .score-strip .ss-row b { font-weight: 700; }
-.score-strip .ss-row .plus { color: #4ade80; }
-.score-strip .ss-row .minus { color: #f87171; }
+.score-strip .ss-row .plus { color: var(--positive); }
+.score-strip .ss-row .minus { color: var(--negative); }
 /* 网络诊断入口：复用 ghost small 按钮样式，收紧字号+不收缩，不新增顶栏高度 */
 #view-table .topbar .netdiag { flex-shrink: 0; padding: 3px 6px; font-size: 10px; opacity: .75; }
 /* 游戏页品牌徽标：默认比大厅小，给状态/按钮让位（须在窄屏媒体查询之前） */
@@ -279,7 +279,7 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: #2a4034;
+  background: var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -327,7 +327,7 @@
 .pcount-num { font-weight: 700; }
 .pcount-num.warn { color: #e8c868; }
 .pcount-num.danger { color: #ff8368; text-shadow: 0 0 6px rgba(255,131,104,.4); }
-.seat.partner .pname { color: #7fd4a8; }
+.seat.partner .pname { color: var(--teammate); }
 
 /* 每位玩家打出的牌，显示在其座位下方 */
 .seat-play {
@@ -368,7 +368,7 @@
 .play-top .mini .m-suit, .play-left-slot .mini .m-suit, .play-right-slot .mini .m-suit { font-size: 10px; margin-top: 1px; }
 .seat-play .mini.red,
 .self-play-center .mini.red,
-.play-top .mini.red, .play-left-slot .mini.red, .play-right-slot .mini.red { color: #c0392b; }
+.play-top .mini.red, .play-left-slot .mini.red, .play-right-slot .mini.red { color: var(--card-red); }
 /* 打出的牌里的级牌 / 红桃百搭：金底红金光晕 + 小角标 */
 .seat-play .mini.level,
 .self-play-center .mini.level,
@@ -483,7 +483,7 @@
   display: inline-block;
   width: fit-content;
   margin: 0 auto;
-  color: #f4d98a;
+  color: var(--gold-light);
   font-weight: 700;
   font-size: 14px;
   padding: 2px 10px;
@@ -534,7 +534,7 @@
 .turn-countdown .tc-num {
   font-size: 12px;
   font-weight: 800;
-  color: #ffd86b;
+  color: var(--gold-light);
   min-width: 20px;
   text-align: center;
 }
@@ -549,7 +549,7 @@
 .turn-countdown .tc-bar > i {
   display: block;
   height: 100%;
-  background: #ffd86b;
+  background: var(--gold-light);
   transition: width .25s linear;
 }
 
@@ -647,7 +647,7 @@
 
 .seat-pick {
   background: #17251f;
-  border: 1px solid #2a4034;
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 9px 6px;
   text-align: center;
@@ -675,7 +675,7 @@
 }
 .seat-pick.mine .sp-nm { color: var(--gold); font-weight: 600; }
 .seat-pick.partner { border-color: #3d7a5c; }
-.seat-pick.partner .sp-nm { color: #7fd4a8; }
+.seat-pick.partner .sp-nm { color: var(--teammate); }
 .seat-pick.taken { opacity: .72; cursor: default; }
 
 .pick-hint {
@@ -741,8 +741,8 @@
   font-weight: 700;
   font-size: 14px;
 }
-.result-row .rs.plus { color: #4ade80; }
-.result-row .rs.minus { color: #f87171; }
+.result-row .rs.plus { color: var(--positive); }
+.result-row .rs.minus { color: var(--negative); }
 .result-total {
   margin: 8px 0 0;
   padding: 7px 10px;
@@ -887,7 +887,7 @@
 }
 .myhand .card .rk.w2 { font-size: calc(var(--cw) * 0.30); letter-spacing: -1px; }
 .myhand .card .suit { font-size: calc(var(--cw) * 0.34); }
-.myhand .card.red { color: #c0392b; }
+.myhand .card.red { color: var(--card-red); }
 /* 级牌：淡金底 + 细金边 + 右上角身份角标 */
 .myhand .card.level {
   background: linear-gradient(155deg, #fffaf0, #ffe9b8);
@@ -964,7 +964,7 @@
   color: var(--gold);
   border: 1px solid #3d7a5c;
 }
-.result-teams .rmy { background: transparent; color: #7fd4a8; }
+.result-teams .rmy { background: transparent; color: var(--teammate); }
 .result-next {
   margin-top: 10px;
   width: 100%;
@@ -996,7 +996,7 @@
   color: var(--gold);
   position: relative;
 }
-.seat.done .pname { color: #9fb5a8; }
+.seat.done .pname { color: var(--muted); }
 
 /* 名次文字标签 */
 .rank-tag {
@@ -1008,9 +1008,9 @@
   letter-spacing: .5px;
 }
 .rank-tag.r1 { background: var(--gold); color: #14301f; }
-.rank-tag.r2 { background: #7fd4a8; color: #14301f; }
+.rank-tag.r2 { background: var(--teammate); color: #14301f; }
 .rank-tag.r3 { background: #5b8a76; color: #eef7f1; }
-.rank-tag.r4 { background: #3a4f45; color: #9fb5a8; }
+.rank-tag.r4 { background: #3a4f45; color: var(--muted); }
 
 /* 自己的座位条：出牌按钮上方一条，先确认身份/张数再操作，防止误点别人的牌 */
 .self-seat {
@@ -1028,7 +1028,7 @@
   align-items: center;
   gap: 8px;
   background: rgba(0,0,0,.22);
-  border: 1px solid #2a4034;
+  border: 1px solid var(--border);
   border-radius: 9px;
   padding: 4px 10px;
   font-size: 12.5px;
@@ -1041,7 +1041,7 @@
 .self-chip.done { background: rgba(35,51,31,.9); border-color: #4a6b55; }
 .self-avatar {
   width: 24px; height: 24px; border-radius: 50%;
-  background: #2a4034; color: var(--gold);
+  background: var(--border); color: var(--gold);
   display: flex; align-items: center; justify-content: center;
   font-size: 12px; flex-shrink: 0;
 }
@@ -1079,7 +1079,7 @@
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   font-size: 11px;
-  color: #9fb5a8;
+  color: var(--muted);
   white-space: nowrap;
 }
 .lv-badge b { font-size: 21px; font-weight: 800; color: #e8e2cf; line-height: 1; }
@@ -1089,7 +1089,7 @@
   background: rgba(244, 217, 138, 0.10);
 }
 .lv-badge.act b {
-  color: #f4d98a;
+  color: var(--gold-light);
   text-shadow: 0 0 10px rgba(244, 217, 138, 0.35);
 }
 .lv-badge.act .lv-name { color: #d9c48c; }
@@ -1115,7 +1115,7 @@
   letter-spacing: 2px; margin-bottom: 8px;
 }
 .paused-sub {
-  font-size: 12.5px; color: #9fb5a8; line-height: 1.7;
+  font-size: 12.5px; color: var(--muted); line-height: 1.7;
   margin-bottom: 16px;
 }
 .paused-box .primary {
@@ -1149,11 +1149,11 @@
   color: #f4e6bd;
   font-size: 13px;
 }
-.tribute-banner b { color: #ffd86b; }
+.tribute-banner b { color: var(--gold-light); }
 .tb-tag {
   padding: 1px 8px;
   border-radius: 999px;
-  background: #f4d98a;
+  background: var(--gold-light);
   color: #3a2a0b;
   font-weight: 700;
   font-size: 12px;
@@ -1167,7 +1167,7 @@
   text-align: center;
   padding: 1px 6px;
   border-radius: 999px;
-  background: #f4d98a;
+  background: var(--gold-light);
   color: #3a2a0b;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
