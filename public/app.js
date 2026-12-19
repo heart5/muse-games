@@ -2183,9 +2183,11 @@ function cardHTML(c, idx, clickable) {
   // 大小王：贵州酱酒徽标做牌面，大王金框 / 小王银框，下方留小字标识
   if (c.isJoker) {
     const big = c.isBig ? 'big' : 'small';
-    return `<div class="card joker ${big}" data-idx="${idx}" data-card-id="${esc(c.id)}">
+    const label = c.isBig ? '大王' : '小王';
+    const a11y = clickable ? ` tabindex="0" role="button" aria-label="${label}"` : '';
+    return `<div class="card joker ${big}" data-idx="${idx}" data-card-id="${esc(c.id)}"${a11y}>
       <span class="j-logo"></span>
-      <span class="j-label">${c.isBig ? '大王' : '小王'}</span>
+      <span class="j-label">${label}</span>
     </div>`;
   }
   const isRed = c.suit === '♥' || c.suit === '♦';
@@ -2197,7 +2199,8 @@ function cardHTML(c, idx, clickable) {
   // 只在底部放牌角——叠列露出底部；不重复放顶部，避免杂乱。
   const corner = `<span class="rk${String(c.rank).length > 1 ? ' w2' : ''}">${c.rank}</span><span class="suit">${c.suit}</span>`;
   const mark = isLevel ? `<span class="lvmark">${isWild ? '百搭' : '级'}</span>` : '';
-  return `<div class="${cls}" data-idx="${idx}" data-card-id="${esc(c.id)}">
+  const a11y = clickable ? ` tabindex="0" role="button" aria-label="${esc(c.rank + c.suit)}${isWild ? '百搭' : isLevel ? '级牌' : ''}"` : '';
+  return `<div class="${cls}" data-idx="${idx}" data-card-id="${esc(c.id)}"${a11y}>
     <span class="pip"></span>
     ${mark}
     <span class="corner">${corner}</span>
@@ -2244,7 +2247,9 @@ function renderMyHand(hand) {
   const sig = groups.map((g) => g.key + ':' + g.cards.map((c) => c.id).join('.')).join('|');
   if (el.dataset.sig === sig) {
     el.querySelectorAll('.card').forEach((node, i) => {
-      node.classList.toggle('selected', selected.has(flat[i].id));
+      const on = selected.has(flat[i].id);
+      node.classList.toggle('selected', on);
+      node.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     return;
   }
@@ -2254,29 +2259,40 @@ function renderMyHand(hand) {
     .map((g) => `<div class="hgroup">${g.cards.map((c) => cardHTML(c, 0, true)).join('')}</div>`)
     .join('');
 
+  // 选牌统一入口：点击与键盘 Enter/Space 共用（2026-12-19 键盘可达性）
+  function toggleCard(card, node) {
+    if (_badSelection) {
+      // 玩家开始改选：只清「非法」标记与重选按钮，保留已选牌，
+      // 让玩家能逐张增删（全清会在只点一张时造成“出牌突然合法”的错觉）。
+      clearBadSelection();
+    }
+    // 改选即撤销「确认不出」上膛态，避免下次点不要误过牌（2026-12-19）。
+    resetPassArm();
+    if (selected.has(card.id)) {
+      selected.delete(card.id);
+      node.classList.remove('selected');
+      node.setAttribute('aria-pressed', 'false');
+    } else {
+      selected.add(card.id);
+      node.classList.add('selected');
+      node.setAttribute('aria-pressed', 'true');
+    }
+    // 手动点牌 = 玩家在线：取消本回合托管（本地立即停 + 服务端同步取消）
+    if (_turnDeadline) {
+      stopTurnTimer();
+      if (roomState) sendWS({ type: 'select_cards', roomId: roomState.id, cards: [...selected] });
+    }
+  }
   el.querySelectorAll('.card').forEach((node, i) => {
     const card = flat[i];
     node.classList.toggle('selected', selected.has(card.id));
-    node.onclick = (ev) => {
-      ev.stopPropagation();
-      if (_badSelection) {
-        // 玩家开始改选：只清「非法」标记与重选按钮，保留已选牌，
-        // 让玩家能逐张增删（全清会在只点一张时造成“出牌突然合法”的错觉）。
-        clearBadSelection();
-      }
-      // 改选即撤销「确认不出」上膛态，避免下次点不要误过牌（2026-12-19）。
-      resetPassArm();
-      if (selected.has(card.id)) {
-        selected.delete(card.id);
-        node.classList.remove('selected');
-      } else {
-        selected.add(card.id);
-        node.classList.add('selected');
-      }
-      // 手动点牌 = 玩家在线：取消本回合托管（本地立即停 + 服务端同步取消）
-      if (_turnDeadline) {
-        stopTurnTimer();
-        if (roomState) sendWS({ type: 'select_cards', roomId: roomState.id, cards: [...selected] });
+    node.setAttribute('aria-pressed', selected.has(card.id) ? 'true' : 'false');
+    node.onclick = (ev) => { ev.stopPropagation(); toggleCard(card, node); };
+    node.onkeydown = (ev) => {
+      // Enter/Space 选牌，与原生按钮一致；阻止 Space 滚动页面
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault(); ev.stopPropagation();
+        toggleCard(card, node);
       }
     };
   });
@@ -2984,3 +3000,46 @@ async function fillResultStreak(mask) {
     // 静默：结算不受影响
   }
 }
+
+/* ---------- 键盘可达性（2026-12-19）----------
+   仅在牌桌视图生效；焦点在输入框/可交互控件时不抢键，避免干扰打字与原生按钮。
+   Enter=出牌  Space=不要  H=提示  Esc=关闭面板/浮层  ←/→=手牌间移动焦点。 */
+function _isTypingTarget(t) {
+  return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+}
+document.addEventListener('keydown', (ev) => {
+  const table = document.getElementById('view-table');
+  if (!table || !table.classList.contains('active')) return;
+  const focus = document.activeElement;
+  const inHand = focus && focus.classList && focus.classList.contains('card');
+  // ←/→ 在手牌间移动焦点
+  if ((ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && inHand) {
+    const cards = [...document.querySelectorAll('#myhand .card')];
+    const i = cards.indexOf(focus);
+    const next = cards[i + (ev.key === 'ArrowRight' ? 1 : -1)];
+    if (next) { ev.preventDefault(); next.focus(); }
+    return;
+  }
+  if (_isTypingTarget(focus)) return;
+  // Esc：关闭分析/结算/账户面板
+  if (ev.key === 'Escape') {
+    const analysis = document.getElementById('analysis');
+    if (analysis) analysis.style.display = 'none';
+    document.querySelectorAll('.result-mask').forEach((n) => n.remove());
+    window.closeAccount?.();
+    return;
+  }
+  // 焦点在按钮/手牌上时，Enter/Space 交给原生控件，不重复触发动作
+  const onControl = focus && (focus.tagName === 'BUTTON' || focus.classList?.contains('card'));
+  if (onControl) return;
+  if (ev.key === 'Enter') {
+    const play = document.getElementById('btn-play');
+    if (play && !play.disabled && play.style.display !== 'none') { ev.preventDefault(); play.click(); }
+  } else if (ev.key === ' ') {
+    const pass = document.getElementById('btn-pass');
+    if (pass && !pass.disabled && pass.style.display !== 'none') { ev.preventDefault(); pass.click(); }
+  } else if (ev.key === 'h' || ev.key === 'H') {
+    const hint = document.getElementById('btn-hint');
+    if (hint && !hint.disabled && hint.style.display !== 'none') { ev.preventDefault(); hint.click(); }
+  }
+});

@@ -53,12 +53,25 @@ window.refreshAcctSettings = function refreshAcctSettings() {
 
 window.openAccount = function openAccount(tab) {
   $('#account-mask').style.display = '';
+  // 面板打开：锁背景滚动 + 焦点移入面板 + Esc 关闭（2026-12-19 可达性）
+  document.body.style.overflow = 'hidden';
   renderAccount(tab);
+  const closeBtn = $('#btn-account-close');
+  if (closeBtn) closeBtn.focus();
 };
 
 function closeAccount() {
   $('#account-mask').style.display = 'none';
+  document.body.style.overflow = '';
 }
+
+// Esc 关闭账户面板（与 app.js 的全局 Esc 处理互不冲突：这里只在面板显示时生效）
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  const mask = $('#account-mask');
+  if (mask && mask.style.display !== 'none') closeAccount();
+});
+window.closeAccount = closeAccount;
 
 async function renderAccount(initTab) {
   const body = $('#account-body');
