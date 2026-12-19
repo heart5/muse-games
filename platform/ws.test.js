@@ -20,7 +20,7 @@ process.env.WS_MAX_MSG_PER_SEC = '30';
 
 const auth = await import('./auth.js');
 const db = (await import('./db.js')).default;
-const { attachWebSocket, getRoomWatchers, lobby } = await import('./ws.js');
+const { attachWebSocket, getRoomWatchers, lobby, emoteAllowed } = await import('./ws.js');
 const { unpackDecisionContext } = await import('../games/guandan/decision_context.js');
 
 const server = http.createServer();
@@ -411,6 +411,25 @@ test('WS create_room aiEngine=v3 → 房间 aiEngine 生效；非法 id 回退 v
   assert.equal(room2.engine, 'v1', '非法引擎 id 应回退 v1');
 
   wsSafeClose(ws);
+});
+
+// 3C-1c：轻表情限流纯判定
+test('emoteAllowed：非法 code 返回 invalid', () => {
+  assert.equal(emoteAllowed(null, 'not-in-whitelist', 1, 1000), 'invalid');
+  assert.equal(emoteAllowed(null, 'cheers', 1, 1000), 'ok');
+});
+
+test('emoteAllowed：同表情 3s 内冷却', () => {
+  const st = { code: 'cheers', lastTs: 1000, count: 1, matchId: 1 };
+  assert.equal(emoteAllowed(st, 'cheers', 1, 1000 + 2999), 'cooldown');
+  assert.equal(emoteAllowed(st, 'cheers', 1, 1000 + 3000), 'ok');
+  assert.equal(emoteAllowed(st, 'like', 1, 1000 + 100), 'ok');   // 换表情不冷却
+});
+
+test('emoteAllowed：每局 10 条上限，换局重置', () => {
+  const st = { code: 'cheers', lastTs: 0, count: 10, matchId: 1 };
+  assert.equal(emoteAllowed(st, 'like', 1, 5000), 'limit');     // 同局到顶
+  assert.equal(emoteAllowed(st, 'like', 2, 5000), 'ok');        // 换局重置
 });
 
 test.after(() => {

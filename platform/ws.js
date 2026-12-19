@@ -200,6 +200,23 @@ function sendError(ws, message) {
   send(ws, { type: 'error', message, code: errorCode(message) });
 }
 
+// 3C-1c：轻表情——服务端只认表情 ID（前端按主题映射成不同 emoji），不依赖主题。
+// 白名单：友好语义，无挑衅；主题化展示在前端完成，服务端零主题耦合（红线）。
+const EMOTE_CODES = ['cheers', 'like', 'clap', 'think', 'cheer', 'thanks'];
+const EMOTE_COOLDOWN_MS = 3000;   // 同表情冷却
+const EMOTE_PER_MATCH = 10;       // 每人每局上限
+const emoteState = new Map();     // userId -> { code, lastTs, count, matchId }
+
+// 纯判定：返回 'ok' | 'cooldown' | 'limit'；调用方负责更新状态与广播。
+export function emoteAllowed(st, code, matchId, now) {
+  if (!EMOTE_CODES.includes(code)) return 'invalid';
+  const s = st && typeof st === 'object' ? st : { code: null, lastTs: 0, count: 0, matchId: null };
+  if (s.matchId !== matchId) return 'ok';       // 换局不限
+  if (s.code === code && now - s.lastTs < EMOTE_COOLDOWN_MS) return 'cooldown';
+  if (s.count >= EMOTE_PER_MATCH) return 'limit';
+  return 'ok';
+}
+
 function broadcast(room, obj, filter = null) {
   for (const seat of room.seats) {
     if (!seat?.userId) continue;
@@ -699,6 +716,27 @@ function handleMessage(ws, msg) {
           return send(ws, { type: 'error', message: '牌局未在进行中' });
         }
         send(ws, { type: 'analysis', data: analyzeFor(room.game, seat, msg.tier || 3, room.engine || 'v1') });
+        break;
+      }
+
+      // 3C-1c：轻表情——一点即发、广播同房。静音由接收方前端处理，服务端不碰。
+      case 'emote': {
+        const room = lobby.get(msg.roomId);
+        if (!room || !room.game) return;
+        const seat = room.seatOf(ws.userId);
+        if (seat < 0) return send(ws, { type: 'error', message: '你不在桌上' });
+        // 局阶段限制：只在牌局进行中可发（发牌/封盘/结束后禁发，避免集中刷屏）
+        if (room.status !== 'playing' || room.game.phase !== PHASE.PLAYING) return;
+        const code = msg.code;
+        const now = Date.now();
+        const st = emoteState.get(ws.userId) || { code: null, lastTs: 0, count: 0, matchId: null };
+        const verdict = emoteAllowed(st, code, room.matchId, now);
+        if (verdict === 'invalid') return send(ws, { type: 'error', message: '表情不存在' });
+        if (verdict === 'cooldown' || verdict === 'limit') return;  // 限流静默丢弃
+        const next = { code, lastTs: now, count: (st.matchId === room.matchId ? st.count : 0) + 1, matchId: room.matchId };
+        emoteState.set(ws.userId, next);
+        // 广播给同房座位玩家（旁观者也可见，不泄露手牌）
+        broadcast(room, { type: 'emote', seat, code, from: room.seats[seat]?.name || '' });
         break;
       }
 

@@ -454,6 +454,98 @@ function sfxWin() {
   if (s && isJJ()) s.win();
 }
 initSfx();
+window.addEventListener('themechange', () => syncEmoteUI());
+
+// ── 3C-1c：轻表情（一点即发 / 气泡锚座位 / 默认静音 / 限流）────────────
+// 红线：服务端只认 code，主题化映射全在前端（jiangjiu 酱酒调性、classic 通用）。
+// 静音是接收方偏好（默认开=不弹气泡），不影响发送；与 Phase 3C 表情口径不冲突——
+// 这里只做固定 6 枚快捷表情，无自由输入、无私聊（防传牌暗号）。
+const EMOTE_SET = [
+  { code: 'cheers', jj: '🍻', cl: '🍻', label: '举杯' },
+  { code: 'like',   jj: '👍', cl: '👍', label: '赞' },
+  { code: 'clap',   jj: '👏', cl: '👏', label: '鼓掌' },
+  { code: 'think',  jj: '🤔', cl: '🤔', label: '思考' },
+  { code: 'cheer',  jj: '🏆', cl: '💪', label: '加油' },
+  { code: 'thanks', jj: '🙏', cl: '🙏', label: '多谢' },
+];
+const EMOTE_MUTE_KEY = 'muse_guandan_emote_mute';
+const emoteMuted = () => { try { return localStorage.getItem(EMOTE_MUTE_KEY) !== '0'; } catch (e) { return true; } };
+const emoteGlyph = (code, jj) => {
+  const item = EMOTE_SET.find((x) => x.code === code);
+  if (!item) return '❓';
+  return jj ? item.jj : item.cl;
+};
+let emoteOpen = false;
+let emoteLast = { code: null, ts: 0 };
+function toggleEmotePanel() {
+  const panel = $('#emote-panel');
+  if (!panel) return;
+  emoteOpen = !emoteOpen;
+  panel.style.display = emoteOpen ? '' : 'none';
+  panel.setAttribute('aria-hidden', emoteOpen ? 'false' : 'true');
+}
+function sendEmote(code) {
+  if (!roomState || !roomState.id) return;
+  const now = Date.now();
+  if (emoteLast.code === code && now - emoteLast.ts < 3000) return;  // 前端同表情冷却
+  emoteLast = { code, ts: now };
+  sendWS({ type: 'emote', roomId: roomState.id, code });
+  toggleEmotePanel();
+}
+// 接收：静音时只静默（不弹气泡）；非静音时气泡锚在出牌者座位头像上方。
+function onEmote(msg) {
+  if (emoteMuted()) return;
+  const glyph = emoteGlyph(msg.code, isJJ());
+  // 找座位节点：我的座位用 #self-seat，其他按 data-seat
+  const seatEl = msg.seat === roomState?.mySeat
+    ? $('#self-seat')
+    : document.querySelector(`.seat[data-seat="${Number(msg.seat)}"]`);
+  if (!seatEl) return;
+  const bubble = document.createElement('div');
+  bubble.className = 'emote-bubble';
+  bubble.textContent = glyph;
+  seatEl.appendChild(bubble);
+  setTimeout(() => bubble.remove(), 2400);
+}
+function initEmote() {
+  const btn = $('#btn-emote');
+  if (btn) btn.onclick = toggleEmotePanel;
+  // 面板由 JS 注入（主题化表情），挂在牌桌视图内
+  const panel = $('#emote-panel');
+  if (panel && !panel.dataset.built) {
+    panel.innerHTML = EMOTE_SET.map((e) =>
+      `<button class="emote-item" data-code="${e.code}" title="${e.label}" aria-label="${e.label}">${e.jj}</button>`
+    ).join('') + '<button id="emote-mute" class="emote-mute" type="button"></button>';
+    panel.dataset.built = '1';
+    panel.addEventListener('click', (ev) => {
+      const mute = ev.target.closest('#emote-mute');
+      if (mute) {
+        try { localStorage.setItem(EMOTE_MUTE_KEY, emoteMuted() ? '0' : '1'); } catch (e) {}
+        syncEmoteUI();
+        toast(emoteMuted() ? '表情已静音（不弹气泡）' : '表情气泡已开', 1500);
+        return;
+      }
+      const item = ev.target.closest('.emote-item');
+      if (item) sendEmote(item.dataset.code);
+    });
+  }
+  syncEmoteUI();
+}
+function syncEmoteUI() {
+  const btn = $('#btn-emote');
+  if (btn) btn.style.display = roomState ? '' : 'none';
+  const panel = $('#emote-panel');
+  if (panel && panel.dataset.built) {
+    const jj = isJJ();
+    panel.querySelectorAll('.emote-item').forEach((el) => {
+      const e = EMOTE_SET.find((x) => x.code === el.dataset.code);
+      if (e) el.textContent = jj ? e.jj : e.cl;
+    });
+    const mute = panel.querySelector('#emote-mute');
+    if (mute) mute.textContent = emoteMuted() ? '🔇 已静音' : '🔊 显示气泡';
+  }
+}
+initEmote();
 
 function api(path, opts = {}) {
   return fetch(API + path, {
@@ -810,6 +902,9 @@ function handleWS(msg) {
       // 参观者不是玩家：不弹「我方/对方」结算浮层（服务端仍会发 watch_ended 或结束态 room）。
       if (watchingRoomId && msg.room && msg.room.id === watchingRoomId) break;
       showResult(msg.room);
+      break;
+    case 'emote':
+      onEmote(msg);
       break;
     case 'analysis':
       unlockHint();
@@ -1578,6 +1673,7 @@ function showTributeFx(log) {
 function renderTable() {
   if (!roomState) return;
   showView('table');
+  syncEmoteUI();   // 3C-1c：进房间显示表情入口
 
   // 解散按钮：仅房主可见，且对局中不显示（要先封盘）。
   // 必须放在各个 return 分支之前，否则等待/封盘状态下永远执行不到。
