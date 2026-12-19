@@ -10,7 +10,7 @@ const BASE = (process.argv[2] || 'https://muse.xilong9.com').replace(/\/$/, '');
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-const ASSETS = ['style.css', 'table.css', 'app.js', 'account-ui.js', 'email-ui.js', 'replay-core.js', 'replay-board.js', 'analyze_turn.js'];
+const ASSETS = ['style.css', 'table.css', 'app.js', 'account-ui.js', 'email-ui.js', 'replay-core.js', 'replay-board.js', 'analyze_turn.js', 'theme.js'];
 const results = [];
 function check(name, ok, detail = '') {
   results.push({ name, ok, detail });
