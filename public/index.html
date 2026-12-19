@@ -8,8 +8,8 @@
 <script>
 (function(){try{var t=localStorage.getItem('muse_guandan_theme');if(t==='jiangjiu')document.documentElement.setAttribute('data-theme','jiangjiu');}catch(e){}})();
 </script>
-<link rel="stylesheet" href="/style.css?v=1797695999896">
-<link rel="stylesheet" href="/table.css?v=1797695999896">
+<link rel="stylesheet" href="/style.css?v=1797698470725">
+<link rel="stylesheet" href="/table.css?v=1797698470725">
 </head>
 <body>
 <div id="app">
@@ -125,6 +125,8 @@
       </div>
       <!-- 本场累计分：全 0 时隐藏，打过一局后显示每人一份 -->
       <div class="score-strip" id="score-strip" style="display:none"></div>
+      <!-- 全系统音效开关：仅 jiangjiu 主题显示，绝对定位在右上积分面板下方，不占顶栏/按钮行 -->
+      <button id="btn-sfx" class="sfx-toggle" type="button" style="display:none" title="操作音效：关" aria-label="操作音效开关" aria-pressed="false">🔇</button>
       <button id="btn-netdiag" class="ghost small netdiag" type="button" title="网络诊断">信号</button>
       <button id="btn-dissolve" class="ghost small" style="display:none">解散</button>
       <button id="btn-suspend" class="ghost small">封盘</button>
@@ -178,9 +180,7 @@
         <button id="btn-start" class="primary" style="display:none">开始（AI 补满）</button>
         <button id="btn-next" class="primary" style="display:none">下一局</button>
         <button id="btn-play" class="primary">出牌</button>
-        <!-- 贵酱令操作音效开关：仅 jiangjiu 主题显示，默认关；Web Audio 合成，零音频文件 -->
-        <button id="btn-sfx" class="sfx-toggle" type="button" style="display:none" title="操作音效：关" aria-label="操作音效开关" aria-pressed="false">🔇</button>
-        <!-- 3C-1c：轻表情入口（一点展开 6 宫格，表情按主题映射） -->
+        <!-- 3C-1c：轻表情入口（一点展开 6 宫格，表情按主题映射）；最左，grid-area 控制顺序 -->
         <button id="btn-emote" class="emote-toggle" type="button" style="display:none" title="表情" aria-label="表情">😊</button>
       </div>
       <!-- 3C-1c：轻表情 6 宫格面板（点表情入口展开，表情按主题映射） -->
@@ -216,12 +216,12 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/theme.js?v=1797695999896"></script>
-<script src="/sfx.js?v=1797695999896"></script>
-<script src="/app.js?v=1797695999896"></script>
-<script src="/account-ui.js?v=1797695999896"></script>
-<script src="/email-ui.js?v=1797695999896"></script>
-<script type="module" src="/replay-board.js?v=1797695999896"></script>
+<script src="/theme.js?v=1797698470725"></script>
+<script src="/sfx.js?v=1797698470725"></script>
+<script src="/app.js?v=1797698470725"></script>
+<script src="/account-ui.js?v=1797698470725"></script>
+<script src="/email-ui.js?v=1797698470725"></script>
+<script type="module" src="/replay-board.js?v=1797698470725"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">
