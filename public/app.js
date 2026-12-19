@@ -2116,7 +2116,10 @@ function miniCard(c) {
   const isLevel = String(c.rank) === String(roomState?.level);
   const isWild = isLevel && c.suit === '♥';
   const lv = isLevel ? ` level${isWild ? ' wild' : ''}` : '';
-  const mark = isLevel ? `<span class="m-lvmark">${isWild ? '百搭' : '级'}</span>` : '';
+  // mini 牌仅 17px 宽，「百搭」两字在 3px 下不可读：简化为单字「百」+ title，字号提到 5px
+  const mark = isLevel
+    ? `<span class="m-lvmark" title="${isWild ? '百搭' : '级牌'}">${isWild ? '百' : '级'}</span>`
+    : '';
   return `<div class="mini${red}${lv}">${mark}<span class="m-rk${String(c.rank).length > 1 ? ' w2' : ''}">${c.rank}</span><span class="m-suit">${c.suit}</span></div>`;
 }
 

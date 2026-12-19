@@ -73,10 +73,10 @@
   -webkit-backdrop-filter: blur(6px);
   z-index: 90;
   pointer-events: none;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.3;
 }
-.score-strip .ss-title { color: var(--gold); font-weight: 600; font-size: 9px; margin-bottom: 1px; }
+.score-strip .ss-title { color: var(--gold); font-weight: 600; font-size: 12px; margin-bottom: 1px; }
 .score-strip .ss-row { color: var(--muted); white-space: nowrap; }
 .score-strip .ss-row b { font-weight: 700; }
 .score-strip .ss-row .plus { color: #4ade80; }
@@ -185,7 +185,7 @@
 .play-left-slot .mini { transform: rotate(90deg); }
 /* 下家（右）：反向旋转，牌朝左躺下 */
 .play-right-slot .mini { transform: rotate(-90deg); }
-.play-left-slot .mini .m-lvmark, .play-right-slot .mini .m-lvmark { font-size: 3px; }
+.play-left-slot .mini .m-lvmark, .play-right-slot .mini .m-lvmark { font-size: 5px; }
 /* 终局摊牌：左右槽沿用横躺竖叠（与出牌一致），只把「摊牌」文字摆正不打转 */
 .play-left-slot.reveal, .play-right-slot.reveal {
   flex-direction: column;
@@ -390,14 +390,14 @@
   right: -1px;
   z-index: 3;
   padding: 0;
-  font-size: 3.5px;
+  font-size: 5px;
   line-height: 1;
   font-weight: 800;
   color: #946a08;
   white-space: nowrap;
   text-shadow: 0 0 2px rgba(255,255,255,.9);
 }
-.mini.wild .m-lvmark { color: #c04a12; font-size: 3px; }
+.mini.wild .m-lvmark { color: #c04a12; font-size: 5px; }
 .seat-play .mini.wild .m-lvmark,
 .self-play-center .mini.wild .m-lvmark,
 .play-top .mini.wild .m-lvmark, .play-left-slot .mini.wild .m-lvmark, .play-right-slot .mini.wild .m-lvmark { color: #b4390e; }
@@ -585,7 +585,7 @@
   grid-area: 1 / 1 / -1 / -1;
   letter-spacing: 0;
 }
-.actions-row button:disabled { opacity: .4; cursor: default; }
+.actions-row button:disabled { opacity: var(--disabled-opacity); cursor: default; }
 /* 「不要」二次确认上膛态：金色描边+底色，明确提示再点一次才真过。
    只改描边/底色，不改字号与行高，横屏 34px 高度也不溢出。 */
 .actions-row #btn-pass.confirm-arm {
@@ -1046,7 +1046,7 @@
   font-size: 12px; flex-shrink: 0;
 }
 .self-chip.done .self-avatar { background: #23331f; }
-.self-name { color: var(--gold); font-weight: 600; white-space: nowrap; }
+.self-name { color: var(--gold); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .self-status { color: var(--muted); margin-left: auto; white-space: nowrap; }
 .turn-tag { color: var(--gold); font-weight: 600; }
 
@@ -1083,7 +1083,7 @@
   white-space: nowrap;
 }
 .lv-badge b { font-size: 21px; font-weight: 800; color: #e8e2cf; line-height: 1; }
-.lv-badge .lv-name { font-size: 11px; }
+.lv-badge .lv-name { font-size: 12px; }
 .lv-badge.act {
   border-color: rgba(244, 217, 138, 0.45);
   background: rgba(244, 217, 138, 0.10);
@@ -1475,4 +1475,6 @@
   .self-seat { display: none; }
 
   .self-area { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  /* 横屏 262px 高：toast 从底部 90px 会落到桌面中部，改贴按钮排上方 */
+  .toast { bottom: calc(46px + env(safe-area-inset-bottom, 0px)); padding: 7px 16px; font-size: 12px; }
 }
