@@ -178,6 +178,8 @@
         <button id="btn-start" class="primary" style="display:none">开始（AI 补满）</button>
         <button id="btn-next" class="primary" style="display:none">下一局</button>
         <button id="btn-play" class="primary">出牌</button>
+        <!-- 贵酱令操作音效开关：仅 jiangjiu 主题显示，默认关；Web Audio 合成，零音频文件 -->
+        <button id="btn-sfx" class="sfx-toggle" type="button" style="display:none" title="操作音效：关" aria-label="操作音效开关" aria-pressed="false">🔇</button>
       </div>
     </div>
   </section>
@@ -211,6 +213,7 @@
   <div id="toast" class="toast"></div>
 </div>
 <script src="/theme.js?v=1797669488223"></script>
+<script src="/sfx.js?v=1797669488223"></script>
 <script src="/app.js?v=1797669488223"></script>
 <script src="/account-ui.js?v=1797669488223"></script>
 <script src="/email-ui.js?v=1797669488223"></script>

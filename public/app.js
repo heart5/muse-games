@@ -397,6 +397,64 @@ function toast(msg, ms = 2000) {
   el._t = setTimeout(() => el.classList.remove('show'), ms);
 }
 
+// ── 贵酱令 · 操作音效（阶段二B）────────────────────────────────────────
+// 红线：仅 jiangjiu 主题、默认关、只做操作音（落牌/炸弹/头游），不碰社交表情。
+// JJSfx 在 sfx.js 中定义（app.js 之前加载）；缺失时全部降级为空操作。
+function sfx() { return window.JJSfx || null; }
+function syncSfxToggle() {
+  const btn = $('#btn-sfx');
+  if (!btn) return;
+  const on = isJJ() && !!(sfx() && sfx().enabled());
+  btn.style.display = isJJ() ? '' : 'none';
+  btn.textContent = on ? '🔊' : '🔇';
+  btn.title = on ? '操作音效：开' : '操作音效：关';
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+function initSfx() {
+  syncSfxToggle();
+  window.addEventListener('themechange', syncSfxToggle);
+  const btn = $('#btn-sfx');
+  if (btn) btn.onclick = () => {
+    const s = sfx();
+    if (!s) return;
+    const next = !s.enabled();
+    s.setEnabled(next);          // 内部会 unlock（用户手势）
+    syncSfxToggle();
+    toast(next ? '操作音效已开' : '操作音效已关', 1500);
+  };
+  // 首次任意手势解锁 AudioContext（浏览器自动播放限制）：仅在主题为酱酒且偏好开启时生效。
+  const unlockOnce = () => {
+    if (isJJ() && sfx() && sfx().enabled()) sfx().unlock();
+    document.removeEventListener('pointerdown', unlockOnce);
+    document.removeEventListener('keydown', unlockOnce);
+  };
+  document.addEventListener('pointerdown', unlockOnce);
+  document.addEventListener('keydown', unlockOnce);
+}
+function isJJ() { return document.documentElement.dataset.theme === 'jiangjiu'; }
+// 音效触发：落牌（普通）；炸弹由牌型信息判定
+// 炸弹轻量判定（仅用于选音效，不参与规则）：4 张同点数 / 双王。
+function sfxIsBomb(cards) {
+  if (!Array.isArray(cards)) return false;
+  if (cards.length === 4) {
+    const ranks = cards.map((c) => String(c.id || '').split('_')[0]).filter(Boolean);
+    if (ranks.length === 4 && ranks.every((r) => r === ranks[0])) return true;
+  }
+  if (cards.length === 2 && cards.every((c) => /^joker_/.test(String(c.id || '')))) return true;
+  return false;
+}
+function sfxPlay(cards) {
+  const s = sfx();
+  if (!s || !isJJ()) return;
+  if (sfxIsBomb(cards)) s.bomb();
+  else s.play();
+}
+function sfxWin() {
+  const s = sfx();
+  if (s && isJJ()) s.win();
+}
+initSfx();
+
 function api(path, opts = {}) {
   return fetch(API + path, {
     ...opts,
@@ -1925,7 +1983,14 @@ function renderPlaySlots(g) {
       html = orderedCards(p.cards).map(miniCard).join('');
     }
     // 过牌统一收敛到桌心本墩汇总，各家面前不再单独显示「不要」
-    if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
+    if (el.dataset.sig !== html) {
+      el.dataset.sig = html; el.innerHTML = html;
+      // 阶段二B：新牌落下时加微动效 class（只对新出牌、非摊牌/空槽触发，classic 主题无样式）。
+      if (isJJ() && html && !html.includes('reveal-tag')) {
+        el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh');
+        clearTimeout(el._freshT); el._freshT = setTimeout(() => el.classList.remove('fresh'), 320);
+      }
+    }
     el.classList.toggle('finished', !!p && !!g.finishRank?.[seat] && !!html);
     el.classList.toggle('reveal', !!(reveal && reveal.length));
     // 待压来源槽：当前 lastPlay 是谁出的，就在他面前那个槽加金边角标，
@@ -2108,6 +2173,11 @@ function renderSelfSeat(g) {
   if (playBox && playBox.dataset.sig !== playHtml) {
     playBox.dataset.sig = playHtml;
     playBox.innerHTML = playHtml;
+    // 阶段二B：自己的牌落下时加微动效（仅 jiangjiu）。
+    if (isJJ() && playHtml) {
+      playBox.classList.remove('fresh'); void playBox.offsetWidth; playBox.classList.add('fresh');
+      clearTimeout(playBox._freshT); playBox._freshT = setTimeout(() => playBox.classList.remove('fresh'), 320);
+    }
   }
   if (playBox) playBox.classList.toggle('finished', !!rank && !!playHtml);
 
@@ -2423,6 +2493,7 @@ $('#btn-play').onclick = () => {
   // 记录出牌往返：从这里开始计时，收到匹配的 action_ack 时结算。
   playRttStart = Date.now();
   sendAction({ type: 'play_cards', roomId: roomState.id, cards }, seq);
+  sfxPlay(cards);   // 贵酱令操作音：落牌/炸弹（仅 jiangjiu + 用户已开音效）
   // 不清选择：等服务端回执。成功时 room 广播推进 history，由 renderTableBody 的轮次签名清除；
   // 失败（非法牌型/管不上）时 error 分支保留选中并亮「重选」，不用从头再点。
   closeAnalysis();
@@ -2979,6 +3050,12 @@ function showResult(room) {
     nextBtn.onclick = () => requestNextGame(nextBtn);
   }
   document.body.appendChild(mask);
+  // 阶段二B：头游且己方胜——酱酒主题下播庆祝音 + 结算卡陶坛浮现动效。
+  if (iWin && myRank === 1) {
+    sfxWin();
+    const card = mask.querySelector('.result-card');
+    if (card && isJJ()) card.classList.add('jj-win');
+  }
   // 累计分：本场累计（房间内）直接展示。
   fillResultTotals(mask, g);
   // 第三阶段 3C-1：连胜战报（本局已由 recordMatch 落库，拉 stats 得当前连胜；失败静默不打断结算）。
