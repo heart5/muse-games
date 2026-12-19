@@ -33,8 +33,9 @@
   }
 
   // 单个短音：type 决定波形，freq 起始频率，dur 时长，gain 音量，slide 滑音目标频率。
-  function tone(type, freq, dur, gain, slide, delay) {
-    if (!isJJ() || !enabled() || !ctx || ctx.state !== 'running') return;
+  // 时序修复：不再要求 ctx.state==='running'（此前 resume 异步未完成时首声直接丢弃）。
+  // ctx 存在即安排发声；若 suspended 则先 resume，在 resume 完成后再 start，避免第一手丢声。
+  function emit(type, freq, dur, gain, slide, delay) {
     var t0 = ctx.currentTime + (delay || 0);
     var osc = ctx.createOscillator();
     var g = ctx.createGain();
@@ -47,21 +48,32 @@
     osc.connect(g); g.connect(ctx.destination);
     osc.start(t0); osc.stop(t0 + dur + 0.02);
   }
+  function tone(type, freq, dur, gain, slide, delay) {
+    if (!isJJ() || !enabled()) return;
+    if (!ctx) unlock();
+    if (!ctx) return;
+    if (ctx.state === 'running') {
+      emit(type, freq, dur, gain, slide, delay);
+    } else if (ctx.state === 'suspended' && ctx.resume) {
+      // resume 完成后再发声（正常路径下 unlock 已在用户手势里调过，这里兜底首声）
+      try { ctx.resume().then(() => emit(type, freq, dur, gain, slide, delay)).catch(() => {}); } catch (e) {}
+    }
+  }
 
   // 落牌：短促木鱼/叩击感（三角波下滑）
   function play() {
-    tone('triangle', 520, 0.09, 0.13, 300, 0);
+    tone('triangle', 520, 0.09, 0.22, 300, 0);
   }
   // 炸弹：低频轰鸣 + 高频爆点（双音叠加）
   function bomb() {
-    tone('sawtooth', 160, 0.28, 0.16, 55, 0);
-    tone('square', 880, 0.12, 0.07, 220, 0.02);
+    tone('sawtooth', 160, 0.28, 0.26, 55, 0);
+    tone('square', 880, 0.12, 0.12, 220, 0.02);
   }
   // 头游：三音上行小号角（庆祝但克制）
   function win() {
-    tone('sine', 523, 0.16, 0.10, 523, 0);
-    tone('sine', 659, 0.16, 0.10, 659, 0.14);
-    tone('sine', 784, 0.30, 0.11, 784, 0.28);
+    tone('sine', 523, 0.16, 0.16, 523, 0);
+    tone('sine', 659, 0.16, 0.16, 659, 0.14);
+    tone('sine', 784, 0.30, 0.18, 784, 0.28);
   }
 
   global.JJSfx = {
