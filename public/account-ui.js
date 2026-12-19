@@ -77,13 +77,18 @@ async function renderAccount(initTab) {
   const body = $('#account-body');
   body.innerHTML = '<div class="acct-loading">加载中…</div>';
   try {
-    const [{ user, avatars }, stats, sess, ach] = await Promise.all([
+    const [{ user, avatars }, stats, sess, ach, eco] = await Promise.all([
       apiFetch('/me'),
       apiFetch('/me/stats'),
       apiFetch('/me/sessions'),
       // 第三阶段 3C-1：成就轨（失败兜底 null，不阻断账户面板其余部分）
       apiFetch('/me/achievements').catch(() => null),
+      // 3C-1b：酒令分经济（失败兜底 null，不阻断面板）
+      apiFetch('/me/economy').catch(() => null),
     ]);
+    const isJJ = document.documentElement.dataset.theme === 'jiangjiu';
+    const ecoName = isJJ ? '酒令' : '积分';
+    const ecoIcon = isJJ ? '🍶' : '🎴';
     if (avatars?.length) _acctAvatars = avatars;
     // 游客态识别：/api/account/me 的 publicUser 已带 is_guest（2026-12-10 修复；
     // 此前刷新页面后 /api/auth/me 覆盖全局 USER 会丢字段，靠 localStorage 兜底；
@@ -144,6 +149,12 @@ async function renderAccount(initTab) {
           头游 ${stats.ranks[1]} · 二游 ${stats.ranks[2]} · 三游 ${stats.ranks[3]} · 末游 ${stats.ranks[4]}
         </div>
       </section>
+
+      ${eco ? `
+      <section class="acct-sec acct-eco">
+        <h4>${ecoIcon} ${ecoName}余额 <span class="eco-bal">${eco.jiuling}</span></h4>
+        <div class="acct-hint">${eco.todayClaimed ? '今日登录分已领' : `今日首次登录 +${eco.dailyLogin} ${ecoName}`} · 每局押 ${eco.stake}，头游回本 +${eco.payback[1]}、二游 +${eco.payback[2]}</div>
+      </section>` : ''}
 
       ${ach && ach.achievements ? `
       <section class="acct-sec">

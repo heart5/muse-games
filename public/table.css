@@ -752,6 +752,15 @@
   font-size: 12px;
 }
 .result-total:empty { display: none; }
+/* 3C-1b：本局酒令分变动行（主题化由文案层处理，这里只管样式） */
+.result-jiuling {
+  margin: 6px 0 0; padding: 6px 10px; border-radius: 8px;
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent);
+  font-size: 12px; color: var(--text); text-align: left;
+}
+.result-jiuling .plus { color: var(--positive); font-weight: 700; }
+.result-jiuling .minus { color: var(--negative); font-weight: 700; }
 .result-total-title {
   color: var(--gold);
   font-weight: 700;

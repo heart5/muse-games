@@ -5,6 +5,7 @@ import { Lobby, DEFAULT_ROOM_STYLE } from './lobby.js';
 import { avatarChar } from './account.js';
 import { play, PHASE, submitTribute, aiTributeCard, decideWith, decideWithAxes, getEngine, listEngines, normalizeStyle, identify } from '../games/guandan/index.js';
 import { scoreDeltas } from '../games/guandan/scoring.js';
+import { settleJiuling } from './economy.js';
 // Phase 1 块3：可出牌型枚举的权威口径（P-1 锁定文件，只 import 调用不改）。
 import { enumeratePlays } from '../games/guandan/foundation/enumeration.js';
 import { captureSuggestion, captureHumanAction, cancelCapture } from './style_capture.js';
@@ -1186,11 +1187,21 @@ export function recordMatch(room) {
   const insPlayer = db.prepare(
     'INSERT INTO match_players (match_id, seat, user_id, ai_style, ai_tier, display_name, is_winner, finish_rank) VALUES (?,?,?,?,?,?,?,?)'
   );
+  const humanEntries = [];   // 3C-1b：酒令分结算只针对真人
   for (let seatIdx = 0; seatIdx < room.seats.length; seatIdx++) {
     const p = room.seats[seatIdx];
     if (!p) continue;
     const rank = g.finishRank[seatIdx] ?? null;
     insPlayer.run(matchId, seatIdx, N(p.userId), N(p.style), N(p.aiTier), N(p.name) || '未知', rank === 1 ? 1 : 0, N(rank));
+    if (p.userId && rank) humanEntries.push({ userId: p.userId, rank: Number(rank) });
+  }
+  // 3C-1b：酒令分押注结算（幂等：recordMatch 开头已对已结算局短路，这里不会重复扣）
+  if (humanEntries.length) {
+    try {
+      room.jiulingSettle = settleJiuling(humanEntries);
+    } catch (e) {
+      console.error('[settleJiuling error]', e.message);
+    }
   }
   const insAction = db.prepare(
     'INSERT INTO match_actions (match_id, seq, seat, action, payload, decision_context) VALUES (?,?,?,?,?,?)'

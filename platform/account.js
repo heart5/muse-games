@@ -5,6 +5,7 @@ import db from './db.js';
 import { requireAuth } from './auth.js';
 import { verifyCode } from './email.js';
 import { validateNickname } from './validation.js';
+import { ECON } from './economy.js';
 
 const router = express.Router();
 
@@ -29,6 +30,7 @@ function publicUser(row) {
     avatar: row.avatar ?? '0',
     email: row.email ?? null,
     is_guest: row.is_guest ? 1 : 0,
+    jiuling: Number(row.jiuling) || 0,
     createdAt: row.created_at,
     lastLogin: row.last_login,
   };
@@ -39,6 +41,20 @@ router.get('/me', requireAuth, (req, res) => {
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.uid);
   if (!row) return res.status(404).json({ error: '用户不存在' });
   res.json({ user: publicUser(row), avatars: AVATARS });
+});
+
+// 3C-1b：酒令分经济信息（余额 / 今日是否已领 / 押注与回本规则）
+router.get('/me/economy', requireAuth, (req, res) => {
+  const row = db.prepare('SELECT jiuling, last_reward_date FROM users WHERE id=?').get(req.uid);
+  if (!row) return res.status(404).json({ error: '用户不存在' });
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  res.json({
+    jiuling: Number(row.jiuling) || 0,
+    todayClaimed: row.last_reward_date === today,
+    dailyLogin: ECON.DAILY_LOGIN,
+    stake: ECON.STAKE,
+    payback: ECON.PAYBACK,
+  });
 });
 
 // 改昵称

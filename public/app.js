@@ -3003,6 +3003,17 @@ function showResult(room) {
          </div>`
       : '';
 
+  // 3C-1b：本局酒令分变动（仅本人可见，服务端下发 myJiuling）
+  let jiulingLine = '';
+  if (g.myJiuling && typeof g.myJiuling.net === 'number') {
+    const jj = isJJ();
+    const name = jj ? '🍶 酒令' : '🎴 积分';
+    const net = g.myJiuling.net;
+    const sign = net > 0 ? '+' : '';
+    const cls = net > 0 ? 'plus' : net < 0 ? 'minus' : '';
+    jiulingLine = `<div class="result-jiuling">${name} <span class="${cls}">${sign}${net}</span> · 余额 ${g.myJiuling.balance}</div>`;
+  }
+
   const mask = document.createElement('div');
   mask.className = 'result-mask';
   // 查看规则已从浮层移除：顶栏常驻「?」已提供同一入口，浮层内重复且占高。
@@ -3017,6 +3028,7 @@ function showResult(room) {
       <div class="rsub">${myTeam === winTeam ? '你们' : '对方'}过 A 通关，本场到此结束</div>
       ${rows}
       <div class="result-total"></div>
+      ${jiulingLine}
       <div class="result-streak"></div>
       ${teamLine}
       <button class="result-next">再来一场（重新从 2 打起）</button>
@@ -3028,6 +3040,7 @@ function showResult(room) {
       <div class="rsub">${sub}</div>
       ${rows}
       <div class="result-total"></div>
+      ${jiulingLine}
       <div class="result-streak"></div>
       ${teamLine}
       <button class="result-next">开始下一局 · 打${ownerOfNext(g)}${nextLv}</button>

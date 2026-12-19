@@ -3,8 +3,16 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import db from './db.js';
 import { validateNickname, validateUsername } from './validation.js';
+import { dailyLoginReward, getJiuling } from './economy.js';
 
 const router = express.Router();
+
+// 3C-1b：登录入口统一挂每日送分（幂等），并把余额带进响应 user。
+function grant(uid, user) {
+  if (!user) return user;
+  dailyLoginReward(uid);
+  return { ...user, jiuling: getJiuling(uid) };
+}
 
 // 开发期默认值。生产环境绝不能用它——公开的 secret 等于门户大开。
 const DEV_SECRET = 'muse-games-dev-secret-change-me';
@@ -115,7 +123,7 @@ router.post('/guest', async (req, res) => {
   const sid = makeSessionId();
   recordSession(user.id, sid, req);
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
-  res.json({ token, user });
+  res.json({ token, user: grant(user.id, user) });
 });
 
 // 游客转正：is_guest=1 的用户设置昵称/(可选)用户名/密码，转为正式账号。
@@ -177,7 +185,7 @@ router.post('/claim', requireAuth, async (req, res) => {
   const sid = makeSessionId();
   recordSession(user.id, sid, req);
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
-  res.json({ token, user });
+  res.json({ token, user: grant(user.id, user) });
 });
 
 // 注册
@@ -207,7 +215,7 @@ router.post('/register', async (req, res) => {
   const sid = makeSessionId();
   recordSession(user.id, sid, req);
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
-  res.json({ token, user });
+  res.json({ token, user: grant(user.id, user) });
 });
 
 // 登录
@@ -224,7 +232,7 @@ router.post('/login', async (req, res) => {
   const token = jwt.sign({ uid: row.id, username: row.username, sid }, SECRET, { expiresIn: '30d' });
   res.json({
     token,
-    user: { id: row.id, username: row.username, nickname: row.nickname, avatar: row.avatar ?? '0' },
+    user: grant(row.id, { id: row.id, username: row.username, nickname: row.nickname, avatar: row.avatar ?? '0' }),
   });
 });
 
