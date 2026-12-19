@@ -31,7 +31,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .ts-mini .tsm-part { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
-.ts-mini .tsm-part i { color: #4f6a5c; font-style: normal; }
+.ts-mini .tsm-part i { color: var(--muted); font-style: normal; }
 .ts-mini .tsm-part b {
   color: var(--gold); font-weight: 600;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -290,7 +290,7 @@
 }
 .seat.active .avatar {
   border-color: var(--gold);
-  box-shadow: 0 0 12px rgba(232,184,75,.65);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 65%, transparent);
 }
 /* AI 小图标：挪到头像右上角，名牌只留名字，省横向空间 */
 .seat .avatar { position: relative; }
@@ -305,7 +305,7 @@
 .seat .avatar .offline-dot {
   position: absolute; top: -3px; left: -4px;
   width: 10px; height: 10px; border-radius: 50%;
-  background: #6b7a70; border: 2px solid #12261c;
+  background: var(--muted); border: 2px solid var(--surface-2);
   pointer-events: none;
 }
 .seat .pname {
@@ -374,7 +374,7 @@
 .self-play-center .mini.level,
 .play-top .mini.level, .play-left-slot .mini.level, .play-right-slot .mini.level {
   background: linear-gradient(155deg, #fffaf0, #ffe9b8);
-  border-color: #d4a017;
+  border-color: var(--gold-deep);
 }
 .seat-play .mini.wild,
 .self-play-center .mini.wild,
@@ -496,7 +496,7 @@
   width: 100%;
   text-align: center;
   font-size: 10px;
-  color: #6f8578;
+  color: var(--muted);
   font-style: italic;
 }
 
@@ -638,15 +638,15 @@
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  color: #4e6b5c;
-  border: 1px dashed #29402f;
+  color: var(--muted);
+  border: 1px dashed var(--border);
   border-radius: 8px;
   padding: 10px 0;
   user-select: none;
 }
 
 .seat-pick {
-  background: #17251f;
+  background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 9px 6px;
@@ -670,16 +670,16 @@
 .seat-pick.empty .sp-nm { color: var(--muted); }
 .seat-pick.mine {
   border-color: var(--gold);
-  background: #23331f;
-  box-shadow: 0 0 10px rgba(232,184,75,.25);
+  background: var(--surface-2);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 25%, transparent);
 }
 .seat-pick.mine .sp-nm { color: var(--gold); font-weight: 600; }
-.seat-pick.partner { border-color: #3d7a5c; }
+.seat-pick.partner { border-color: var(--teammate); }
 .seat-pick.partner .sp-nm { color: var(--teammate); }
 .seat-pick.taken { opacity: .72; cursor: default; }
 
 .pick-hint {
-  color: #8ba99b;
+  color: var(--muted);
   font-size: 12.5px;
   margin-top: 10px;
   text-align: center;
@@ -698,8 +698,8 @@
   padding: 24px;
 }
 .result-card {
-  background: #16302a;
-  border: 1px solid #2f5548;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: 16px;
   padding: 16px 18px;
   width: 100%;
@@ -721,12 +721,12 @@
   align-items: center;
   gap: 9px;
   padding: 6px 11px;
-  background: #1c3a32;
+  background: var(--surface-2);
   border-radius: 8px;
   margin-bottom: 5px;
   font-size: 13.5px;
 }
-.result-row.win { background: #1f4630; border: 1px solid #3d7a5c; }
+.result-row.win { background: color-mix(in srgb, var(--green) 45%, var(--surface)); border: 1px solid var(--teammate); }
 .result-row .rk {
   width: 22px;
   font-weight: 700;
@@ -801,7 +801,7 @@
   padding: 10px;
   background: transparent;
   color: var(--muted);
-  border: 1px solid #2f5548;
+  border: 1px solid var(--border);
   border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
@@ -891,7 +891,7 @@
 /* 级牌：淡金底 + 细金边 + 右上角身份角标 */
 .myhand .card.level {
   background: linear-gradient(155deg, #fffaf0, #ffe9b8);
-  border-color: #d4a017;
+  border-color: var(--gold-deep);
   box-shadow: 0 1px 2px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.8);
 }
 .myhand .card .lvmark {
@@ -955,14 +955,14 @@
   flex-wrap: wrap;
 }
 .result-teams span {
-  background: #1c3a32;
+  background: var(--surface-2);
   border-radius: 6px;
   padding: 3px 9px;
 }
 .result-teams .tw {
-  background: #1f4630;
+  background: color-mix(in srgb, var(--green) 45%, var(--surface));
   color: var(--gold);
-  border: 1px solid #3d7a5c;
+  border: 1px solid var(--teammate);
 }
 .result-teams .rmy { background: transparent; color: var(--teammate); }
 .result-next {
@@ -983,7 +983,7 @@
   padding: 10px;
   background: transparent;
   color: var(--muted);
-  border: 1px solid #2f5548;
+  border: 1px solid var(--border);
   border-radius: 10px;
   font-size: 13.5px;
   cursor: pointer;
@@ -991,8 +991,8 @@
 
 /* 已出完牌：名次标识 */
 .seat.done .avatar {
-  background: #23331f;
-  border-color: #4a6b55;
+  background: var(--surface-2);
+  border-color: var(--border);
   color: var(--gold);
   position: relative;
 }
@@ -1007,10 +1007,10 @@
   font-weight: 600;
   letter-spacing: .5px;
 }
-.rank-tag.r1 { background: var(--gold); color: #14301f; }
-.rank-tag.r2 { background: var(--teammate); color: #14301f; }
-.rank-tag.r3 { background: #5b8a76; color: #eef7f1; }
-.rank-tag.r4 { background: #3a4f45; color: var(--muted); }
+.rank-tag.r1 { background: var(--gold); color: var(--gold); }
+.rank-tag.r2 { background: var(--teammate); color: var(--gold); }
+.rank-tag.r3 { background: var(--teammate); color: #eef7f1; }
+.rank-tag.r4 { background: var(--surface-2); color: var(--muted); }
 
 /* 自己的座位条：出牌按钮上方一条，先确认身份/张数再操作，防止误点别人的牌 */
 .self-seat {
@@ -1036,16 +1036,16 @@
 }
 .self-chip.active {
   border-color: var(--gold);
-  box-shadow: 0 0 10px rgba(232,184,75,.3);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 30%, transparent);
 }
-.self-chip.done { background: rgba(35,51,31,.9); border-color: #4a6b55; }
+.self-chip.done { background: rgba(35,51,31,.9); border-color: var(--border); }
 .self-avatar {
   width: 24px; height: 24px; border-radius: 50%;
   background: var(--border); color: var(--gold);
   display: flex; align-items: center; justify-content: center;
   font-size: 12px; flex-shrink: 0;
 }
-.self-chip.done .self-avatar { background: #23331f; }
+.self-chip.done .self-avatar { background: var(--surface-2); }
 .self-name { color: var(--gold); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .self-status { color: var(--muted); margin-left: auto; white-space: nowrap; }
 .turn-tag { color: var(--gold); font-weight: 600; }
@@ -1107,7 +1107,7 @@
 }
 .paused-box {
   text-align: center; padding: 22px 26px;
-  background: #16241d; border: 1px solid var(--gold);
+  background: var(--surface); border: 1px solid var(--gold);
   border-radius: 14px; max-width: 78%;
 }
 .paused-title {
@@ -1158,7 +1158,7 @@
   font-weight: 700;
   font-size: 12px;
 }
-.tb-tag.wait { background: #8aa99a; color: #10261c; }
+.tb-tag.wait { background: var(--teammate); color: #10261c; }
 
 /* 进贡倒计时 */
 .tb-cd {
@@ -1477,4 +1477,17 @@
   .self-area { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
   /* 横屏 262px 高：toast 从底部 90px 会落到桌面中部，改贴按钮排上方 */
   .toast { bottom: calc(46px + env(safe-area-inset-bottom, 0px)); padding: 7px 16px; font-size: 12px; }
+}
+
+/* ============ 贵州酱酒纹样：牌桌回纹角饰（仅 jiangjiu 主题） ============
+   .table-wrap::before 是 logo 水印，这里用 ::after；只占左上角一小块，
+   z-index:0 在水印层，pointer-events:none，远离牌面与出牌区。 */
+html[data-theme="jiangjiu"] .table-wrap::after {
+  content: ''; position: absolute; top: 6px; left: 6px; width: 84px; height: 84px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M4 60V4h56' stroke='%23f0c75e' stroke-width='2' fill='none'/%3E%3Cpath d='M12 52V12h40M20 44V20h24M28 36v-8h8' stroke='%23f0c75e' stroke-width='1.4' fill='none'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+  opacity: .10; pointer-events: none; z-index: 0;
+}
+@media (max-width: 430px), (max-height: 480px) {
+  html[data-theme="jiangjiu"] .table-wrap::after { display: none; }
 }
