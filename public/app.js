@@ -927,6 +927,11 @@ function handleWS(msg) {
       stopTurnTimer();
       break;
     case 'room_dissolved':
+      // 续局横幅（my_active_room 渲染）与房间列表是两处独立 DOM，解散后都要清：
+      // 横幅此前只在 onopen 拉一次，解散分支漏发 my_active_room 会让它一直挂着旧房间（点不进去）。
+      // 放在守卫外，确保「大厅看到横幅但没进房、房间被解散」时也能清掉。
+      renderResumeBanner(null);
+      sendWS({ type: 'my_active_room' });   // 服务端权威刷新（可能还有其他活跃局）
       if (roomState && roomState.id === msg.roomId) {
         roomState = null;
         currentRoomId = null;
