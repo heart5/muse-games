@@ -3113,7 +3113,7 @@ function showResult(room) {
   let jiulingLine = '';
   if (g.myJiuling && typeof g.myJiuling.net === 'number') {
     const jj = isJJ();
-    const name = jj ? '🍶 酒令' : '🎴 积分';
+    const name = jj ? '🍶 酒令（账户）' : '🎴 积分（账户）';
     const net = g.myJiuling.net;
     const sign = net > 0 ? '+' : '';
     const cls = net > 0 ? 'plus' : net < 0 ? 'minus' : '';
@@ -3122,37 +3122,31 @@ function showResult(room) {
 
   const mask = document.createElement('div');
   mask.className = 'result-mask';
-  // 查看规则已从浮层移除：顶栏常驻「?」已提供同一入口，浮层内重复且占高。
-  // 次要按钮「先看看牌桌」「复盘本局」并排一行，省一整行高度。
-  const minorBtns = `<div class="result-minor">
-      <button class="result-close ghost-link">先看看牌桌</button>
-      ${g.matchId ? '<button class="result-replay ghost-link">复盘本局 ›</button>' : ''}
-    </div>`;
-  if (passed) {
-    mask.innerHTML = `<div class="result-card">
-      <h2>🏆 通关！</h2>
-      <div class="rsub">${myTeam === winTeam ? '你们' : '对方'}过 A 通关，本场到此结束</div>
-      ${rows}
+  // 结算卡重排（2026-12-20）：级数/胜负提到最顶（掼蛋核心），名次分主区，
+  // 酒令分单列标注「账户」，本场战绩/连胜折进 details，按钮「复盘左/下一局右」同一行。
+  const replayBtnHtml = g.matchId ? '<button class="result-replay ghost-link">复盘本局 ›</button>' : '';
+  const nextLabel = passed ? '再来一场（重新从 2 打起）' : `开始下一局 · 打${ownerOfNext(g)}${nextLv}`;
+  const extraBlock = `<details class="result-extra">
+      <summary>本场战绩 · 连胜</summary>
       <div class="result-total"></div>
-      ${jiulingLine}
       <div class="result-streak"></div>
-      ${teamLine}
-      <button class="result-next">再来一场（重新从 2 打起）</button>
-      ${minorBtns}
-    </div>`;
-  } else {
-    mask.innerHTML = `<div class="result-card">
-      <h2>${title}</h2>
-      <div class="rsub">${sub}</div>
-      ${rows}
-      <div class="result-total"></div>
-      ${jiulingLine}
-      <div class="result-streak"></div>
-      ${teamLine}
-      <button class="result-next">开始下一局 · 打${ownerOfNext(g)}${nextLv}</button>
-      ${minorBtns}
-    </div>`;
-  }
+    </details>`;
+  const actionBlock = `<div class="result-actions">
+      ${replayBtnHtml}
+      <button class="result-next">${nextLabel}</button>
+    </div>
+    <button class="result-close ghost-link">先看看牌桌</button>`;
+  const head = passed
+    ? `<h2>🏆 通关！</h2><div class="rsub">${myTeam === winTeam ? '你们' : '对方'}过 A 通关，本场到此结束</div>`
+    : `<h2>${title}</h2><div class="rsub">${sub}</div>`;
+  mask.innerHTML = `<div class="result-card">
+    ${head}
+    ${teamLine}
+    ${rows}
+    ${jiulingLine ? `<div class="result-account">${jiulingLine}</div>` : ''}
+    ${extraBlock}
+    ${actionBlock}
+  </div>`;
 
   mask.querySelector('.result-close').onclick = () => mask.remove();
   // 第三阶段 3A：结算三分流——「复盘本局」直接复用 openReplay，matchId 当次固定取值

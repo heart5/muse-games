@@ -1003,6 +1003,37 @@
   cursor: pointer;
 }
 
+/* ── 结算卡重排（2026-12-20）：复盘在左 / 下一局在右，同一行；次要信息折叠 ── */
+.result-actions {
+  display: flex; gap: 8px; margin-top: 14px;
+}
+.result-actions .result-replay {
+  flex: 0 0 auto; width: auto; margin-top: 0;
+  padding: 11px 14px; font-size: 13.5px;
+}
+.result-actions .result-next {
+  flex: 1; width: auto; margin-top: 0;
+}
+.result-card > .result-close { margin-top: 8px; }
+.result-extra {
+  margin-top: 10px; border: 1px solid var(--border); border-radius: 9px;
+  background: color-mix(in srgb, var(--surface-2, #2a1c10) 40%, transparent);
+}
+.result-extra summary {
+  list-style: none; cursor: pointer; padding: 9px 11px; min-height: 36px;
+  display: flex; align-items: center; font-size: 12px; color: var(--muted);
+}
+.result-extra summary::-webkit-details-marker { display: none; }
+.result-extra summary::after { content: '▸'; margin-left: auto; color: var(--gold); }
+.result-extra[open] summary::after { content: '▾'; }
+.result-extra .result-total, .result-extra .result-streak { padding: 0 11px 10px; }
+.result-extra[open] .result-total { padding-top: 2px; }
+.result-account {
+  margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border);
+  font-size: 12.5px; color: var(--muted);
+}
+.result-account .result-jiuling b, .result-account .result-jiuling span { font-weight: 700; }
+
 /* 已出完牌：名次标识 */
 .seat.done .avatar {
   background: var(--surface-2);
