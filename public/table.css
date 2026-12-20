@@ -1,6 +1,9 @@
 /* ============ 牌桌布局 v3：CSS Grid 精确分区，无绝对定位叠加 ============ */
 
 #view-table {
+  /* 顶栏下方到上家（队友）头像顶端的可视留白。级数徽章/本场积分/音效开关三处
+     共用此变量，保证与队友头顶齐平；短屏横屏在 480px 块里覆写为 2px。 */
+  --table-top-pad: 24px;
   background: radial-gradient(circle at 50% 38%, var(--felt), var(--felt-deep) 72%);
   overflow: hidden;
 }
@@ -43,7 +46,7 @@
    绝对定位相对 topbar（position:relative），不占中间行。 */
 .level-strip {
   position: absolute;
-  top: 100%;
+  top: calc(100% + var(--table-top-pad, 24px));
   left: 0;
   display: flex;
   align-items: center;
@@ -60,7 +63,7 @@
 /* 本场累计分：贴在桌面右上角，紧凑竖排；全 0 时整块隐藏 */
 .score-strip {
   position: absolute;
-  top: 100%;
+  top: calc(100% + var(--table-top-pad, 24px));
   right: 10px;
   display: flex;
   flex-direction: column;
@@ -110,8 +113,8 @@
   grid-template-rows: auto 1fr;
   align-items: center;
   justify-items: center;
-  /* 顶部留白给顶栏下方的级数细条，避免压住上家座位 */
-  padding: 24px 10px 8px;
+  /* 顶部留白给顶栏下方的级数细条，避免压住上家座位；与徽章/积分共用变量 */
+  padding: var(--table-top-pad) 10px 8px;
   gap: 4px;
   position: relative;
   z-index: 1;
@@ -1379,7 +1382,8 @@ html[data-theme="jiangjiu"] .rank-tag.r4 { background: var(--surface-2); color: 
   .ts-mini { font-size: 9px; padding: 1px 5px; }
 
   /* 牌桌中心区：flex:1 自动吃余量，不设固定高；锚点按可视高的 38% 定位 */
-  .table-wrap { padding: 2px 8px 4px; }
+  #view-table { --table-top-pad: 2px; }   /* 短屏横屏：留白收窄，徽章/积分/音效同步上移 */
+  .table-wrap { padding: var(--table-top-pad) 8px 4px; }
   .table-anchor { top: 38%; }
   /* 矮屏横屏锚点改 38%，左右头像垂直锚点同步跟上（统一用 --vvh） */
   .seat.pos-left, .seat.pos-right { margin-top: calc(var(--vvh, 100vh) * 0.38 - 110px); }

@@ -905,16 +905,20 @@ html[data-theme="jiangjiu"] .jj-table-sku {
   html[data-theme="jiangjiu"] .jj-table-sku { font-size: 11px; }
 }
 
-/* ── 阶段二B：操作音效开关（仅 jiangjiu 主题显示）────────────────────
-   全系统开关：绝对定位在牌桌右上角「本场累计」面板下方，不占顶栏/按钮行高度。 */
+/* ── 操作音效开关（仅 jiangjiu 主题显示）────────────────────
+   全系统开关：绝对定位在「本场累计」面板正下方水平居中，做成低调小圆钮，
+   与积分表成组；top 与积分表共用 --table-top-pad，短屏横屏同步上移。 */
 .sfx-toggle {
-  position: absolute; top: calc(100% + 88px); right: 10px;
-  width: 40px; height: 40px; padding: 0;
+  position: absolute;
+  top: calc(100% + var(--table-top-pad, 24px) + 88px);
+  /* 与「本场累计」面板成组：面板右边界 10px、宽约 66px；音效 28px 居中其下 → right=10+(66-28)/2=29px */
+  right: 29px; left: auto; transform: none;
+  width: 28px; height: 28px; padding: 0;
   display: flex; align-items: center; justify-content: center;
-  font-size: 17px; line-height: 1; cursor: pointer; z-index: 91;
+  font-size: 15px; line-height: 1; cursor: pointer; z-index: 91;
   color: var(--gold, #e8b84b); background: color-mix(in srgb, var(--gold, #e8b84b) 10%, var(--surface-2, #2a1c10));
   border: 1px solid color-mix(in srgb, var(--gold, #e8b84b) 45%, transparent);
-  border-radius: 10px; transition: background .15s;
+  border-radius: 8px; transition: background .15s;
   box-shadow: 0 2px 8px rgba(0,0,0,.35);
 }
 .sfx-toggle:active { background: color-mix(in srgb, var(--gold, #e8b84b) 28%, transparent); }
