@@ -266,19 +266,37 @@ async function renderAccount(initTab) {
       </div>
 
       <div class="acct-pane" data-acct-pane="rules">
-      <section class="acct-sec">
-        <h4>本局积分规则</h4>
-        <div class="acct-hint">每局按名次结算，四人积分零和：</div>
-        <div class="acct-rule-line">头游 <b>+3 分</b></div>
-        <div class="acct-rule-line">二游（头游队友）<b>+1 分</b></div>
-        <div class="acct-rule-line">三游（输队靠前）<b>−1 分</b></div>
-        <div class="acct-rule-line">末游 <b>−3 分</b></div>
-        <div class="acct-hint">若头游不是你的队友，则头游 +3、其队友 −1、对方 +1、你（末游）−3；级数随每局结果升降，先过 A 通关。</div>
-      </section>
-      <section class="acct-sec">
-        <h4>网络诊断</h4>
-        <div class="acct-hint">查看重连次数、建连耗时与出牌往返延迟。</div>
-        <button id="acct-netdiag" class="ghost small" type="button">查看网络状态</button>
+      <div class="rule-quick">
+        <div class="rule-quick-title">一桌好酒 · 三十秒上手</div>
+        <details class="rule-fold" open>
+          <summary>🍶 怎么玩</summary>
+          <div class="rule-fold-body">
+            <p>四人两桌，对家同饮；从二打到幺，先出完牌的一家夺头筹。</p>
+            <p>头游与其对家同队，队友可让牌。赢一局升一级，先过 A 收官。</p>
+            <p>末游向头游贡最大牌（红桃级牌除外）；手握双大王可抗贡。</p>
+          </div>
+        </details>
+        <details class="rule-fold">
+          <summary>🃏 牌型大小</summary>
+          <div class="rule-fold-body">
+            <div class="rule-chain"><span>单张</span><i>‹</i><span>对子</span><i>‹</i><span>三张</span><i>‹</i><span>三带二</span></div>
+            <div class="rule-chain"><span>顺子·五连</span><i>‹</i><span>三连对</span><i>‹</i><span>钢板</span></div>
+            <div class="rule-chain"><span>四炸</span><i>‹</i><span>五炸</span><i>‹</i><span>同花顺</span><i>‹</i><span>六炸以上</span><i>‹</i><span>四王</span></div>
+            <p>打几几就是级牌，仅次大王；红桃级牌是「逢人配」，可代任意非王牌。</p>
+          </div>
+        </details>
+        <details class="rule-fold">
+          <summary>🎴 积分说明</summary>
+          <div class="rule-fold-body">
+            <p>每局按名次结「本局名次分」，四人零和：</p>
+            <div class="acct-rule-line">头游 <b>+3</b> · 二游（头游队友）<b>+1</b></div>
+            <div class="acct-rule-line">三游（输队靠前）<b>−1</b> · 末游 <b>−3</b></div>
+            <p>名次分只算升级，不作消费。酒令分是账户余额（登录送、押注赢输），在「资料」页查看。</p>
+          </div>
+        </details>
+      </div>
+      <section class="acct-sec rule-net">
+        <button id="acct-netdiag" class="ghost-link small" type="button">网络诊断 ›</button>
       </section>
       </div>
     `;
