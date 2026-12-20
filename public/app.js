@@ -1901,7 +1901,7 @@ function renderScoreStrip(g) {
     const txt = v > 0 ? `+${v}` : String(v);
     return `<div class="ss-row">${esc(name)} <b class="${cls}">${txt}</b></div>`;
   }).join('');
-  const html = `<div class="ss-title">本场累计</div>${rows}`;
+  const html = `<div class="ss-title">本场战绩</div>${rows}`;
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; el.style.display = ''; }
 }
 
@@ -3191,12 +3191,12 @@ function fillResultTotals(mask, room) {
     .map((s) => {
       const v = ms[s.seat];
       if (v === undefined || v === null) return '';
-      return `${esc(shortName(s.name))}：${v >= 0 ? '+' : ''}${v} 分`;
+      return `${esc(shortName(s.name))}：${v >= 0 ? '+' : ''}${v}`;
     })
     .filter(Boolean);
   let html = '';
   if (localLines.length) {
-    html += `<div class="result-total-title">本场累计</div><div class="result-total-grid">${localLines
+    html += `<div class="result-total-title">本场战绩（名次分累计）</div><div class="result-total-grid">${localLines
       .map((l) => `<div class="result-total-item">${l}</div>`)
       .join('')}</div>`;
   }
