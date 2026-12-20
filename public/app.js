@@ -874,6 +874,7 @@ function handleWS(msg) {
     case 'room_created':
       currentRoomId = msg.roomId;
       leftRoom = false;
+      clearTableResidue();   // 新房间从干净牌桌开始，不叠上一房间残影
       // 记住当前房间：页面刷新后靠它自动重连回牌桌
       saveRoomMem(currentRoomId);
       break;
@@ -1679,6 +1680,34 @@ function showTributeFx(log) {
   _tributeFxTimer = setTimeout(() => { box.classList.remove('show'); }, 2600);
 }
 
+// 等待/换房时清空上一房间牌桌残影（2026-12-20）。
+// 根因：waiting 分支早 return，跳过 renderTableBody，旧房间的出牌槽/级数/局数/战绩
+// 仍留在 DOM 上，与新选座面板叠加成「打4/第3局/牌堆竖排」。这里统一清干净。
+function clearTableResidue() {
+  const clear = (sel) => {
+    const el = $(sel);
+    if (!el) return;
+    el.innerHTML = '';
+    el.dataset.sig = '';
+  };
+  ['#play-top', '#play-left-slot', '#play-right-slot', '#self-play-center',
+   '#last-play', '#turn-countdown', '#analysis', '#tribute-banner', '#emote-panel'].forEach(clear);
+  // 级数条 / 本场战绩 / 音效按钮：隐藏并清签名
+  ['#lv-mine', '#lv-rival', '#score-strip', '#btn-sfx'].forEach((sel) => {
+    const el = $(sel);
+    if (!el) return;
+    el.style.display = 'none';
+    el.dataset.sig = '';
+  });
+  // 顶栏局数交给 renderTableBody 重算；waiting 下先清空，避免显示旧房间局数
+  const lv = $('#table-level');
+  if (lv) lv.textContent = '';
+  const sku = $('#table-sku');
+  if (sku) sku.textContent = '';
+  const st = $('#status-text');
+  if (st) st.textContent = '';
+}
+
 function renderTable() {
   if (!roomState) return;
   showView('table');
@@ -1694,7 +1723,10 @@ function renderTable() {
 
   if (roomState.status === 'waiting') {
     $('#view-table')?.classList.remove('is-paused');
+    clearTableResidue();   // 先清上一房间残影，再设状态（否则状态文字被一起清掉）
     setStatusText('等待开始');
+    const anchor = $('#table-anchor');
+    if (anchor) anchor.style.display = 'none';   // waiting 下整层牌桌锚点让位给独立选座面板
     $('#table-wrap')?.classList.add('waiting-mode');
     const occupied = roomState.seats.filter((s) => s.occupied).length;
     renderWaiting(occupied);
@@ -1702,6 +1734,10 @@ function renderTable() {
     return;
   }
   $('#table-wrap')?.classList.remove('waiting-mode');
+  const anchor = $('#table-anchor');
+  if (anchor) anchor.style.display = '';
+  const wp = $('#waiting-panel');
+  if (wp) { wp.style.display = 'none'; wp.innerHTML = ''; }
 
   // ── 封盘：隐藏牌桌动态层（出牌/级数/手牌/按钮），只留遮罩上的「恢复牌局」
   // table-anchor / self-area 是 #view-table 的直接子元素，不在遮罩所在的
@@ -2328,7 +2364,9 @@ function miniCard(c) {
 }
 
 function renderWaiting(occupied) {
-  const el = $('#last-play');
+  const el = $('#waiting-panel');   // 独立容器，不再塞进牌桌中心 #last-play
+  if (!el) return;
+  el.style.display = '';
   const seats = roomState.seats || [];
   const mySeat = roomState.mySeat ?? -1;
   const names = ['东', '南', '西', '北'];

@@ -262,7 +262,7 @@
    不能设 position:relative——那会让它成为 grid item 掉进左列窄格，面板挤成竖条。 */
 .table-wrap > .paused-mask { z-index: 40; }
 
-/* 等待/选座模式：隐藏座位，选座面板占满 */
+/* 等待/选座模式：隐藏座位与牌桌动态层，独立选座面板占满居中 */
 .table-wrap.waiting-mode {
   display: flex;
   align-items: center;
@@ -270,7 +270,15 @@
 }
 .table-wrap.waiting-mode .seats { display: none; }
 .self-area.waiting-hide { visibility: hidden; }
-.table-wrap.waiting-mode .center { width: 100%; }
+/* 选座面板独立容器：绝对铺满牌桌、居中，盖在牌桌动态层之上（2026-12-20） */
+.waiting-panel {
+  position: absolute; inset: 0; z-index: 20;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 10px 14px; box-sizing: border-box;
+  overflow-y: auto;
+}
+/* waiting 时 table-anchor 整层由 JS 隐藏；选座面板在 table-wrap 内独立铺开 */
 .seat {
   text-align: center;
   min-width: 0;
@@ -628,7 +636,7 @@
   grid-template-rows: auto auto auto;
   gap: 7px;
   width: 100%;
-  max-width: 330px;
+  max-width: 430px;
   margin: 0 auto;
   align-items: center;
 }

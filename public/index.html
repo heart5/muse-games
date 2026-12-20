@@ -8,8 +8,8 @@
 <script>
 (function(){try{var t=localStorage.getItem('muse_guandan_theme');document.documentElement.setAttribute('data-theme',t==='classic'?'classic':'jiangjiu');}catch(e){}})();
 </script>
-<link rel="stylesheet" href="/style.css?v=1797752194000">
-<link rel="stylesheet" href="/table.css?v=1797752194000">
+<link rel="stylesheet" href="/style.css?v=1797753379000">
+<link rel="stylesheet" href="/table.css?v=1797753379000">
 </head>
 <body>
 <div id="app">
@@ -144,6 +144,8 @@
           <button id="btn-resume" class="primary">恢复牌局</button>
         </div>
       </div>
+      <!-- 等待/选座面板：牌桌内独立容器，占满牌桌居中，不复用牌桌中心的绝对定位体系（2026-12-20） -->
+      <div id="waiting-panel" class="waiting-panel" style="display:none"></div>
     </div>
     <!-- 桌面锚点层：相对整屏固定，不随手牌/计时条伸缩而漂移。
          四向出牌 + 待压提示都挂这里；级数徽章已移到顶栏下方，摊牌仍在各自头像下。 -->
@@ -216,12 +218,12 @@
 
   <div id="toast" class="toast"></div>
 </div>
-<script src="/theme.js?v=1797752194000"></script>
-<script src="/sfx.js?v=1797752194000"></script>
-<script src="/app.js?v=1797752194000"></script>
-<script src="/account-ui.js?v=1797752194000"></script>
-<script src="/email-ui.js?v=1797752194000"></script>
-<script type="module" src="/replay-board.js?v=1797752194000"></script>
+<script src="/theme.js?v=1797753379000"></script>
+<script src="/sfx.js?v=1797753379000"></script>
+<script src="/app.js?v=1797753379000"></script>
+<script src="/account-ui.js?v=1797753379000"></script>
+<script src="/email-ui.js?v=1797753379000"></script>
+<script type="module" src="/replay-board.js?v=1797753379000"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">
