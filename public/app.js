@@ -190,9 +190,17 @@ let playRttStart = 0;
 // ── 连接状态可见化（A）──────────────────────────────────
 // #table-status 拆为「状态文案 #status-text」+「连接态 #conn-status」两个独立子节点，
 // 牌局文案只写 #status-text，绝不再覆盖整个 #table-status——否则连接态会被擦掉（2026-12-19）。
-function setStatusText(t) {
+function setStatusText(t, opts) {
   const el = document.getElementById('status-text');
-  if (el) el.textContent = t;
+  if (!el) return;
+  if (opts && opts.hint) {
+    el.innerHTML = `<span class="st-main">${esc(t)}</span><span class="st-hint">${esc(opts.hint)}</span>`;
+    el.classList.add('has-hint');
+  } else {
+    el.textContent = t;
+    el.classList.remove('has-hint');
+  }
+  el.classList.toggle('status-end', !!(opts && opts.end));
 }
 // 仅在签名变化时写 DOM，避免每秒重绘造成抖动。
 let _connSig = null;
@@ -1585,7 +1593,7 @@ function setButtons(mode, opts = {}) {
   play.textContent = pendingAction?.kind === 'play' ? '出牌中…' : '出牌';
   resetPassArm();  // 重绘即撤销上一手残留的过牌确认态
   pass.textContent = '不要';
-  if (next) next.textContent = '下一局';
+  if (next) { next.textContent = '下一局'; next.classList.remove('next-highlight'); }
 
   if (mode === 'tribute') {
     // 进贡：只留一个确认按钮，出牌/不要/提示全部收起
@@ -1632,7 +1640,11 @@ function setButtons(mode, opts = {}) {
     if (next) {
       next.style.display = '';
       next.disabled = false;
-      next.textContent = opts.label || '开始下一局';
+      const label = opts.label || '开始下一局';
+      next.innerHTML = opts.nextHint
+        ? `<span class="next-main">${esc(label)}</span><span class="next-hint">${esc(opts.nextHint)}</span>`
+        : esc(label);
+      next.classList.toggle('next-highlight', !!opts.highlight);
     }
   } else {
     // 对局中：出牌/不要/提示始终显示
@@ -1981,7 +1993,7 @@ function buildTableVM(room, ui = {}) {
   const seats = room.seats || [];
   const nameOf = (s) => seats.find((x) => x.seat === s)?.name || '玩家';
   let statusText;
-  if (room.status === 'finished') statusText = room.passed ? '已通关' : '本局结束';
+  if (room.status === 'finished') statusText = room.passed ? '本场结束' : '本局结束';
   else statusText = isMyTurn ? '轮到你出' : '等待他人';
   return {
     room, mySeat, isMyTurn, hasLastPlay, statusText,
@@ -2043,9 +2055,19 @@ function renderTableBody() {
 
   if (roomState.status === 'finished') {
     const passed = !!g.passed;
-    setStatusText(passed ? '已通关' : '本局结束');
+    // 打 A 未过 A：重点提示「本局结束·继续打A」并说明过 A 条件，避免误以为该开下一场
+    const atA = String(g.levelBefore ?? g.level) === 'A';
+    if (passed) {
+      setStatusText('本场结束', { end: true, hint: '已过 A' });
+    } else if (atA) {
+      setStatusText('本局结束', { end: true, hint: '继续打 A · 需头游且队友非末游过 A' });
+    } else {
+      setStatusText('本局结束');
+    }
     setButtons('finished', {
-      label: passed ? '再来一场（重新从 2 打起）' : `开始下一局 · 打${ownerOfNext(g)}${g.nextLevel || g.level}`,
+      label: passed ? '开始下一场 · 从 2 打起' : `开始下一局 · 打${ownerOfNext(g)}${g.nextLevel || g.level}`,
+      highlight: passed,
+      nextHint: !passed && atA ? '过 A 需头游且队友非末游' : '',
     });
     return;
   }
@@ -3168,7 +3190,7 @@ function showResult(room) {
   // 结算卡重排（2026-12-20）：级数/胜负提到最顶（掼蛋核心），名次分主区，
   // 酒令分单列标注「账户」，本场战绩/连胜折进 details，按钮「复盘左/下一局右」同一行。
   const replayBtnHtml = g.matchId ? '<button class="result-replay ghost-link">复盘本局 ›</button>' : '';
-  const nextLabel = passed ? '再来一场（重新从 2 打起）' : `开始下一局 · 打${ownerOfNext(g)}${nextLv}`;
+  const nextLabel = passed ? '开始下一场 · 从 2 打起' : `开始下一局 · 打${ownerOfNext(g)}${nextLv}`;
   const extraBlock = `<details class="result-extra">
       <summary>本场战绩 · 连胜</summary>
       <div class="result-total"></div>

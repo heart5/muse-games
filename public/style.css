@@ -145,6 +145,11 @@ button.big { padding: 15px; font-size: 16px; }
 .brand-logo { width: 20px; height: 20px; object-fit: contain; flex: none; }
 .user { margin-left: auto; color: var(--muted); font-size: 13px; }
 .status { margin-left: auto; color: var(--muted); font-size: 12px; }
+/* 结束态顶栏：重点突出「本场/本局结束」，附过A条件小字（2026-12-20） */
+#status-text.status-end { color: var(--gold); font-weight: 700; font-size: 13px; }
+.status .st-main { white-space: nowrap; }
+.status .st-hint { color: var(--muted); font-weight: 400; font-size: 10.5px; margin-left: 6px; }
+.status.has-hint { max-width: 46vw; line-height: 1.25; }
 /* 游客转正引导条：账户面板顶部的横向提示条，占一行、左对齐、可换行 */
 .claim-tip {
   display: block; width: 100%; box-sizing: border-box; text-align: left;
@@ -286,6 +291,14 @@ button.big { padding: 15px; font-size: 16px; }
 .actions-row button { flex: 1; padding: 12px; }
 .actions-row .primary { flex: 2; }
 .actions-row button:disabled { opacity: var(--disabled-opacity); }
+/* 过A通关后的「开始下一场」：金色强调，突出「下一场」(2026-12-20) */
+.actions-row .primary.next-highlight {
+  background: linear-gradient(135deg, var(--gold), #f0c060);
+  color: #2a1a06; font-weight: 800;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--gold) 45%, transparent);
+}
+.next-main { font-size: 1.02em; letter-spacing: .3px; }
+.next-hint { display: block; font-size: 10px; font-weight: 400; opacity: .85; margin-top: 2px; }
 
 /* 分析面板 */
 .analysis {
