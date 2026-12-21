@@ -2510,6 +2510,9 @@ function renderMyHand(hand) {
   const groups = groupHand(hand);
   const flat = groups.flatMap((g) => g.cards);
   _handOrder = flat.map((c) => c.id);   // DOM 顺序 → card.id，供托管模拟选中
+  // 方案A（2026-12-21）：把实际组数写进 CSS 变量，牌宽按「实际组数」反推，
+  // 而不是固定按 15 组估。极端情况（13 点数 + 大小王 = 15 组）两端不会被挤出屏外。
+  el.style.setProperty('--cols', String(groups.length));
 
   // 清理已不在手牌里的选中项
   const ids = new Set(flat.map((c) => c.id));

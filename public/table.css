@@ -867,7 +867,10 @@ html[data-theme="jiangjiu"] .result-card.jj-win h2::after {
 
 /* 手牌：同点数叠成一列，底边对齐向上长。精致白牌 + 细金边 + 清晰牌角。 */
 .myhand {
-  --cw: clamp(21px, calc((100vw - 18px) / 13.6), 30px);
+  /* 方案A（2026-12-21）：牌宽按「实际组数」--cols（renderMyHand 每次写入）反推，
+     而非固定 13.6。极端情况最多 15 组也不溢出。--cols 缺省时回退 15。 */
+  --cols: 15;
+  --cw: clamp(21px, calc((100vw - 20px - (var(--cols, 15) - 1) * 2px) / var(--cols, 15)), 30px);
   --ch: calc(var(--cw) * 1.45);
   max-height: none;
   overflow: visible;
@@ -1360,7 +1363,7 @@ html[data-theme="jiangjiu"] .rank-tag.r4 { background: var(--surface-2); color: 
      375px 下算出 26px → 15×26 + 14×2=418px > 视口。
      改成按 15 组 + 14 个间距反推：cw = (100vw - 48px) / 15，上下限收紧。
      牌高/圆角/牌角字号都用 --cw 比例，随之自动缩小。 */
-  .myhand { --cw: clamp(16px, calc((100vw - 48px) / 15), 26px); gap: 2px; }
+  .myhand { --cw: clamp(14px, calc((100vw - 20px - (var(--cols, 15) - 1) * 2px) / var(--cols, 15)), 26px); gap: 2px; }
   /* 角标（级/百搭）竖屏收小：base cw*0.26 在竖屏牌上「百搭」两字偏大 */
   .myhand .card .lvmark { font-size: calc(var(--cw) * 0.20); }
   /* 选中浮起幅度收小，避免顶到上面的倒计时条 */
@@ -1440,7 +1443,8 @@ html[data-theme="jiangjiu"] .rank-tag.r4 { background: var(--surface-2); color: 
 /* ── 矮屏（481-700 高）补充预算（2026-12-19）：原档只缩头像/mini 牌，
      手牌/分析/身份条仍按屏宽或固定 vh，矮屏会垂直挤压。统一按 --vvh 收紧。── */
 @media (max-height: 700px) and (min-height: 481px) {
-  .myhand { --cw: clamp(15px, calc(var(--vvh, 100vh) * 0.036), 26px); }
+  /* 矮屏：既要按可视高收紧，又要按实际组数不溢出——取两者最小值 */
+  .myhand { --cw: clamp(14px, min(calc(var(--vvh, 100vh) * 0.036), calc((100vw - 20px - (var(--cols, 15) - 1) * 2px) / var(--cols, 15))), 26px); }
   .analysis { max-height: calc(var(--vvh, 100vh) * 0.16); }
   /* 矮屏不再整条隐藏身份条（否则自己的头像消失、头游/末游名次看不到）。
      改为紧凑版：头像缩到与三家 AI 一致的 34px，隐藏「剩N张」文字，
@@ -1501,7 +1505,8 @@ html[data-theme="jiangjiu"] .rank-tag.r4 { background: var(--surface-2); color: 
      n 最大 4（同级 4 张）→ 2.35*ch；--cw≈17px 时列高 ≈ 58px < 上限 73px。
      27 列单排（每点数一列，横向 788px 足够：27×17=459px），不换行。 */
   .myhand {
-    --cw: clamp(12px, calc(var(--vvh, 262px) * 0.065), 18px);
+    /* 横屏：按可视高收紧为主，同时按实际组数不溢出（取两者最小值） */
+    --cw: clamp(10px, min(calc(var(--vvh, 262px) * 0.065), calc((100vw - 20px - (var(--cols, 15) - 1) * 2px) / var(--cols, 15))), 18px);
     --ch: calc(var(--cw) * 1.45);
     display: flex;
     flex-wrap: nowrap;
