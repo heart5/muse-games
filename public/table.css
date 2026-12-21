@@ -581,6 +581,16 @@
   padding: 13px;
   cursor: pointer;
   min-height: 46px;
+  line-height: 1.25;
+  white-space: nowrap;   /* 「轮到你领出」等长文案不换行，行高恒定 */
+}
+/* 晃动根因：finished 态「下一局」的副标题 .next-hint 是 display:block 占第二行，
+   把整排按钮撑高。改为绝对定位浮在按钮底部，不占行高——各态按钮都是单行等高。 */
+.actions-row .primary#btn-next { position: relative; }
+.actions-row .primary#btn-next .next-hint {
+  position: absolute; left: 4px; right: 4px; bottom: 1px;
+  font-size: 9px; line-height: 1;
+  padding-top: 0; margin-top: 0;
 }
 .actions-row #btn-emote { grid-area: emote; }
 .actions-row #btn-hint { grid-area: hint; }

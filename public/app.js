@@ -2317,7 +2317,9 @@ function renderSelfSeat(g) {
 
   let status;
   if (rank) {
-    status = `<span class="rank-tag r${rank}">${RANK_LABEL[rank] || '第' + rank + '名'}</span>`;
+    // 名次统一由头像右上角小角标表达（与三家 AI 对称）；名字旁不再重复画文字 tag，
+    // 否则矮屏下角标+文字两个「头游」同时出现（2026-12-21 真机反馈）。
+    status = '';
   } else {
     // 「轮到你出」顶部状态栏已有，这里只留张数；轮到我时靠金色边框提示
     const lvl = typeof count === 'number' ? (count <= 5 ? ' danger' : count <= 10 ? ' warn' : '') : '';
