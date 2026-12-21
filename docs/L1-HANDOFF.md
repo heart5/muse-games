@@ -11,8 +11,9 @@
 ```bash
 cd /root/workspace/MUSE/guandan/muse-games    # 开发库
 ```
-- 生产库在 HCX：`/home/baiyefeng/Codebase/muse-games`，端口 7001（生产）/ 7002（隔离测试）。
-- **两端是独立 git 仓库**，靠 R0 建立的「同 metadata 成对提交」保持 hash 一致。
+- 生产库在 HCX：`/data/work/muse-games`（main 分支纯 git checkout），端口 7001；测试实例 `/data/work/muse-games-test`，端口 7002。
+- **三点 Git 一致性（2026-12-21 重建）**：本地开发库（权威）→ GitHub `heart5/muse-games`（枢纽+备份）→ HCX 双 git clone（生产/测试）。升级统一 `git fetch && git reset --hard origin/main`，**禁止 scp/rsync/tar 直传**（§3 的成对提交与 tar 同步法已废弃）。
+- **muse.db 有每日备份**（2026-12-21 起）：HCX cron `0 4 * * *` 跑 `/data/sbase/muse_db_backup.sh`（VACUUM INTO，保留 21 份 → `/data/backups/muse/`）。12-21 凌晨系统三连重启曾致 data/ 重建为空库且无备份可救，全部账号/对局丢失——此坑不可再犯。
 
 ## 1. 三条日常门禁
 
@@ -82,43 +83,34 @@ DSH_CLUSTER_LAN=0 node $DSH --root /root/workspace/MUSE/guandan/muse-games \
 **遗留文件**：`tools/cluster.mjs` 保留作回退路径（头部已标 deprecated），勿删。
 归档文档 `docs/archive/*.md` 中的 `cluster.mjs` 是历史快照，保持原样。
 
-## 3. 双端同步（R0 做法，必须照抄）
+## 3. 双端同步（2026-12-21 起走 GitHub，旧法已废弃）
 
-**SSH 直连**（走 Clash 代理会 Broken pipe）：
+**现行唯一同步方式：git push / fetch。**
+
 ```bash
-ssh -o ProxyCommand=none -p 12403 -i ~/.ssh/id_ed25519 baiyefeng@<主机别名> '...'
+# 本地开发库
+git push origin main
+# HCX 生产与测试（各自独立 clone）
+ssh hcxbaiyefeng 'cd /data/work/muse-games && git fetch origin && git reset --hard origin/main'
+ssh hcxbaiyefeng 'cd /data/work/muse-games-test && git fetch origin && git reset --hard origin/main'
 ```
 
-**同步文件**：
-```bash
-git ls-files -z | tar --null -czf - -T - | ssh -o ProxyCommand=none -p 12403 \
-  -i ~/.ssh/id_ed25519 baiyefeng@<主机别名> \
-  'cd /home/baiyefeng/Codebase/muse-games && tar xzf -'
-```
-
-**成对提交（两端同 hash 的唯一办法）**——不要用 `git commit`，用 `commit-tree`：
-```bash
-# 本端
-TREE=$(git write-tree); BASE=$(git rev-parse HEAD)
-GIT_AUTHOR_NAME='L0-canonical' GIT_AUTHOR_EMAIL='l0@canonical.local' \
-GIT_COMMITTER_NAME='L0-canonical' GIT_COMMITTER_EMAIL='l0@canonical.local' \
-GIT_AUTHOR_DATE='2026-12-06T10:00:00+08:00' GIT_COMMITTER_DATE='2026-12-06T10:00:00+08:00' \
-git commit-tree "$TREE" -p "$BASE" -m '提交说明'
-# 拿到 hash 后 update-ref refs/heads/dev <hash> && git reset --hard <hash>
-# 远端重复同一 TREE/BASE/日期/说明，update-ref refs/heads/main <hash>
-```
-**要求：两端 TREE 必须相同**（先比对 `git ls-tree -r HEAD`）；日期与说明逐字相同；作者固定 `L0-canonical`。
+- **禁止** scp / rsync / tar 直传（会把未提交改动带进生产树，2026-12-17 前的教训）。
+- 旧 §3 的「SSH tar 同步 + commit-tree 成对提交」已废弃（2026-12-21 三点 git 体系确立，历史背景见 ops `host-hcx.md` 变更记录）。
+- 生产目录 `deploy.sh` 是早期残留脚本（写死已不存在的路径），**不可用**，以 git reset 为准。
 
 ## 4. 部署到生产并生效
 
 ```bash
 # 1) 查未完成对局（铁律 6，必须为 0 才可重启）
-ssh ... 'cd ~/Codebase/muse-games && node --input-type=module -e "import{DatabaseSync}from \"node:sqlite\";const d=new DatabaseSync(\"data/muse.db\",{readOnly:true});console.log(d.prepare(\"select count(*) n from matches where ended_at is null\").get().n)"'
-# 2) 同步 + 成对提交（见 §3）
-# 3) 重启两个服务
-ssh ... 'sudo systemctl restart muse-games muse-games-test'
-# 4) 验证
-ssh ... 'sudo systemctl is-active muse-games muse-games-test && curl -s http://127.0.0.1:7001/api/health'
+ssh hcxbaiyefeng 'cd /data/work/muse-games && node --input-type=module -e "import{DatabaseSync}from \"node:sqlite\";const d=new DatabaseSync(\"data/muse.db\",{readOnly:true});console.log(d.prepare(\"select count(*) n from matches where ended_at is null\").get().n)"'
+# 2) git reset --hard origin/main（见 §3）
+# 3) 依赖有变时装依赖（PATH 需带 node24）
+ssh hcxbaiyefeng 'export PATH=/data/sbase/opt/node24/bin:$PATH && cd /data/work/muse-games && npm install --no-audit --no-fund'
+# 4) 重启
+ssh hcxbaiyefeng 'sudo systemctl restart muse-games'
+# 5) 验证（7002 测试实例同理，端口换 7002、目录换 muse-games-test）
+ssh hcxbaiyefeng 'systemctl is-active muse-games && curl -s http://127.0.0.1:7001/api/health'
 ```
 
 ## 5. 确定性红线（L1-1 会话踩出来的，必读）
@@ -147,8 +139,8 @@ L1-1 会话实测：同 seed 连跑两次 12/12 局结果不同（胜负都翻�
 
 ## 7. 三轴现状（L1 要动的部分）
 
-**快照口径（2026-12-17）**：当前 HEAD `ee1ad5e`（本地 dev；v3 默认引擎 + A4 桥接契约定性 + 熔断器已部署）；
-前端资源 `?v=1797351406885`；契约 14/14、L0 模块 16/16、单测 278/278、账本 46 条（权威 41 flag）、
+**快照口径（2026-12-21）**：生产已追平 `122ea84`（12-20 HEAD；12-18 熔断器 `ee1ad5e` + 其后 84 提交全部上线）；
+前端资源 `?v=1797756874000`；契约 14/14、L0 模块 16/16、单测 274/274（生产实测）、账本 46 条（权威 41 flag）、
 确定性 12/12，公网 health ok。现状只在本节与 `guanlan-03-axes.md` 维护，别处只写指向。
 
 | 轴 | 位置 | 现状 |

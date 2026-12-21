@@ -6,15 +6,20 @@
 ## 一、运行环境
 
 - **开发**：本机 proot（Ubuntu 24.04，Android 手机内），工作目录 `/root/workspace/MUSE/guandan/muse-games`
-- **生产**：恒创云 HCX，`/home/baiyefeng/Codebase/muse-games`
-- SSH 直连（走 Clash 代理会 Broken pipe）：
-  ```bash
-  ssh -o ProxyCommand=none -p 12403 -i ~/.ssh/id_ed25519 baiyefeng@<主机别名> '...'
-  ```
+- **生产**：恒创云 HCX，`/data/work/muse-games`（main 分支纯 git checkout；2026-12-21 起，旧 `~/Codebase/muse-games` 已随系统崩溃消失）
+- **测试**：HCX `/data/work/muse-games-test`（独立 git clone + 独立 db + 独立 node_modules，2026-12-21 重建）
+- **三点 Git 一致性（2026-12-21 起，用户拍板）**：本地开发库（权威）→ GitHub `heart5/muse-games`（枢纽+备份）→ HCX 双 git clone。升级统一 `git fetch && git reset --hard origin/main`，**禁止 scp/rsync/tar 直传**。
+- **muse.db 每日备份**（2026-12-21 起）：HCX cron `0 4 * * *` → `/data/sbase/muse_db_backup.sh`（VACUUM INTO，保留 21 份 → `/data/backups/muse/`）。教训：12-21 凌晨系统三连重启，data/ 重建为空库且无备份，全部账号/对局丢失。
 - 服务：`muse-games.service`（:7001 生产）/ `muse-games-test.service`（:7002 隔离测试）
 - 无 `GD_*` 环境变量（除采集开关 `GD_CAPTURE_STYLE=1` drop-in）
 
-## 二、双端同 hash（R0 做法，必须照抄）
+## 二、双端同 hash（2026-12-21 起废弃）
+
+**现行方式：全部走 GitHub。** 本地 `git push origin main`；HCX 生产/测试各自 `git fetch && git reset --hard origin/main`。
+三点天然同 hash（同一 origin），无需任何特殊提交技巧。
+
+<details>
+<summary>旧 R0 做法（tar 同步 + commit-tree 成对提交，已废弃，留档）</summary>
 
 两端 git 无 remote，通过 tar 同步文件 + `commit-tree` 固定元数据成对提交：
 
@@ -37,15 +42,18 @@ git update-ref refs/heads/dev <hash>      # prod 用 refs/heads/main
 - 日期用未来时间 → 进程启动时间早于提交，造成假象。用真实已过去的时间。
 - 远端 parent 对象不存在 → commit-tree 失败。确认 base 对象在远端存在。
 
+</details>
+
 ## 三、部署与生效
 
 ```bash
 # 1. 确认未完成对局 = 0
-# 2. 同步 + 成对提交（见上）
-# 3. 重启服务
-ssh ... 'sudo systemctl restart muse-games.service'
-# 4. 核对（缺一不可）
-ssh ... 'ps -eo pid,lstart,args | grep platform/server.js'   # 启动时间 > 提交时间
+# 2. git fetch && git reset --hard origin/main（生产与测试各自做）
+# 3. 依赖有变时装依赖（HCX 需 export PATH=/data/sbase/opt/node24/bin:$PATH）
+# 4. 重启服务
+ssh hcxbaiyefeng 'sudo systemctl restart muse-games.service'
+# 5. 核对（缺一不可）
+ssh hcxbaiyefeng 'ps -eo pid,lstart,args | grep platform/server.js'   # 启动时间 > 提交时间
 curl localhost:7001/api/health                              # {"ok":true}
 curl localhost:7002/api/health
 ```
