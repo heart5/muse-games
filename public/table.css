@@ -1108,12 +1108,32 @@ html[data-theme="jiangjiu"] .rank-tag.r4 { background: var(--surface-2); color: 
 }
 .self-chip.done { background: rgba(35,51,31,.9); border-color: var(--border); }
 .self-avatar {
-  width: 24px; height: 24px; border-radius: 50%;
+  /* 与另外三家 AI 头像同款圆形尺寸，四家对称 */
+  width: 40px; height: 40px; border-radius: 50%;
   background: var(--border); color: var(--gold);
   display: flex; align-items: center; justify-content: center;
-  font-size: 12px; flex-shrink: 0;
+  font-size: 15px; flex-shrink: 0;
+  position: relative;
+  border: 2px solid transparent;
+}
+.self-chip.active .self-avatar {
+  border-color: var(--gold);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 65%, transparent);
 }
 .self-chip.done .self-avatar { background: var(--surface-2); }
+/* 我的名次角标：头像右上角，与 AI 的 ai-badge 同位置；矮屏隐藏文字条时名次仍可见 */
+.self-rank-badge {
+  position: absolute; top: -5px; right: -8px;
+  padding: 0 4px; border-radius: 4px;
+  font-size: 10px; font-weight: 700; line-height: 16px;
+  white-space: nowrap; border: 1px solid var(--gold);
+  background: #5a3a12; color: #ffd77a;
+  box-shadow: 0 1px 3px rgba(0,0,0,.6);
+}
+.self-rank-badge.r1 { background: #5a3a12; color: #ffd77a; }
+.self-rank-badge.r2 { background: #3a3320; color: #ffd77a; border-color: #8a7440; }
+.self-rank-badge.r3 { background: #2a3328; color: #cfead0; border-color: #5a7458; }
+.self-rank-badge.r4 { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
 .self-name { color: var(--gold); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .self-status { color: var(--muted); margin-left: auto; white-space: nowrap; }
 .turn-tag { color: var(--gold); font-weight: 600; }
@@ -1197,7 +1217,7 @@ html[data-theme="jiangjiu"] .rank-tag.r4 { background: var(--surface-2); color: 
   font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
 .self-avatar .av-emoji {
-  font-size: 15px;
+  font-size: 21px;
   line-height: 1;
   font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
@@ -1412,8 +1432,17 @@ html[data-theme="jiangjiu"] .rank-tag.r4 { background: var(--surface-2); color: 
 @media (max-height: 700px) and (min-height: 481px) {
   .myhand { --cw: clamp(15px, calc(var(--vvh, 100vh) * 0.036), 26px); }
   .analysis { max-height: calc(var(--vvh, 100vh) * 0.16); }
-  #view-table .self-seat { display: none; }   /* 身份条与倒计时重复，矮屏让位 */
+  /* 矮屏不再整条隐藏身份条（否则自己的头像消失、头游/末游名次看不到）。
+     改为紧凑版：头像缩到与三家 AI 一致的 34px，隐藏「剩N张」文字，
+     保留昵称 + 头像右上角名次角标。 */
+  #view-table .self-seat { padding: 2px 4px 0; }
+  #view-table .self-chip { gap: 6px; padding: 2px 8px; background: transparent; border-color: transparent; }
+  #view-table .self-avatar { width: 34px; height: 34px; font-size: 13px; }
+  #view-table .self-avatar .av-emoji { font-size: 18px; }
+  #view-table .self-count { display: none; }   /* 只藏张数文字，rank-tag/名次角标照常显示 */
+  /* 记牌器压扁：展开时半透明盖在手牌上方（本就在头像之上，不遮头像），收起时只留一行摘要 */
   #view-table .card-counter { padding-top: 2px; padding-bottom: 2px; }
+  #view-table .card-counter > summary { padding: 6px 10px; }
 }
 @media (max-height: 480px) {
   /* 高度链统一用 --vvh（app.js 由 visualViewport 维护） */

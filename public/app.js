@@ -2321,8 +2321,11 @@ function renderSelfSeat(g) {
   } else {
     // 「轮到你出」顶部状态栏已有，这里只留张数；轮到我时靠金色边框提示
     const lvl = typeof count === 'number' ? (count <= 5 ? ' danger' : count <= 10 ? ' warn' : '') : '';
-    status = `剩 <span class="pcount-num${lvl}">${count ?? '-'}</span> 张`;
+    // 包一层 .self-count 供矮屏单独隐藏（不连累 rank-tag）——头游/末游名次矮屏也必须可见
+    status = `<span class="self-count">剩 <span class="pcount-num${lvl}">${count ?? '-'}</span> 张</span>`;
   }
+  // 名次角标：头像右上角也放一枚，矮屏隐藏文字条时名次仍可见，与三家 AI 的角标风格对称
+  const rankBadge = rank ? `<span class="self-rank-badge r${rank}">${RANK_LABEL[rank] || rank}</span>` : '';
 
   // 我这一手打出的牌：上移到桌面中央上方（与其他三家「列在自己面前」一致）
   const playBox = $('#self-play-center');
@@ -2344,9 +2347,9 @@ function renderSelfSeat(g) {
   }
   if (playBox) playBox.classList.toggle('finished', !!rank && !!playHtml);
 
-  // 头像条：留在底部，只显示身份与张数
+  // 头像条：留在底部，只显示身份与张数；名次角标挂在头像右上角（矮屏也可见）
   const html = `<div class="self-chip${rank ? ' done' : ''}${isMyTurn ? ' active' : ''}">
-    <span class="self-avatar">${me.avatar && !me.isAI ? `<span class="av-emoji">${esc(me.avatar)}</span>` : esc((me.name || '我').slice(0, 1))}</span>
+    <span class="self-avatar">${me.avatar && !me.isAI ? `<span class="av-emoji">${esc(me.avatar)}</span>` : esc((me.name || '我').slice(0, 1))}${rankBadge}</span>
     <span class="self-name">${esc(shortName(me.name || '我'))}</span>
     <span class="self-status">${status}</span>
   </div>`;
