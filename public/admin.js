@@ -150,12 +150,12 @@
       var d = await api('/logins?q=' + encodeURIComponent(q) + '&all=' + all + '&limit=50&offset=' + loginOffset);
       var box = $('#ad-logins');
       var rows = d.logins.map(function (l) {
-        return '<div class="ad-row"><div class="ad-row-main"><div class="ad-row-name">' +
+        return '<div class="ad-row" title="设备ID：' + esc(l.did || '无') + '"><div class="ad-row-main"><div class="ad-row-name">' +
           esc(l.nickname || l.username || ('uid ' + l.uid)) + ' <span class="ad-tag">' + esc(l.source) + '</span>' +
           (l.is_test ? ' <span class="ad-tag banned">测试</span>' : '') + '</div>' +
           '<div class="ad-row-meta">' + new Date(l.ts).toLocaleString() + ' · ' + esc(l.browser || l.os || '未知设备') +
           ' · ' + esc(l.os || '') + (l.screen ? ' · ' + esc(l.screen) : '') + (l.geo ? ' · ' + esc(l.geo) : '') +
-          ' · did ' + esc((l.did || '').slice(0, 10)) + ' · IP ' + esc(l.ip || '—') + '</div></div></div>';
+          ' · IP ' + esc(l.ip || '—') + '</div></div></div>';
       }).join('');
       box.innerHTML = reset ? (rows || '<div class="ad-empty">暂无登录记录</div>')
         : ($('#ad-logins').innerHTML + rows);
@@ -170,9 +170,9 @@
       var d = await api('/devices?q=' + encodeURIComponent(q));
       var box = $('#ad-devices');
       box.innerHTML = d.devices.length ? d.devices.map(function (v) {
-        return '<div class="ad-row"><div class="ad-row-main"><div class="ad-row-name">' +
+        return '<div class="ad-row" title="设备ID：' + esc(v.did || '无') + '"><div class="ad-row-main"><div class="ad-row-name">' +
           esc(v.nickname || v.username || ('uid ' + v.uid)) + '</div>' +
-          '<div class="ad-row-meta">did ' + esc((v.did || '').slice(0, 14)) + ' · ' + esc(v.browser || '') + ' ' + esc(v.os || '') +
+          '<div class="ad-row-meta">' + esc(v.browser || '未知浏览器') + ' ' + esc(v.os || '') +
           ' · 首见 ' + new Date(v.first_seen).toLocaleString() + ' · 末见 ' + new Date(v.last_seen).toLocaleString() +
           ' · IP ' + esc(v.ip || '—') + '</div></div></div>';
       }).join('') : '<div class="ad-empty">暂无设备映射</div>';
