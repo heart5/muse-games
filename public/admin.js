@@ -106,7 +106,8 @@
       me = await api('/me');
     } catch (e) { showLogin(e.message); return; }
     if (!me.admin) { showLogin('该账号不是管理员'); return; }
-    $('#ad-who').textContent = (me.owner ? '主人' : '管理员') + ' · uid ' + me.uid;
+    $('#ad-who').textContent = (me.owner ? '主人' : '管理员') + ' · ' + (me.nickname || ('uid ' + me.uid));
+    $('#ad-who').title = 'uid ' + me.uid;
     showMain();
     loadOverview();
     loadPlayers();

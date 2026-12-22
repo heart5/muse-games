@@ -19,8 +19,10 @@ function audit(adminId, action, targetId, detail) {
 
 // 我是谁：owner 还是 admin（前端据此决定能否增减 admin）。
 router.get('/me', (req, res) => {
+  const row = db.prepare('SELECT nickname, username FROM users WHERE id = ?').get(req.uid);
   res.json({
     uid: req.uid,
+    nickname: row?.nickname || row?.username || '',
     owner: isOwner(req.uid),
     admin: isAdmin(req.uid),
   });
