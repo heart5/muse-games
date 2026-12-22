@@ -149,6 +149,15 @@ button.big { padding: 15px; font-size: 16px; }
 #status-text.status-end { color: var(--gold); font-weight: 700; font-size: 13px; }
 .status .st-main { white-space: nowrap; }
 .status .st-hint { color: var(--muted); font-weight: 400; font-size: 10.5px; margin-left: 6px; }
+/* 断线态「重试连接」按钮：微信内置浏览器弱网下无需干等退避 */
+.conn-status { margin-left: 6px; }
+.conn-retry {
+  margin-left: 6px; padding: 2px 7px; font-size: 11px; line-height: 1.3;
+  color: var(--gold-light); background: color-mix(in srgb, var(--gold) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: 6px;
+  vertical-align: middle; touch-action: manipulation;
+}
+.conn-retry:active { transform: scale(.96); }
 .status.has-hint { max-width: 46vw; line-height: 1.25; }
 /* 游客转正引导条：账户面板顶部的横向提示条，占一行、左对齐、可换行 */
 .claim-tip {

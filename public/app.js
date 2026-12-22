@@ -137,7 +137,9 @@ let actionSeq = 0;            // 出牌/不要共用的单调序号，服务端 
 // null 表示空闲。play 的 seq 必被 ack 精确匹配；pass 也分配 seq 纳入同一队列。
 let pendingAction = null;
 let pendingActionTimer = null;  // 兜底解锁定时器（防服务端静默丢弃导致按钮卡死）
-const PLAY_TIMEOUT_MS = 15000;
+// 断线重连/弱网时 15s 锁太久（微信 XWEB 下体感「按钮点不动」）；
+// 10s 无回执即解锁允许重试，服务端仍按 seq 幂等去重，不会重复出牌。
+const PLAY_TIMEOUT_MS = 10000;
 
 // 出牌按钮「上锁/解锁」的 UI 表现：只由操作队列调用，setButtons 不再碰。
 function setPlayBtn(pending) {
@@ -258,11 +260,38 @@ function updateConnStatus() {
   }
   if (text === _connSig) return;
   _connSig = text;
-  el.textContent = text;
+  el.textContent = '';
   el.style.display = text ? '' : 'none';
+  if (!text) return;
+  el.appendChild(document.createTextNode(text));
+  if (_connDown) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'conn-retry';
+    btn.textContent = '重试连接';
+    btn.onclick = () => manualReconnect();
+    el.appendChild(btn);
+  }
+}
+// 手动立即重连：清掉退避/握手超时，关掉僵死连接并重建。
+// 微信内置浏览器下若 WS 长时间停在 CONNECTING，用户不必干等退避结束。
+function manualReconnect() {
+  clearTimeout(_reconnectTimer);
+  _reconnectTimer = null;
+  clearTimeout(_connectTimeout);
+  _connectTimeout = null;
+  const old = ws;
+  ws = null;   // 先置空，令旧实例 onclose/onmessage 失效
+  try { old?.close(); } catch { /* ignore */ }
+  connStat.connectAt = Date.now();
+  updateConnStatus();
+  connectWS();
 }
 let _connDown = false;      // 当前是否处于断线状态
 let _connOkUntil = 0;       // 「已恢复连接」展示截止时间，过时回默认「在线」（无文字）
+let _reconnectTimer = null; // 退避重连定时器（手动重试可提前触发）
+let _connectTimeout = null; // 握手超时：微信 XWEB 弱网下可能长时间停在 CONNECTING 不触发 onclose
+const WS_CONNECT_TIMEOUT_MS = 8000;
 window.__museConnStat = () => {
   const s = [...connStat.samples];
   const r = [...connStat.playRtts];
@@ -800,6 +829,15 @@ function connectWS() {
   ws = thisWS;
   connStat.connectAt = Date.now();
 
+  // 握手超时兜底：微信 XWEB 偶发 CONNECTING 僵死，不触发 onclose/onerror 也不进 onopen。
+  clearTimeout(_connectTimeout);
+  _connectTimeout = setTimeout(() => {
+    if (ws !== thisWS || thisWS.readyState === 1) return;
+    try { thisWS.close(); } catch { /* ignore */ }
+    // 若僵死连接 close() 也不触发 onclose，直接走手动重连路径兜底。
+    setTimeout(() => { if (ws === thisWS && thisWS.readyState !== 1) manualReconnect(); }, 200);
+  }, WS_CONNECT_TIMEOUT_MS);
+
   // M：心跳挂到本次连接实例上，onclose（仅当前实例）清理，杜绝永不回收的定时器。
   clearInterval(_pingTimer);
   _pingTimer = setInterval(() => {
@@ -807,6 +845,8 @@ function connectWS() {
   }, 30000);
 
   thisWS.onopen = () => {
+    clearTimeout(_connectTimeout);
+    _connectTimeout = null;
     // 连接建立耗时（含 TCP + TLS + WS 升级）：公网实测 500~1500 ms，
     // 这就是每次重连后第一手牌「明显慢」的来源，打点便于量化。
     if (connStat.connectAt) {
@@ -855,6 +895,8 @@ function connectWS() {
     // M：实例守卫——游客转正等主动换连时旧 ws 的 onclose 仍会触发，
     // 若不是当前实例，直接返回，避免排一个多余重连定时器造成短命双连接/误报。
     if (ws !== thisWS) { clearInterval(_pingTimer); return; }
+    clearTimeout(_connectTimeout);
+    _connectTimeout = null;
     // 连接质量打点：记录断线次数与原因，用于判断「体感卡顿」是否源于频繁重连。
     // 公网实测 TCP+TLS 建连 500~1500 ms，每重连一次都要重付这个成本。
     connStat.reconnects++;
@@ -875,7 +917,9 @@ function connectWS() {
     // 连续失败再拉长间隔，避免服务端不可用时疯狂重连。
     clearInterval(_pingTimer);   // M：心跳随连接关闭而清理
     const delay = connStat.reconnects <= 3 ? 300 * connStat.reconnects : Math.min(5000, 1000 * connStat.reconnects);
-    setTimeout(() => {
+    clearTimeout(_reconnectTimer);
+    _reconnectTimer = setTimeout(() => {
+      _reconnectTimer = null;
       if (TOKEN && ws === thisWS) connectWS();   // 重连前再核对实例：期间已被换连则放弃
     }, delay);
   };
