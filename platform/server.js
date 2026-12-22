@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import authRouter, { verifyToken, requireAuth, assertProdSecret } from './auth.js';
 import accountRouter from './account.js';
 import emailAuthRouter from './emailauth.js';
+import adminRouter from './admin.js';
 import { attachWebSocket, lobby, resumeRestoredRoom, cleanupSweptRooms } from './ws.js';
 import { auditOrphanMatches } from './lobby.js';
 import { getEngine, listEngines } from '../games/guandan/index.js';
@@ -80,6 +81,17 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRouter);
 app.use('/api/account', accountRouter);
 app.use('/api/email-auth', emailAuthRouter);
+app.use('/api/admin', adminRouter);
+
+// 全局公告（大厅展示用；公开只读，内容由管理员后台编辑）
+app.get('/api/announcement', (req, res) => {
+  try {
+    const row = db.prepare('SELECT content, updated_at FROM announcement WHERE id = 1').get();
+    return res.json({ content: row?.content || '', updated_at: row?.updated_at || null });
+  } catch {
+    return res.json({ content: '', updated_at: null });
+  }
+});
 
 // 排行榜
 app.get('/api/rankings', (req, res) => {

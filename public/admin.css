@@ -1,0 +1,65 @@
+/* 管理后台：复用 style.css 的主题变量，走贵酱深琥珀+金风格 */
+.admin-body { background: var(--bg); color: var(--text); font-family: inherit; }
+
+.ad-login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.ad-login-box {
+  width: 100%; max-width: 360px; padding: 28px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.4);
+}
+.ad-brand { font-size: 18px; font-weight: 700; color: var(--gold); letter-spacing: 1px; text-align: center; }
+.ad-sub { text-align: center; color: var(--gold-light); font-size: 12px; letter-spacing: 2px; margin: 4px 0 22px; }
+.ad-login-box label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0; }
+.ad-login-box input, .ad-bar input, #ad-announce-text {
+  width: 100%; box-sizing: border-box; margin-top: 6px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); padding: 9px 11px; font-size: 14px; font-family: inherit;
+}
+.ad-login-box button, .ad-bar button, .ad-announce-save { width: 100%; margin-top: 10px; }
+.ad-msg { color: #ff9a7a; font-size: 12px; min-height: 16px; text-align: center; margin-top: 8px; }
+.ad-hint { text-align: center; color: var(--muted); font-size: 11px; margin-top: 14px; }
+.primary {
+  background: linear-gradient(135deg, var(--gold), var(--gold-deep));
+  color: #1a1206; font-weight: 700; border: none; border-radius: 8px; padding: 10px; cursor: pointer;
+}
+.ghost {
+  background: transparent; color: var(--gold); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 14px; cursor: pointer;
+}
+
+.ad-top {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.ad-top .ad-brand { text-align: left; font-size: 16px; }
+.ad-top-right { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; }
+.ad-tabs { display: flex; gap: 4px; padding: 10px 20px 0; background: var(--surface); border-bottom: 1px solid var(--border); }
+.ad-tab {
+  background: transparent; color: var(--muted); border: none; border-bottom: 2px solid transparent;
+  padding: 10px 16px; cursor: pointer; font-size: 14px;
+}
+.ad-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+.ad-content { max-width: 960px; margin: 0 auto; padding: 20px; }
+.ad-panel { display: none; }
+.ad-panel.active { display: block; }
+.ad-bar { display: flex; gap: 8px; margin-bottom: 14px; }
+.ad-bar input { margin-top: 0; }
+.ad-bar button { white-space: nowrap; }
+.ad-list { display: flex; flex-direction: column; gap: 8px; }
+.ad-row {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+.ad-row-main { flex: 1; min-width: 0; }
+.ad-row-name { color: var(--text); font-size: 14px; font-weight: 600; }
+.ad-row-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.ad-tag { font-size: 11px; padding: 2px 7px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted); }
+.ad-tag.owner { color: #ffd98a; border-color: var(--gold); }
+.ad-tag.admin { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 50%, var(--border)); }
+.ad-tag.banned { color: #ff9a7a; border-color: #ff8368; }
+.ad-ops { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ad-ops button { font-size: 12px; padding: 6px 10px; }
+.ad-ops .danger { color: #ff9a7a; border-color: color-mix(in srgb, #ff8368 50%, var(--border)); background: transparent; border-radius: 8px; cursor: pointer; }
+.ad-note { color: var(--muted); font-size: 13px; }
+#ad-announce-text { resize: vertical; }
+.ad-empty { color: var(--muted); text-align: center; padding: 30px; font-size: 13px; }

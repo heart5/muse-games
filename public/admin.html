@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="jiangjiu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>贵酱掼蛋 · 管理后台</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/style.css?v=1797912777041">
+<link rel="stylesheet" href="/admin.css?v=1797912777041">
+</head>
+<body class="admin-body">
+<div id="admin-app">
+  <!-- 登录 -->
+  <section id="ad-login" class="ad-login">
+    <div class="ad-login-box">
+      <div class="ad-brand">贵酱掼蛋 · 管理后台</div>
+      <p class="ad-sub">赤水河畔 · 以牌会友</p>
+      <label>用户名 <input id="ad-user" autocomplete="username"></label>
+      <label>密码 <input id="ad-pass" type="password" autocomplete="current-password"></label>
+      <button id="ad-login-btn" class="primary">登录</button>
+      <p id="ad-login-msg" class="ad-msg"></p>
+      <p class="ad-hint">仅管理员账号可进入</p>
+    </div>
+  </section>
+
+  <!-- 主体 -->
+  <section id="ad-main" style="display:none">
+    <header class="ad-top">
+      <div class="ad-brand">贵酱掼蛋 · 管理后台</div>
+      <div class="ad-top-right">
+        <span id="ad-who"></span>
+        <button id="ad-logout" class="ghost">退出</button>
+      </div>
+    </header>
+    <nav class="ad-tabs">
+      <button class="ad-tab active" data-panel="players">玩家</button>
+      <button class="ad-tab" data-panel="rooms">房间</button>
+      <button class="ad-tab" data-panel="announce">公告</button>
+      <button class="ad-tab" data-panel="audit">日志</button>
+    </nav>
+    <main class="ad-content">
+      <section id="ad-panel-players" class="ad-panel active">
+        <div class="ad-bar"><input id="ad-search" placeholder="搜索用户名 / 昵称 / id"><button id="ad-search-btn" class="ghost">搜索</button></div>
+        <div id="ad-players" class="ad-list"></div>
+      </section>
+      <section id="ad-panel-rooms" class="ad-panel">
+        <button id="ad-rooms-refresh" class="ghost">刷新房间</button>
+        <div id="ad-rooms" class="ad-list"></div>
+      </section>
+      <section id="ad-panel-announce" class="ad-panel">
+        <p class="ad-note">大厅公告，所有玩家可见。</p>
+        <textarea id="ad-announce-text" rows="6" maxlength="500" placeholder="输入公告内容…"></textarea>
+        <button id="ad-announce-save" class="primary">保存公告</button>
+        <p id="ad-announce-msg" class="ad-msg"></p>
+      </section>
+      <section id="ad-panel-audit" class="ad-panel">
+        <button id="ad-audit-refresh" class="ghost">刷新日志</button>
+        <div id="ad-audit" class="ad-list"></div>
+      </section>
+    </main>
+  </section>
+</div>
+<script src="/admin.js?v=1797912777041"></script>
+</body>
+</html>

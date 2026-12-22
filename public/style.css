@@ -161,6 +161,13 @@ button.big { padding: 15px; font-size: 16px; }
 }
 .claim-tip:active { background: color-mix(in srgb, var(--gold) 20%, transparent); }
 .lobby-body { flex: 1; overflow-y: auto; padding: 14px 16px 30px; }
+/* 大厅公告：管理员在后台编辑，金色描边深底，与贵酱主题一致 */
+.lobby-announce {
+  margin-bottom: 12px; padding: 10px 12px; border-radius: 10px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 12%, var(--surface)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+  color: var(--gold-light); font-size: 13px; line-height: 1.5;
+}
 .lobby-actions { display: flex; gap: 9px; margin-bottom: 6px; position: relative; padding-bottom: 15px; }
 .lobby-actions .primary { flex: 1; }
 /* C：创建按钮下方的当前 AI 配置摘要，低调小字，不参与 flex 排列 */

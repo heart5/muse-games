@@ -18,6 +18,48 @@ function grant(uid, user) {
 const DEV_SECRET = 'muse-games-dev-secret-change-me';
 export const SECRET = process.env.JWT_SECRET || DEV_SECRET;
 
+// ── 管理员分级 ──────────────────────────────────────────────────
+// owner：最高级，写死在 env ADMIN_IDS（逗号分隔的 uid），不可通过 UI/DB 提权或撤销。
+// admin：次级，存 users.role='admin'，由 owner 在后台增减。
+// 身份每次从 env/DB 现读，绝不信前端自报的 role。
+const OWNER_IDS = new Set(
+  String(process.env.ADMIN_IDS || '')
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0)
+);
+
+export function isOwner(uid) {
+  return OWNER_IDS.has(Number(uid));
+}
+
+export function isBanned(uid) {
+  try {
+    const row = db.prepare('SELECT banned FROM users WHERE id = ?').get(uid);
+    return !!row && Number(row.banned) === 1;
+  } catch {
+    return false;
+  }
+}
+
+export function isAdmin(uid) {
+  if (isOwner(uid)) return true;
+  try {
+    const row = db.prepare('SELECT role FROM users WHERE id = ?').get(uid);
+    return !!row && row.role === 'admin' && !isBanned(uid);
+  } catch {
+    return false;
+  }
+}
+
+// 管理接口统一鉴权：先登录，再判 admin。挂在每个 /api/admin/* 路由上。
+export function requireAdmin(req, res, next) {
+  if (!req.uid) return res.status(401).json({ error: '未登录' });
+  if (isBanned(req.uid)) return res.status(403).json({ error: '账号已被封禁' });
+  if (!isAdmin(req.uid)) return res.status(403).json({ error: '需要管理员权限' });
+  next();
+}
+
 /**
  * 生产启动校验：NODE_ENV=production 时，secret 必须是显式设置且非默认值的强随机串。
  * 不通过就立即退出，避免「服务看似正常、实际任何人都能签发 token」的静默漏洞。
@@ -87,6 +129,8 @@ export function requireAuth(req, res, next) {
     if (!sess) return res.status(401).json({ error: '登录已在其他设备失效，请重新登录' });
     touchSession(payload.sid);
   }
+  // 封禁账号即使持有有效 token 也拒绝（与 verifyToken 双保险）
+  if (isBanned(payload.uid)) return res.status(403).json({ error: '账号已被封禁' });
   req.uid = payload.uid;
   req.sessionId = payload.sid || null;
   next();
@@ -223,6 +267,7 @@ router.post('/login', async (req, res) => {
   const { username, password } = req.body || {};
   const row = db.prepare('SELECT * FROM users WHERE username = ?').get(username || '');
   if (!row) return res.status(401).json({ error: '用户名或密码错误' });
+  if (Number(row.banned) === 1) return res.status(403).json({ error: '账号已被封禁，请联系管理员' });
   const ok = await bcrypt.compare(password || '', row.password_hash);
   if (!ok) return res.status(401).json({ error: '用户名或密码错误' });
 
@@ -247,7 +292,10 @@ router.get('/me', requireAuth, (req, res) => {
 
 export function verifyToken(token) {
   try {
-    return jwt.verify(token, SECRET);
+    const payload = jwt.verify(token, SECRET);
+    // 封禁即时生效：已签发的 token 在封禁后也不可用（HTTP 与 WS 共用此函数）。
+    if (payload && isBanned(payload.uid)) return null;
+    return payload;
   } catch {
     return null;
   }

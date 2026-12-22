@@ -733,6 +733,24 @@ function enterLobby() {
   loadRankings();
   loadMyMatches();
   loadSessions();
+  loadLobbyAnnouncement();
+}
+
+// 大厅公告：管理员在后台编辑，公开只读；有内容才显示。
+async function loadLobbyAnnouncement() {
+  const el = $('#lobby-announce');
+  if (!el) return;
+  try {
+    const r = await fetch('/api/announcement');
+    const d = await r.json();
+    const text = String(d.content || '').trim();
+    if (text) {
+      el.textContent = '📢 ' + text;
+      el.style.display = 'block';
+    } else {
+      el.style.display = 'none';
+    }
+  } catch (e) { el.style.display = 'none'; }
 }
 
 function connectWS() {
@@ -970,6 +988,21 @@ function handleWS(msg) {
       // 服务端确认：本轮托管已取消（玩家手动点过牌）
       stopTurnTimer();
       break;
+    case 'kicked': {
+      // 被房主请离：自己已不在座位，回大厅并清掉房间态，避免被广播拽回牌桌。
+      renderResumeBanner(null);
+      if (roomState && roomState.id === msg.roomId) {
+        roomState = null;
+        currentRoomId = null;
+        leftRoom = true;
+        clearRoomMem();
+        showView('lobby');
+        toast(msg.message || '你已被房主请离房间', 3200);
+        sendWS({ type: 'list_rooms' });
+        sendWS({ type: 'my_active_room' });
+      }
+      break;
+    }
     case 'room_dissolved':
       // 续局横幅（my_active_room 渲染）与房间列表是两处独立 DOM，解散后都要清：
       // 横幅此前只在 onopen 拉一次，解散分支漏发 my_active_room 会让它一直挂着旧房间（点不进去）。
@@ -2263,7 +2296,37 @@ function renderSeats(g) {
     if (pc && pc.dataset.sig !== sub) { pc.dataset.sig = sub; pc.innerHTML = sub; }
     if (el.className !== cls) el.className = cls;
     el.dataset.seat = s.seat;
+
+    // 房主管理：非对局态且目标是真人（非我）时，座位上挂「请离 / 转让」小按钮。
+    const canManage = !!g.hostControls && !s.isAI && s.occupied && Number(s.userId) !== Number(USER && USER.id);
+    const ops = canManage
+      ? `<div class="seat-ops"><button class="seat-op kick" data-act="kick" data-uid="${s.userId}" title="请离该玩家">请离</button><button class="seat-op transfer" data-act="transfer" data-uid="${s.userId}" title="转让房主">转让</button></div>`
+      : '';
+    if (el.dataset.opsSig !== ops) { el.dataset.opsSig = ops; let o = el.querySelector('.seat-ops'); if (o) o.remove(); if (ops) el.insertAdjacentHTML('beforeend', ops); }
   }
+}
+
+// 座位管理按钮：事件委托（骨架会重建，逐个绑会丢）。
+if (!window._seatOpsBound) {
+  window._seatOpsBound = true;
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.seat-op');
+    if (!btn || !roomState) return;
+    e.stopPropagation();
+    const uid = Number(btn.dataset.uid);
+    const act = btn.dataset.act;
+    if (act === 'kick') {
+      const holder = btn.closest('.seat, .seat-pick');
+      const name = holder?.querySelector('.pname, .sp-nm')?.textContent?.trim() || '该玩家';
+      if (!await uiConfirm(`确定请离「${name}」？对方的座位会空出来。`, { title: '请离玩家' })) return;
+      sendWS({ type: 'kick_player', roomId: roomState.id, targetUserId: uid });
+    } else if (act === 'transfer') {
+      const holder = btn.closest('.seat, .seat-pick');
+      const name = holder?.querySelector('.pname, .sp-nm')?.textContent?.trim() || '该玩家';
+      if (!await uiConfirm(`确定把房主转让给「${name}」？转让后你将失去房主权限。`, { title: '转让房主' })) return;
+      sendWS({ type: 'transfer_host', roomId: roomState.id, targetUserId: uid });
+    }
+  });
 }
 
 // 座位头像内容：真人用账户表情，AI 退回昵称首字；带 AI/离线角标。
@@ -2454,9 +2517,15 @@ function renderWaiting(occupied) {
     else if (s.occupied) sub = '对手';
     else if (s.seat === 0) sub = '先出';
     else sub = '空位';
+    // 房主管理：非对局态下，别人占的真人座位挂「请离/转让」（复用 .seat-op 事件委托）。
+    const canManage = !!roomState.hostControls && s.occupied && !s.isAI && !isMine;
+    const ops = canManage
+      ? `<div class="seat-ops"><button class="seat-op kick" data-act="kick" data-uid="${s.userId}">请离</button><button class="seat-op transfer" data-act="transfer" data-uid="${s.userId}">转让</button></div>`
+      : '';
     return `<div class="${cls}" data-pick="${s.seat}">
       <div class="sp-nm">${label}</div>
       <div class="sp-sub">${sub}</div>
+      ${ops}
     </div>`;
   };
 
@@ -2471,6 +2540,7 @@ function renderWaiting(occupied) {
 
   el.querySelectorAll('[data-pick]').forEach((n) => {
     n.onclick = (ev) => {
+      if (ev.target.closest('.seat-op')) return;   // 管理按钮不走换座，也不拦冒泡给委托
       ev.stopPropagation();
       const seat = Number(n.dataset.pick);
       const target = seats[seat];

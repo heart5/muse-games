@@ -236,6 +236,35 @@ export class Room {
     return { seat, suspended: false };
   }
 
+  // ── 管理员/房主增强 ──────────────────────────────────────────
+  // 房主请离某位真人：仅非对局态可踢（playing 硬拦，中途换人破坏牌局）。
+  // 被踢者座位清空，若在封盘态则顺带从其视角结束封盘（座位已不属于他）。
+  kickPlayer(hostId, targetUserId) {
+    if (Number(hostId) !== Number(this.hostId)) return { ok: false, error: '只有房主可以请离玩家' };
+    if (Number(hostId) === Number(targetUserId)) return { ok: false, error: '不能请离自己，可用解散/退出' };
+    if (this.status === 'playing') return { ok: false, error: '对局进行中不能请离，可先封盘' };
+    const seat = this.seatOf(targetUserId);
+    if (seat < 0) return { ok: false, error: '该玩家不在座位上' };
+    if (this.seats[seat]?.isAI) return { ok: false, error: '不能请离 AI 牌手' };
+    const name = this.seats[seat].name;
+    this.seats[seat] = null;
+    this.persist();
+    return { ok: true, seat, name };
+  }
+
+  // 转让房主：仅非对局态，且目标必须是座位上的真人。
+  transferHost(hostId, targetUserId) {
+    if (Number(hostId) !== Number(this.hostId)) return { ok: false, error: '只有房主可以转让' };
+    if (Number(hostId) === Number(targetUserId)) return { ok: false, error: '不能转让给自己' };
+    if (this.status === 'playing') return { ok: false, error: '对局进行中不能转让，可先封盘' };
+    const seat = this.seatOf(targetUserId);
+    if (seat < 0) return { ok: false, error: '目标玩家不在座位上' };
+    if (this.seats[seat]?.isAI) return { ok: false, error: '不能转让给 AI 牌手' };
+    this.hostId = Number(targetUserId);
+    this.persist();
+    return { ok: true, seat, name: this.seats[seat].name };
+  }
+
   // 用 AI 补满
   fillWithAI() {
     const filled = [];
@@ -482,6 +511,8 @@ export class Room {
           connected: s ? s.connected !== false : false,
         })),
         hostId: this.hostId,
+        // 房主管理操作（请离/转让）：仅非对局态开放，前端据此显示座位操作按钮。
+        hostControls: this.hostId === forUserId && this.status !== 'playing',
         mySeat: this.seatOf(forUserId),
         teamLevels: this.teamLevels,
         roundNo: this.roundNo,
@@ -565,6 +596,8 @@ export class Room {
       pausedBy: this.pausedBy,
       pausedFrom: this.pausedFrom,
       hostId: this.hostId,
+      // 房主管理操作（请离/转让）：仅非对局态开放，前端据此显示座位操作按钮。
+      hostControls: this.hostId === forUserId && this.status !== 'playing',
       // 本局结束后亮出各家剩余手牌，供摊牌查看（对局中恒为 null）
       revealedHands:
         this.status === 'finished'

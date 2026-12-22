@@ -340,6 +340,18 @@
 .pcount-num.danger { color: #ff8368; text-shadow: 0 0 6px rgba(255,131,104,.4); }
 .seat.partner .pname { color: var(--teammate); }
 
+/* 房主管理：座位上的「请离 / 转让」小按钮（非对局态才出现） */
+.seat-ops { display: flex; gap: 4px; margin-top: 3px; }
+.seat .seat-op {
+  font-size: 10px; line-height: 1.2; padding: 2px 6px;
+  border-radius: 6px; cursor: pointer;
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+  color: var(--muted); border: 1px solid var(--border);
+}
+.seat .seat-op.kick { color: #ff9a7a; border-color: color-mix(in srgb, #ff8368 45%, var(--border)); }
+.seat .seat-op.transfer { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 45%, var(--border)); }
+.seat .seat-op:active { transform: scale(.94); }
+
 /* 每位玩家打出的牌，显示在其座位下方 */
 .seat-play {
   margin-top: 5px;

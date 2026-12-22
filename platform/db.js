@@ -125,6 +125,25 @@ CREATE TABLE IF NOT EXISTS events (
   channel TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_events_event_ts ON events(event, ts);
+
+-- 管理员操作审计：谁、何时、对谁、做了什么。只记动作与内部 id，不存敏感内容。
+CREATE TABLE IF NOT EXISTS admin_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  target_id INTEGER,
+  detail TEXT,
+  ts INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_ts ON admin_audit(ts);
+
+-- 全局公告：管理员编辑，大厅展示；只保留一条当前有效公告（id=1 覆盖更新）。
+CREATE TABLE IF NOT EXISTS announcement (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  content TEXT NOT NULL,
+  updated_by INTEGER NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
 // 迁移：老库补列（必须放在建表之后）
 try {
@@ -151,6 +170,17 @@ try {
   if (!names.has('last_reward_date')) {
     db.exec("ALTER TABLE users ADD COLUMN last_reward_date TEXT");
     console.log('[db] 已为 users 添加 last_reward_date 列');
+  }
+  // 管理员分级：role='admin' 可增减（DB 管理），'player' 为普通玩家；
+  // 最高级 owner 不进 DB，走 env ADMIN_IDS 固定（见 auth.js），避免 UI 自提权。
+  if (!names.has('role')) {
+    db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'player'");
+    console.log('[db] 已为 users 添加 role 列');
+  }
+  // 封禁：管理员可封/解封，banned=1 的账号登录与 WS 连接都被拒。
+  if (!names.has('banned')) {
+    db.exec("ALTER TABLE users ADD COLUMN banned INTEGER NOT NULL DEFAULT 0");
+    console.log('[db] 已为 users 添加 banned 列');
   }
 } catch (e) {
   console.error('[db] 迁移失败', e.message);

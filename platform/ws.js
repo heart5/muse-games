@@ -21,6 +21,18 @@ const userSockets = new Map();
 const roomWatchers = new Map();
 export function getRoomWatchers() { return roomWatchers; }
 
+// 管理员封禁时断开该用户所有在线连接（含 WS 牌桌），让封禁立即生效。
+export function kickUserSockets(userId) {
+  const set = userSockets.get(Number(userId));
+  if (!set) return;
+  for (const ws of set) {
+    try { send(ws, { type: 'banned', message: '账号已被封禁' }); } catch { /* ignore */ }
+    try { ws.close(1008, 'banned'); } catch { /* ignore */ }
+  }
+}
+// 供 admin.js 调用（避免循环 import：admin.js 只依赖 ws.js 的具名导出）。
+globalThis.__kickUserSockets = kickUserSockets;
+
 // ── WS 入口保护：消息大小 + 频率上限（防恶意客户端打爆 event loop）──
 // 阈值经 env 可配，便于线上调优。正常掼蛋消息 <2KB、每秒按不了 30 次，不会误伤。
 // 注：这里的 Date.now() 只用于限流窗口，不参与任何 AI 决策分支——铁律 12（决策路径禁读墙上时钟）不适用。
@@ -502,6 +514,39 @@ function handleMessage(ws, msg) {
         } else {
           broadcast(room, { type: 'room_update' }, others);
         }
+        broadcastRoomList();
+        break;
+      }
+
+      // 房主请离玩家：仅非对局态，服务端硬拦 playing。
+      case 'kick_player': {
+        const room = lobby.get(msg.roomId);
+        touchRoom(room);
+        const perm = assertHost(ws, room);
+        if (!perm.ok) return send(ws, { type: 'error', message: perm.error });
+        const res = room.kickPlayer(ws.userId, Number(msg.targetUserId));
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        // 通知被踢者（其所有在线设备）回大厅
+        const kickedSockets = userSockets.get(Number(msg.targetUserId));
+        if (kickedSockets) {
+          for (const kws of kickedSockets) {
+            send(kws, { type: 'kicked', roomId: room.id, message: `你已被房主请离房间「${res.name || ''}」` });
+          }
+        }
+        broadcast(room, { type: 'room_update' });
+        broadcastRoomList();
+        break;
+      }
+
+      // 转让房主：仅非对局态，目标须为座位上真人。
+      case 'transfer_host': {
+        const room = lobby.get(msg.roomId);
+        touchRoom(room);
+        const perm = assertHost(ws, room);
+        if (!perm.ok) return send(ws, { type: 'error', message: perm.error });
+        const res = room.transferHost(ws.userId, Number(msg.targetUserId));
+        if (!res.ok) return send(ws, { type: 'error', message: res.error });
+        broadcast(room, { type: 'room_update' });
         broadcastRoomList();
         break;
       }

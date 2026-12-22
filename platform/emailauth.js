@@ -74,6 +74,7 @@ router.post('/login', async (req, res) => {
 
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(addr);
   if (!user) return res.status(404).json({ error: '该邮箱尚未注册' });
+  if (Number(user.banned) === 1) return res.status(403).json({ error: '账号已被封禁，请联系管理员' });
   db.prepare("UPDATE users SET last_login = datetime('now') WHERE id = ?").run(user.id);
   res.json(issueToken(user, req));
 });
