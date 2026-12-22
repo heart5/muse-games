@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   nickname TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  last_login TEXT
+  last_login TEXT,
+  is_test INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS matches (
@@ -122,9 +123,56 @@ CREATE TABLE IF NOT EXISTS events (
   event TEXT NOT NULL,
   ts INTEGER NOT NULL,
   ver TEXT,
-  channel TEXT
+  channel TEXT,
+  did TEXT                       -- 浏览器设备 id（muse_did Cookie），双维身份的设备维度
 );
 CREATE INDEX IF NOT EXISTS idx_events_event_ts ON events(event, ts);
+
+-- 登录记录：每次成功登录一条。设备/浏览器信息尽量丰富，但只入本表、后台可见，
+-- 原始 UA 截断保存以免日志膨胀；不含 GPS（无地理位置依赖，合规更稳）。
+CREATE TABLE IF NOT EXISTS login_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  uid INTEGER NOT NULL,
+  did TEXT,                       -- muse_did（浏览器 Cookie）
+  source TEXT NOT NULL,           -- password | email | guest | claim | backfill
+  ua TEXT,                        -- 原始 UA（截断 500）
+  browser TEXT,                   -- 浏览器名/版本（解析后摘要）
+  os TEXT,                        -- 操作系统名/版本
+  device TEXT,                    -- 设备/机型（UA 可辨）
+  screen TEXT,                    -- 屏幕 宽x高
+  dpr REAL,                       -- devicePixelRatio
+  lang TEXT,                      -- navigator.language
+  tz TEXT,                        -- 时区（如 Asia/Shanghai）
+  platform TEXT,                  -- navigator.platform
+  touch INTEGER,                  -- 最大触摸点数
+  cores INTEGER,                  -- hardwareConcurrency
+  memory REAL,                    -- deviceMemory(GB)，浏览器支持时
+  cookie_enabled INTEGER,         -- navigator.cookieEnabled
+  referrer TEXT,                  -- 来源页（截断 200）
+  wechat INTEGER,                 -- 是否微信内置浏览器
+  ip TEXT,                        -- 真实 IP（trust proxy 首跳，仅后台可见）
+  geo TEXT,                       -- IP 粗粒度归属（国家/省/市，无坐标；离线占位）
+  channel TEXT,                   -- 来源渠道（?ch=）
+  is_test INTEGER NOT NULL DEFAULT 0,  -- 登录时 is_test 快照，测试号后续可追溯
+  ts INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_log_ts ON login_log(ts);
+CREATE INDEX IF NOT EXISTS idx_login_log_uid ON login_log(uid, ts);
+CREATE INDEX IF NOT EXISTS idx_login_log_did ON login_log(did, ts);
+
+-- 账号 ↔ 设备映射：一个账号登录过哪些浏览器、一台浏览器登录过哪些账号。
+CREATE TABLE IF NOT EXISTS user_devices (
+  uid INTEGER NOT NULL,
+  did TEXT NOT NULL,
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  browser TEXT,
+  os TEXT,
+  ip TEXT,
+  geo TEXT,
+  PRIMARY KEY (uid, did)
+);
+CREATE INDEX IF NOT EXISTS idx_user_devices_did ON user_devices(did);
 
 -- 管理员操作审计：谁、何时、对谁、做了什么。只记动作与内部 id，不存敏感内容。
 CREATE TABLE IF NOT EXISTS admin_audit (
@@ -182,8 +230,43 @@ try {
     db.exec("ALTER TABLE users ADD COLUMN banned INTEGER NOT NULL DEFAULT 0");
     console.log('[db] 已为 users 添加 banned 列');
   }
+  // 测试号标记：管理员手动标注，统计与玩家列表默认排除（登录记录保留全量供审计）。
+  if (!names.has('is_test')) {
+    db.exec("ALTER TABLE users ADD COLUMN is_test INTEGER NOT NULL DEFAULT 0");
+    console.log('[db] 已为 users 添加 is_test 列');
+  }
 } catch (e) {
   console.error('[db] 迁移失败', e.message);
+}
+
+// 迁移：events 补 did 列（老库的 app_launch 没有设备维度）
+try {
+  const has = db.prepare('PRAGMA table_info(events)').all().some((c) => c.name === 'did');
+  if (!has) {
+    db.exec('ALTER TABLE events ADD COLUMN did TEXT');
+    console.log('[db] 已为 events 添加 did 列');
+  }
+} catch (e) {
+  console.error('[db] events did 迁移失败', e.message);
+}
+
+// 回填：已有账号没有登录记录，用 last_login 补一条 source=backfill，避免统计空白。
+// 只在 login_log 空且用户有 last_login 时跑一次（幂等）。
+try {
+  const n = db.prepare('SELECT COUNT(*) AS n FROM login_log').get().n;
+  if (n === 0) {
+    const rows = db.prepare('SELECT id, last_login FROM users WHERE last_login IS NOT NULL').all();
+    const ins = db.prepare(
+      `INSERT INTO login_log (uid, source, is_test, ts) VALUES (?, 'backfill', 0, ?)`
+    );
+    for (const r of rows) {
+      const ts = Date.parse(r.last_login.replace(' ', 'T') + 'Z');
+      ins.run(r.id, Number.isFinite(ts) ? ts : Date.now());
+    }
+    if (rows.length) console.log(`[db] 回填登录记录 ${rows.length} 条`);
+  }
+} catch (e) {
+  console.error('[db] 登录记录回填失败', e.message);
 }
 
 // 迁移：牌局归因字段（AI 档位 / 局序 / 进贡牌），让对局可以按档位统计与完整回放

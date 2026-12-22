@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import db from './db.js';
 import { validateNickname, validateUsername } from './validation.js';
 import { dailyLoginReward, getJiuling } from './economy.js';
+import { logLogin } from './device.js';
 
 const router = express.Router();
 
@@ -166,6 +167,7 @@ router.post('/guest', async (req, res) => {
     .get(info.lastInsertRowid);
   const sid = makeSessionId();
   recordSession(user.id, sid, req);
+  logLogin(req, user.id, 'guest');
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
   res.json({ token, user: grant(user.id, user) });
 });
@@ -228,6 +230,7 @@ router.post('/claim', requireAuth, async (req, res) => {
     .get(req.uid);
   const sid = makeSessionId();
   recordSession(user.id, sid, req);
+  logLogin(req, user.id, 'claim');
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
   res.json({ token, user: grant(user.id, user) });
 });
@@ -258,6 +261,7 @@ router.post('/register', async (req, res) => {
   const user = db.prepare('SELECT id, username, nickname, avatar FROM users WHERE id = ?').get(info.lastInsertRowid);
   const sid = makeSessionId();
   recordSession(user.id, sid, req);
+  logLogin(req, user.id, 'register');
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
   res.json({ token, user: grant(user.id, user) });
 });
@@ -274,6 +278,7 @@ router.post('/login', async (req, res) => {
   db.prepare("UPDATE users SET last_login = datetime('now') WHERE id = ?").run(row.id);
   const sid = makeSessionId();
   recordSession(row.id, sid, req);
+  logLogin(req, row.id, 'password');
   const token = jwt.sign({ uid: row.id, username: row.username, sid }, SECRET, { expiresIn: '30d' });
   res.json({
     token,

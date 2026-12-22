@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>贵酱掼蛋 · 管理后台</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="stylesheet" href="/style.css?v=1797931440371">
-<link rel="stylesheet" href="/admin.css?v=1797931440371">
+<link rel="stylesheet" href="/style.css?v=1797937724960">
+<link rel="stylesheet" href="/admin.css?v=1797937724960">
 </head>
 <body class="admin-body">
 <div id="admin-app">
@@ -33,15 +33,33 @@
       </div>
     </header>
     <nav class="ad-tabs">
-      <button class="ad-tab active" data-panel="players">玩家</button>
+      <button class="ad-tab active" data-panel="overview">概览</button>
+      <button class="ad-tab" data-panel="players">玩家</button>
+      <button class="ad-tab" data-panel="logins">登录</button>
+      <button class="ad-tab" data-panel="devices">设备</button>
       <button class="ad-tab" data-panel="rooms">房间</button>
       <button class="ad-tab" data-panel="announce">公告</button>
       <button class="ad-tab" data-panel="audit">日志</button>
     </nav>
     <main class="ad-content">
-      <section id="ad-panel-players" class="ad-panel active">
+      <section id="ad-panel-overview" class="ad-panel active">
+        <div class="ad-metrics" id="ad-metrics"></div>
+        <h3 class="ad-h3">近 30 天趋势</h3>
+        <div id="ad-chart" class="ad-chart"></div>
+      </section>
+      <section id="ad-panel-players" class="ad-panel">
+        <label class="ad-check"><input type="checkbox" id="ad-show-test"> 显示测试号</label>
         <div class="ad-bar"><input id="ad-search" placeholder="搜索用户名 / 昵称 / id"><button id="ad-search-btn" class="ghost">搜索</button></div>
         <div id="ad-players" class="ad-list"></div>
+      </section>
+      <section id="ad-panel-logins" class="ad-panel">
+        <div class="ad-bar"><input id="ad-login-q" placeholder="搜索 uid / 设备 / IP / 浏览器"><button id="ad-login-search" class="ghost">搜索</button><label class="ad-check"><input type="checkbox" id="ad-login-all"> 含测试号</label></div>
+        <div id="ad-logins" class="ad-list"></div>
+        <div class="ad-bar"><button id="ad-login-more" class="ghost">加载更多</button></div>
+      </section>
+      <section id="ad-panel-devices" class="ad-panel">
+        <div class="ad-bar"><input id="ad-device-q" placeholder="搜索设备 / 浏览器 / 昵称"><button id="ad-device-search" class="ghost">搜索</button></div>
+        <div id="ad-devices" class="ad-list"></div>
       </section>
       <section id="ad-panel-rooms" class="ad-panel">
         <button id="ad-rooms-refresh" class="ghost">刷新房间</button>
@@ -60,6 +78,6 @@
     </main>
   </section>
 </div>
-<script src="/admin.js?v=1797931440371"></script>
+<script src="/admin.js?v=1797937724960"></script>
 </body>
 </html>

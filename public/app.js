@@ -30,6 +30,45 @@ const CHANNEL = (() => {
     return c && /^[A-Za-z0-9_-]{1,40}$/.test(c) ? c : 'organic';
   } catch { return 'organic'; }
 })();
+
+// 设备/浏览器丰富采集：登录与启动事件共用。只读浏览器公开属性，不采 GPS、
+// 不采 Canvas/WebGL 指纹（隐私争议大、收益有限）。挂全局供 account-ui / email-ui / admin 复用。
+function collectDeviceInfo() {
+  try {
+    const n = navigator, s = screen;
+    const ua = String(n.userAgent || '').slice(0, 500);
+    const browsers = [
+      [/Edg(?:e|A|iOS)?\/([\d.]+)/, 'Edge'], [/OPR\/([\d.]+)/, 'Opera'],
+      [/Firefox\/([\d.]+)/, 'Firefox'], [/Chrome\/([\d.]+)/, 'Chrome'],
+      [/Version\/([\d.]+).*Safari/, 'Safari'], [/MicroMessenger\/([\d.]+)/, '微信'],
+    ];
+    let browser = '';
+    for (const [re, name] of browsers) { const m = re.exec(ua); if (m) { browser = (name + ' ' + (m[1] || '')).trim(); break; } }
+    const oss = [
+      [/Windows NT ([\d.]+)/, 'Windows'], [/Android ([\d.]+)/, 'Android'],
+      [/iPhone OS ([\d_]+)/, 'iOS'], [/iPad.*OS ([\d_]+)/, 'iPadOS'],
+      [/Mac OS X ([\d_]+)/, 'macOS'], [/CrOS/, 'ChromeOS'], [/Linux/, 'Linux'],
+    ];
+    let os = '';
+    for (const [re, name] of oss) { const m = re.exec(ua); if (m) { os = (name + ' ' + (m[1] || '').replace(/_/g, '.')).trim(); break; } }
+    let device = '';
+    const dm = /Android [^;]+; ([^;)]+)\)/.exec(ua);
+    if (dm) device = dm[1].trim().slice(0, 80);
+    return {
+      ua, browser, os, device,
+      screen: s ? (s.width + 'x' + s.height) : '',
+      dpr: n.devicePixelRatio || null,
+      lang: n.language || '', tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || '').slice(0, 60),
+      platform: String(n.platform || '').slice(0, 60),
+      touch: n.maxTouchPoints || 0, cores: n.hardwareConcurrency || null,
+      memory: n.deviceMemory || null, cookie_enabled: n.cookieEnabled === true,
+      referrer: String(document.referrer || '').slice(0, 200),
+      wechat: /MicroMessenger/i.test(ua),
+    };
+  } catch { return {}; }
+}
+window.museDeviceInfo = collectDeviceInfo;  // 其他脚本（account-ui / email-ui / admin）复用
+
 let launchTracked = false;  // 本次会话是否已上报过启动（避免多次进 lobby 重复计数）
 function trackLaunch() {
   if (launchTracked || !TOKEN) return;
@@ -38,7 +77,7 @@ function trackLaunch() {
     fetch(API + '/api/events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
-      body: JSON.stringify({ event: 'app_launch', ver: VER, channel: CHANNEL }),
+      body: JSON.stringify({ event: 'app_launch', ver: VER, channel: CHANNEL, device: collectDeviceInfo() }),
     }).catch(() => {});
   } catch {}
 }
@@ -629,7 +668,7 @@ $('#btn-guest').onclick = async () => {
   const btn = $('#btn-guest');
   btn.disabled = true;
   try {
-    const data = await api('/api/auth/guest', { method: 'POST' });
+    const data = await api('/api/auth/guest', { method: 'POST', body: JSON.stringify({ device: collectDeviceInfo(), channel: CHANNEL }) });
     clearRoomMem();          // 先清掉上一账号（含旧格式）的房间记忆
     TOKEN = data.token;
     USER = data.user;
@@ -654,7 +693,7 @@ $('#btn-auth').onclick = async () => {
   try {
     const data = await api(`/api/auth/${authMode}`, {
       method: 'POST',
-      body: JSON.stringify({ username, password }),  // nickname 后置，后端缺省用 username
+      body: JSON.stringify({ username, password, device: collectDeviceInfo(), channel: CHANNEL }),  // nickname 后置，后端缺省用 username
     });
     clearRoomMem();          // 先清掉上一账号（含旧格式）的房间记忆
     TOKEN = data.token;

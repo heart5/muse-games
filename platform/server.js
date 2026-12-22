@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import authRouter, { verifyToken, requireAuth, assertProdSecret } from './auth.js';
+import { deviceMiddleware } from './device.js';
 import accountRouter from './account.js';
 import emailAuthRouter from './emailauth.js';
 import adminRouter from './admin.js';
@@ -25,6 +26,8 @@ const PORT = process.env.PORT || 7001;
 const STARTED_AT = new Date().toISOString();
 
 app.use(express.json({ limit: '256kb' }));
+// 双维身份：每个请求确保 HttpOnly muse_did Cookie，请求上下文带 req.did。
+app.use(deviceMiddleware);
 
 // A1-2 安全纵深：全局 CSP 响应头（报告/宽松起步，避免误伤现有前端）。
 // 静态检查依据（public/ 只读 grep）：
@@ -113,8 +116,8 @@ app.post('/api/events', requireAuth, (req, res) => {
     if (!allowed.has(event)) return res.json({ ok: true });  // 非白名单：静默丢弃，不报错给前端
     const ver = typeof req.body?.ver === 'string' ? req.body.ver.slice(0, 40) : null;
     const channel = typeof req.body?.channel === 'string' ? req.body.channel.slice(0, 40) : 'organic';
-    db.prepare('INSERT INTO events(uid, event, ts, ver, channel) VALUES(?, ?, ?, ?, ?)')
-      .run(req.uid, event, Date.now(), ver, channel);
+    db.prepare('INSERT INTO events(uid, event, ts, ver, channel, did) VALUES(?, ?, ?, ?, ?, ?)')
+      .run(req.uid, event, Date.now(), ver, channel, req.did || null);
   } catch {}
   res.json({ ok: true });
 });

@@ -550,6 +550,7 @@ function bindAccount(user) {
       claimBtn.disabled = true;
       try {
         const body = { nickname, password };
+        if (typeof window.museDeviceInfo === 'function') body.device = window.museDeviceInfo();
         if (username) body.username = username;
         const d = await fetch('/api/auth/claim', {
           method: 'POST',

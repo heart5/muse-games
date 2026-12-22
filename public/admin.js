@@ -69,6 +69,7 @@
     if (!me.admin) { showLogin('该账号不是管理员'); return; }
     $('#ad-who').textContent = (me.owner ? '主人' : '管理员') + ' · uid ' + me.uid;
     showMain();
+    loadOverview();
     loadPlayers();
     loadAnnouncement();
   }
@@ -77,16 +78,82 @@
     return label ? '<span class="ad-tag ' + (cls || '') + '">' + esc(label) + '</span>' : '';
   }
 
+  // ── 概览：关键指标 + 近 30 天纯 CSS 柱状趋势 ──────────────────
+  async function loadOverview() {
+    try {
+      var d = await api('/stats');
+      var t = d.totals, td = d.today, w = d.d7;
+      $('#ad-metrics').innerHTML = [
+        ['累计玩家', t.users, ''], ['今日新增', td.newUsers, 'good'],
+        ['7日新增', w.newUsers, ''], ['今日活跃账号', td.activeUsers, 'good'],
+        ['今日活跃设备', td.activeDevices, ''], ['累计设备', t.devices, ''],
+        ['测试号', t.testUsers, 'warn'], ['累计登录', t.logins, ''],
+      ].map(function (m) {
+        return '<div class="ad-metric"><div class="ad-metric-v">' + m[1] + '</div><div class="ad-metric-l">' + esc(m[0]) + '</div></div>';
+      }).join('');
+      var max = 1;
+      d.byDay.forEach(function (x) { max = Math.max(max, x.newUsers, x.activeUsers, x.activeDevices); });
+      $('#ad-chart').innerHTML = d.byDay.length ? d.byDay.map(function (x) {
+        var h1 = Math.round(x.newUsers / max * 100), h2 = Math.round(x.activeUsers / max * 100), h3 = Math.round(x.activeDevices / max * 100);
+        return '<div class="ad-bar-col" title="' + esc(x.day) + ' 新增' + x.newUsers + ' 活号' + x.activeUsers + ' 活设备' + x.activeDevices + '">' +
+          '<div class="ad-bars"><i class="b1" style="height:' + h1 + '%"></i><i class="b2" style="height:' + h2 + '%"></i><i class="b3" style="height:' + h3 + '%"></i></div>' +
+          '<span>' + esc(x.day.slice(5)) + '</span></div>';
+      }).join('') : '<div class="ad-empty">暂无数据</div>';
+    } catch (e) { $('#ad-metrics').innerHTML = '<div class="ad-empty">' + esc(e.message) + '</div>'; }
+  }
+
+  var loginOffset = 0;
+  async function loadLogins(reset) {
+    if (reset) loginOffset = 0;
+    var q = $('#ad-login-q').value.trim();
+    var all = $('#ad-login-all').checked ? '1' : '0';
+    try {
+      var d = await api('/logins?q=' + encodeURIComponent(q) + '&all=' + all + '&limit=50&offset=' + loginOffset);
+      var box = $('#ad-logins');
+      var rows = d.logins.map(function (l) {
+        return '<div class="ad-row"><div class="ad-row-main"><div class="ad-row-name">' +
+          esc(l.nickname || l.username || ('uid ' + l.uid)) + ' <span class="ad-tag">' + esc(l.source) + '</span>' +
+          (l.is_test ? ' <span class="ad-tag banned">测试</span>' : '') + '</div>' +
+          '<div class="ad-row-meta">' + new Date(l.ts).toLocaleString() + ' · ' + esc(l.browser || l.os || '未知设备') +
+          ' · ' + esc(l.os || '') + (l.screen ? ' · ' + esc(l.screen) : '') + (l.geo ? ' · ' + esc(l.geo) : '') +
+          ' · did ' + esc((l.did || '').slice(0, 10)) + ' · IP ' + esc(l.ip || '—') + '</div></div></div>';
+      }).join('');
+      box.innerHTML = reset ? (rows || '<div class="ad-empty">暂无登录记录</div>')
+        : ($('#ad-logins').innerHTML + rows);
+      loginOffset += d.logins.length;
+      $('#ad-login-more').style.display = loginOffset < d.total ? '' : 'none';
+    } catch (e) { $('#ad-logins').innerHTML = '<div class="ad-empty">' + esc(e.message) + '</div>'; }
+  }
+
+  async function loadDevices() {
+    var q = $('#ad-device-q').value.trim();
+    try {
+      var d = await api('/devices?q=' + encodeURIComponent(q));
+      var box = $('#ad-devices');
+      box.innerHTML = d.devices.length ? d.devices.map(function (v) {
+        return '<div class="ad-row"><div class="ad-row-main"><div class="ad-row-name">' +
+          esc(v.nickname || v.username || ('uid ' + v.uid)) + '</div>' +
+          '<div class="ad-row-meta">did ' + esc((v.did || '').slice(0, 14)) + ' · ' + esc(v.browser || '') + ' ' + esc(v.os || '') +
+          ' · 首见 ' + new Date(v.first_seen).toLocaleString() + ' · 末见 ' + new Date(v.last_seen).toLocaleString() +
+          ' · IP ' + esc(v.ip || '—') + '</div></div></div>';
+      }).join('') : '<div class="ad-empty">暂无设备映射</div>';
+    } catch (e) { $('#ad-devices').innerHTML = '<div class="ad-empty">' + esc(e.message) + '</div>'; }
+  }
+
   async function loadPlayers() {
     var q = $('#ad-search').value.trim();
     try {
       var d = await api('/players?q=' + encodeURIComponent(q));
+      var showTest = $('#ad-show-test').checked;
       var box = $('#ad-players');
-      if (!d.players.length) { box.innerHTML = '<div class="ad-empty">没有玩家</div>'; return; }
-      box.innerHTML = d.players.map(function (p) {
-        var tags = tag(p.owner ? '主人' : '', 'owner') + tag(p.role === 'admin' && !p.owner ? '管理员' : '', 'admin') + tag(p.banned ? '已封禁' : '', 'banned') + (p.is_guest ? tag('游客') : '');
+      var list = d.players.filter(function (p) { return showTest || !p.is_test; });
+      if (!list.length) { box.innerHTML = '<div class="ad-empty">没有玩家</div>'; return; }
+      box.innerHTML = list.map(function (p) {
+        var tags = tag(p.owner ? '主人' : '', 'owner') + tag(p.role === 'admin' && !p.owner ? '管理员' : '', 'admin') + tag(p.banned ? '已封禁' : '', 'banned') + tag(p.is_test ? '测试' : '', 'test') + (p.is_guest ? tag('游客') : '');
         var ops = '';
         if (!p.owner) {
+          if (me.owner) ops += '<button class="ghost" data-act="' + (p.is_test ? 'unmark' : 'mark') + '" data-uid="' + p.id + '">' + (p.is_test ? '取消测试' : '标测试') + '</button>';
+
           ops += '<button class="ghost ' + (p.banned ? '' : 'danger') + '" data-act="' + (p.banned ? 'unban' : 'ban') + '" data-uid="' + p.id + '">' + (p.banned ? '解封' : '封禁') + '</button>';
           if (me.owner) ops += '<button class="ghost" data-act="' + (p.role === 'admin' ? 'revoke' : 'grant') + '" data-uid="' + p.id + '">' + (p.role === 'admin' ? '撤管理员' : '设管理员') + '</button>';
         }
@@ -146,6 +213,13 @@
   $('#ad-logout').addEventListener('click', logout);
   $('#ad-search-btn').addEventListener('click', loadPlayers);
   $('#ad-search').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadPlayers(); });
+  $('#ad-show-test').addEventListener('change', loadPlayers);
+  $('#ad-login-search').addEventListener('click', function () { loadLogins(true); });
+  $('#ad-login-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadLogins(true); });
+  $('#ad-login-all').addEventListener('change', function () { loadLogins(true); });
+  $('#ad-login-more').addEventListener('click', function () { loadLogins(false); });
+  $('#ad-device-search').addEventListener('click', loadDevices);
+  $('#ad-device-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadDevices(); });
   $('#ad-rooms-refresh').addEventListener('click', loadRooms);
   $('#ad-audit-refresh').addEventListener('click', loadAudit);
   $('#ad-announce-save').addEventListener('click', saveAnnouncement);
@@ -156,6 +230,9 @@
       document.querySelectorAll('.ad-panel').forEach(function (x) { x.classList.remove('active'); });
       t.classList.add('active');
       $('#ad-panel-' + t.dataset.panel).classList.add('active');
+      if (t.dataset.panel === 'overview') loadOverview();
+      if (t.dataset.panel === 'logins') loadLogins(true);
+      if (t.dataset.panel === 'devices') loadDevices();
       if (t.dataset.panel === 'rooms') loadRooms();
       if (t.dataset.panel === 'audit') loadAudit();
     });
@@ -170,7 +247,9 @@
     else if (act === 'unban') path = '/unban';
     else if (act === 'grant') path = '/grant-admin';
     else if (act === 'revoke') path = '/revoke-admin';
+    else if (act === 'mark' || act === 'unmark') path = '/mark-test';
     else return;
+    if (act === 'mark' || act === 'unmark') body.isTest = act === 'mark';
     if (!confirm('确定执行「' + btn.textContent + '」？')) return;
     try { await api(path, { method: 'POST', body: body }); loadPlayers(); }
     catch (err) { alert(err.message); }

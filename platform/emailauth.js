@@ -5,13 +5,15 @@ import jwt from 'jsonwebtoken';
 import db from './db.js';
 import { sendCode, verifyCode, validEmail, isDevMode } from './email.js';
 import { SECRET, makeSessionId, recordSession } from './auth.js';
+import { logLogin } from './device.js';
 import { validateNickname, validateUsername } from './validation.js';
 
 const router = express.Router();
 
-function issueToken(user, req) {
+function issueToken(user, req, source) {
   const sid = makeSessionId();
   recordSession(user.id, sid, req);
+  logLogin(req, user.id, source);
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
   return { token, user: { id: user.id, username: user.username, nickname: user.nickname, avatar: user.avatar ?? '0' } };
 }
@@ -60,7 +62,7 @@ router.post('/register', async (req, res) => {
     .prepare('INSERT INTO users (username, password_hash, nickname, email) VALUES (?,?,?,?)')
     .run(uname, hash, finalNickname, addr);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
-  res.json(issueToken(user, req));
+  res.json(issueToken(user, req, 'email_register'));
 });
 
 // 邮箱登录：邮箱 + 验证码（免密登录）
@@ -76,7 +78,7 @@ router.post('/login', async (req, res) => {
   if (!user) return res.status(404).json({ error: '该邮箱尚未注册' });
   if (Number(user.banned) === 1) return res.status(403).json({ error: '账号已被封禁，请联系管理员' });
   db.prepare("UPDATE users SET last_login = datetime('now') WHERE id = ?").run(user.id);
-  res.json(issueToken(user, req));
+  res.json(issueToken(user, req, 'email'));
 });
 
 // 绑定邮箱（已登录用户，把邮箱绑到当前账号）

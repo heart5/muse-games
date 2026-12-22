@@ -106,6 +106,7 @@ if (emSubmit) {
     const tip = document.querySelector('#em-tip');
     tip.style.color = '';
     const body = { email, code };
+    if (typeof window.museDeviceInfo === 'function') body.device = window.museDeviceInfo();
 
     try {
       let d;
