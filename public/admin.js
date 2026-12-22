@@ -27,6 +27,45 @@
     return data;
   }
 
+  // 古风确认弹窗：替代浏览器原生 confirm（白底英文按钮跟贵酱主题不搭）。
+  // 点遮罩 / Esc = 取消，确定键金色实心。同主站牌桌uiConfirm同一套视觉。
+  function uiConfirm(msg, opts) {
+    opts = opts || {};
+    var mask = $('#ad-modal-mask'), titleEl = $('#ad-modal-title'), msgEl = $('#ad-modal-msg');
+    var cancelBtn = $('#ad-modal-cancel'), okBtn = $('#ad-modal-ok');
+    titleEl.textContent = opts.title || '请确认';
+    msgEl.textContent = msg;
+    cancelBtn.textContent = opts.cancelText || '取消';
+    okBtn.textContent = opts.okText || '确定';
+    mask.style.display = '';
+    return new Promise(function (resolve) {
+      var done = false;
+      function close(val) {
+        if (done) return;
+        done = true;
+        mask.style.display = 'none';
+        cancelBtn.onclick = okBtn.onclick = mask.onclick = null;
+        document.removeEventListener('keydown', onKey);
+        resolve(val);
+      }
+      function onKey(e) { if (e.key === 'Escape') close(false); }
+      cancelBtn.onclick = function () { close(false); };
+      okBtn.onclick = function () { close(true); };
+      mask.onclick = function (e) { if (e.target === mask) close(false); };
+      document.addEventListener('keydown', onKey);
+      okBtn.focus();
+    });
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var el = $('#ad-toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2400);
+  }
+
   function showLogin(msg) {
     $('#ad-login').style.display = 'flex';
     $('#ad-main').style.display = 'none';
@@ -34,7 +73,7 @@
   }
   function showMain() {
     $('#ad-login').style.display = 'none';
-    $('#ad-main').style.display = 'block';
+    $('#ad-main').style.display = 'flex';
   }
   function logout() {
     token = ''; me = null;
@@ -250,9 +289,10 @@
     else if (act === 'mark' || act === 'unmark') path = '/mark-test';
     else return;
     if (act === 'mark' || act === 'unmark') body.isTest = act === 'mark';
-    if (!confirm('确定执行「' + btn.textContent + '」？')) return;
-    try { await api(path, { method: 'POST', body: body }); loadPlayers(); }
-    catch (err) { alert(err.message); }
+    var actName = btn.textContent;
+    if (!await uiConfirm('确定执行「' + actName + '」？', { title: actName })) return;
+    try { await api(path, { method: 'POST', body: body }); toast('已' + actName); loadPlayers(); }
+    catch (err) { toast(err.message); }
   });
 
   // 启动：已有 token 直接尝试恢复会话

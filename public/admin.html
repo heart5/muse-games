@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>贵酱掼蛋 · 管理后台</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="stylesheet" href="/style.css?v=1797937724960">
-<link rel="stylesheet" href="/admin.css?v=1797937724960">
+<link rel="stylesheet" href="/style.css?v=1797938639249">
+<link rel="stylesheet" href="/admin.css?v=1797938639249">
 </head>
 <body class="admin-body">
 <div id="admin-app">
@@ -77,7 +77,19 @@
       </section>
     </main>
   </section>
+  <!-- 古风确认弹窗（与牌桌同风格，替掉浏览器原生 confirm） -->
+  <div id="ad-modal-mask" class="ad-modal-mask" style="display:none">
+    <div class="ad-modal-box" role="dialog" aria-modal="true">
+      <div class="ad-modal-title" id="ad-modal-title"></div>
+      <div class="ad-modal-msg" id="ad-modal-msg"></div>
+      <div class="ad-modal-actions">
+        <button id="ad-modal-cancel" class="ghost"></button>
+        <button id="ad-modal-ok" class="primary"></button>
+      </div>
+    </div>
+  </div>
+  <div id="ad-toast" class="ad-toast"></div>
 </div>
-<script src="/admin.js?v=1797937724960"></script>
+<script src="/admin.js?v=1797938639249"></script>
 </body>
 </html>

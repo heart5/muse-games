@@ -1,5 +1,46 @@
 /* 管理后台：复用 style.css 的主题变量，走贵酱深琥珀+金风格 */
-.admin-body { background: var(--bg); color: var(--text); font-family: inherit; }
+.admin-body {
+  background: var(--bg); color: var(--text); font-family: inherit;
+  height: 100vh; overflow: hidden;   /* 顶栏+Tab固定，内容区独立滚动 */
+}
+#ad-main { display: flex; flex-direction: column; height: 100vh; }
+.ad-content { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+/* 古风确认弹窗（与牌桌同风格） */
+.ad-modal-mask {
+  position: fixed; inset: 0; z-index: 120;
+  background: rgba(0,0,0,.62);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.ad-modal-box {
+  width: 100%; max-width: 340px;
+  background: linear-gradient(160deg, var(--surface-2), var(--surface));
+  border: 1px solid var(--gold); border-radius: 14px;
+  box-shadow: 0 14px 50px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.05);
+  padding: 22px 20px 18px; text-align: center;
+  animation: adModalIn .2s ease-out;
+}
+@keyframes adModalIn {
+  from { opacity: 0; transform: translateY(10px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.ad-modal-title { color: var(--gold); font-size: 17px; font-weight: 700; letter-spacing: 1px; margin: 0 0 12px; }
+.ad-modal-title::before, .ad-modal-title::after {
+  content: ""; display: inline-block; width: 16px; height: 1px;
+  background: var(--gold); vertical-align: middle; opacity: .6; margin: 0 10px;
+}
+.ad-modal-msg { color: var(--text); font-size: 14.5px; line-height: 1.7; margin: 0 0 20px; text-align: left; }
+.ad-modal-actions { display: flex; gap: 10px; }
+.ad-modal-actions button { flex: 1; width: auto; margin: 0; }
+.ad-toast {
+  position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%) translateY(20px);
+  background: rgba(20,32,26,.97); border: 1px solid var(--gold); color: var(--text);
+  padding: 11px 20px; border-radius: 22px; font-size: 13.5px; opacity: 0;
+  transition: all .22s; pointer-events: none; z-index: 130; max-width: 84vw; text-align: center;
+}
+.ad-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 .ad-login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .ad-login-box {
