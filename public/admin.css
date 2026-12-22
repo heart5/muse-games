@@ -88,7 +88,7 @@
   padding: 10px 16px; cursor: pointer; font-size: 14px; white-space: nowrap; flex: 0 0 auto;
 }
 .ad-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
-.ad-content { max-width: 960px; margin: 0 auto; padding: 20px; }
+.ad-content { width: 100%; box-sizing: border-box; max-width: 960px; margin: 0 auto; padding: 20px; }
 @media (max-width: 420px) { .ad-content { padding: 14px; } }
 .ad-panel { display: none; }
 .ad-panel.active { display: block; }

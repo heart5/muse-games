@@ -94,17 +94,21 @@ router.post('/revoke-admin', (req, res) => setRole(req, res, false));
 
 // 房间总览：只读快照，不泄露手牌。
 router.get('/rooms', (req, res) => {
-  const rooms = [...lobby.rooms.values()].map((r) => ({
-    id: r.id,
-    status: r.status,
-    level: r.level,
-    roundNo: r.roundNo,
-    hostId: r.hostId,
-    humans: r.seats.filter((s) => s && !s.isAI).length,
-    occupied: r.seats.filter(Boolean).length,
-    pausedAt: r.pausedAt ?? null,
-    lastActiveAt: r.lastActiveAt,
-  }));
+  const rooms = [...lobby.rooms.values()].map((r) => {
+    const host = r.hostId ? db.prepare('SELECT nickname, username FROM users WHERE id = ?').get(r.hostId) : null;
+    return {
+      id: r.id,
+      status: r.status,
+      level: r.level,
+      roundNo: r.roundNo,
+      hostId: r.hostId,
+      hostName: host ? (host.nickname || host.username) : null,
+      humans: r.seats.filter((s) => s && !s.isAI).length,
+      occupied: r.seats.filter(Boolean).length,
+      pausedAt: r.pausedAt ?? null,
+      lastActiveAt: r.lastActiveAt,
+    };
+  });
   res.json({ rooms });
 });
 

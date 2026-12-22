@@ -150,13 +150,32 @@
     try {
       var d = await api('/logins?q=' + encodeURIComponent(q) + '&all=' + all + '&limit=50&offset=' + loginOffset);
       var box = $('#ad-logins');
+      function bits(l) {
+        var out = [];
+        if (l.device) out.push('机型 ' + l.device);
+        if (l.screen) out.push('屏幕 ' + l.screen + (l.dpr ? ' @' + l.dpr + 'x' : ''));
+        if (l.lang) out.push('语言 ' + l.lang);
+        if (l.tz) out.push('时区 ' + l.tz);
+        if (l.platform) out.push('平台 ' + l.platform);
+        if (l.touch != null) out.push('触摸 ' + l.touch);
+        if (l.cores != null) out.push('核心 ' + l.cores);
+        if (l.memory != null) out.push('内存 ' + l.memory + 'G');
+        if (l.cookie_enabled != null) out.push('Cookie ' + (l.cookie_enabled ? '开' : '关'));
+        if (l.referrer) out.push('来源页 ' + l.referrer);
+        if (l.wechat) out.push('微信内置');
+        if (l.channel && l.channel !== 'organic') out.push('渠道 ' + l.channel);
+        if (l.geo) out.push('归属 ' + l.geo);
+        return out.join(' · ');
+      }
       var rows = d.logins.map(function (l) {
         return '<div class="ad-row" title="设备ID：' + esc(l.did || '无') + '"><div class="ad-row-main"><div class="ad-row-name">' +
-          esc(l.nickname || l.username || ('uid ' + l.uid)) + ' <span class="ad-tag">' + esc(l.source) + '</span>' +
-          (l.is_test ? ' <span class="ad-tag banned">测试</span>' : '') + '</div>' +
-          '<div class="ad-row-meta">' + new Date(l.ts).toLocaleString() + ' · ' + esc(l.browser || l.os || '未知设备') +
-          ' · ' + esc(l.os || '') + (l.screen ? ' · ' + esc(l.screen) : '') + (l.geo ? ' · ' + esc(l.geo) : '') +
-          ' · IP ' + esc(l.ip || '—') + '</div></div></div>';
+          esc(l.nickname || l.username || ('#' + l.uid)) + ' <span class="ad-tag">' + esc(l.source) + '</span>' +
+          (l.is_test ? ' <span class="ad-tag banned">测试</span>' : '') +
+          (l.wechat ? ' <span class="ad-tag">微信</span>' : '') + '</div>' +
+          '<div class="ad-row-meta">' + new Date(l.ts).toLocaleString() + ' · ' + esc(l.browser || '未知浏览器') +
+          (l.os ? ' · ' + esc(l.os) : '') + (l.device ? ' · ' + esc(l.device) : '') +
+          ' · IP ' + esc(l.ip || '—') + '</div>' +
+          '<div class="ad-row-meta">' + bits(l) + '</div></div></div>';
       }).join('');
       box.innerHTML = reset ? (rows || '<div class="ad-empty">暂无登录记录</div>')
         : ($('#ad-logins').innerHTML + rows);
@@ -212,7 +231,7 @@
       box.innerHTML = d.rooms.map(function (r) {
         var st = { waiting: '等人', playing: '对局中', finished: '局间', paused: '已封盘' }[r.status] || r.status;
         return '<div class="ad-row"><div class="ad-row-main"><div class="ad-row-name">' + esc(r.id) + ' · ' + esc(st) + '</div>' +
-          '<div class="ad-row-meta">打' + esc(r.level) + ' · 第' + esc(r.roundNo) + '局 · ' + r.humans + '真人/' + r.occupied + '座 · 房主 uid ' + esc(r.hostId) + '</div></div></div>';
+          '<div class="ad-row-meta">打' + esc(r.level) + ' · 第' + esc(r.roundNo) + '局 · ' + r.humans + '真人/' + r.occupied + '座 · 房主 ' + esc(r.hostName || 'AI/系统') + '</div></div></div>';
       }).join('');
     } catch (e) { $('#ad-rooms').innerHTML = '<div class="ad-empty">' + esc(e.message) + '</div>'; }
   }
@@ -242,7 +261,7 @@
       if (!d.audit.length) { box.innerHTML = '<div class="ad-empty">暂无操作记录</div>'; return; }
       box.innerHTML = d.audit.map(function (a) {
         return '<div class="ad-row"><div class="ad-row-main"><div class="ad-row-name">' + esc(a.action) + '</div>' +
-          '<div class="ad-row-meta">' + esc(a.admin_name || ('uid ' + a.admin_id)) + ' → ' + esc(a.target_name || (a.target_id ? 'uid ' + a.target_id : '—')) + ' · ' + new Date(a.ts).toLocaleString() + '</div></div></div>';
+          '<div class="ad-row-meta">' + esc(a.admin_name || '管理员') + ' → ' + esc(a.target_name || (a.target_id ? '用户#' + a.target_id : '—')) + ' · ' + new Date(a.ts).toLocaleString() + '</div></div></div>';
       }).join('');
     } catch (e) { $('#ad-audit').innerHTML = '<div class="ad-empty">' + esc(e.message) + '</div>'; }
   }
