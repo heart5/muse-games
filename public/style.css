@@ -239,22 +239,23 @@ button.big { padding: 15px; font-size: 16px; }
 /* ── B+ 牌桌质感卡片：迷你圆桌 + 四座点阵 + 状态药丸 ──
    纯视觉层：沿用 .room-item 的一行骨架与 data 属性，不改分组/排序/按钮语义。 */
 .room-table {
-  flex: none; width: 52px; height: 52px; display: grid; place-items: center;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--gold) 16%, var(--felt)), var(--felt-deep) 78%);
-  border: 2px solid color-mix(in srgb, var(--gold) 55%, var(--border));
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 12%, transparent), 0 2px 8px rgba(0,0,0,.35);
+  flex: none; width: 60px; height: 48px; display: grid; place-items: center;
+  /* 与真实牌桌同语言：圆角长方绒面 + 金边，不是圆形筹码 */
+  border-radius: 42% / 48%;
+  background: radial-gradient(ellipse at 50% 36%, color-mix(in srgb, var(--gold) 14%, var(--felt)), var(--felt-deep) 82%);
+  border: 2px solid color-mix(in srgb, var(--gold) 60%, var(--border));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 10%, transparent), 0 2px 8px rgba(0,0,0,.35);
   position: relative;
 }
 .rt-felt { position: relative; width: 100%; height: 100%; }
 .rt-mark {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  font-family: serif, "Songti SC", "SimSun"; font-size: 15px; font-weight: 700;
-  color: color-mix(in srgb, var(--gold) 60%, transparent); line-height: 1;
-  pointer-events: none;
+  font-family: serif, "Songti SC", "SimSun"; font-size: 14px; font-weight: 700;
+  color: color-mix(in srgb, var(--gold) 55%, transparent); line-height: 1;
+  letter-spacing: 1px; pointer-events: none;
 }
 .rt-seat {
-  position: absolute; width: 10px; height: 10px; border-radius: 50%;
+  position: absolute; width: 9px; height: 9px; border-radius: 50%;
   border: 1px solid rgba(0,0,0,.45); transform: translate(-50%, -50%);
 }
 .rt-seat.pos-top    { left: 50%; top: 12%; }
@@ -753,8 +754,8 @@ button.danger {
   .lobby-actions .primary { min-height: 46px; }
   /* 房间列表项：整行可点区域变大，按钮 ≥44px，标题不截断 */
   .room-item { padding: 12px; gap: 8px; }
-  .room-table { width: 44px; height: 44px; }
-  .rt-mark { font-size: 13px; }
+  .room-table { width: 52px; height: 42px; }
+  .rt-mark { font-size: 12px; }
   .rt-seat { width: 8px; height: 8px; }
   .room-item .title { font-size: 14px; overflow-wrap: anywhere; }
   .room-item button { min-height: 44px; padding: 8px 14px; }
