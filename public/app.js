@@ -379,6 +379,41 @@ function toast(msg, ms = 2000) {
   el._t = setTimeout(() => el.classList.remove('show'), ms);
 }
 
+// ── 古风确认弹窗：替代浏览器原生 confirm（白底英文按钮，跟牌桌不搭）──
+// 用法：const ok = await uiConfirm('确定退出？', { title: '退出牌局' });
+// 同一时刻只显示一个；点遮罩=取消，Esc=取消，确定键金色实心。
+function uiConfirm(msg, opts = {}) {
+  const mask = $('#modal-mask');
+  const titleEl = $('#modal-title');
+  const msgEl = $('#modal-msg');
+  const cancelBtn = $('#modal-cancel');
+  const okBtn = $('#modal-ok');
+  if (!mask || !cancelBtn || !okBtn) return Promise.resolve(globalThis.confirm(msg));
+  titleEl.textContent = opts.title || '请确认';
+  msgEl.textContent = msg;
+  cancelBtn.textContent = opts.cancelText || '取消';
+  okBtn.textContent = opts.okText || '确定';
+  mask.style.display = '';
+  return new Promise((resolve) => {
+    let done = false;
+    const close = (val) => {
+      if (done) return;
+      done = true;
+      mask.style.display = 'none';
+      cancelBtn.onclick = okBtn.onclick = mask.onclick = null;
+      document.removeEventListener('keydown', onKey);
+      resolve(val);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(false); };
+    cancelBtn.onclick = () => close(false);
+    okBtn.onclick = () => close(true);
+    mask.onclick = (e) => { if (e.target === mask) close(false); };
+    document.addEventListener('keydown', onKey);
+    okBtn.focus();
+  });
+}
+globalThis.uiConfirm = uiConfirm;
+
 // ── 贵酱令 · 操作音效（阶段二B）────────────────────────────────────────
 // 红线：仅 jiangjiu 主题、默认关、只做操作音（落牌/炸弹/头游），不碰社交表情。
 // JJSfx 在 sfx.js 中定义（app.js 之前加载）；缺失时全部降级为空操作。
@@ -1126,19 +1161,19 @@ $('#btn-create').onclick = () => {
            aiStyleOnTimeout: localStorage.getItem('aiStyleOnTimeout') === '1' });
 };
 
-$('#btn-dissolve').onclick = () => {
+$('#btn-dissolve').onclick = async () => {
   if (!currentRoomId) return;
-  if (!confirm('解散后房间消失、本场进度不保留。确定解散？')) return;
+  if (!await uiConfirm('解散后房间消失、本场进度不保留。确定解散？', { title: '解散房间' })) return;
   sendWS({ type: 'dissolve_room', roomId: currentRoomId });
 };
 
-$('#btn-suspend').onclick = () => {
+$('#btn-suspend').onclick = async () => {
   if (!currentRoomId) return;
   const between = roomState && roomState.status === 'finished';
   const msg = between
     ? '封盘后本场进度会保存（打几、第几局都在），随时回来接着打。确定封盘？'
     : '封盘后本局暂停，AI 也会停下，随时可以恢复继续。确定封盘？';
-  if (!confirm(msg)) return;
+  if (!await uiConfirm(msg, { title: '封盘收工' })) return;
   sendWS({ type: 'suspend_room', roomId: currentRoomId });
 };
 
@@ -2756,7 +2791,7 @@ $('#btn-analyze-close').onclick = () => {
   $('#analysis').style.display = 'none';
 };
 
-$('#btn-leave').onclick = () => {
+$('#btn-leave').onclick = async () => {
   if (roomState) {
     const paused = roomState.status === 'paused';
     const keep = paused || roomState.status === 'playing'
@@ -2766,7 +2801,7 @@ $('#btn-leave').onclick = () => {
       : keep
         ? '退出会自动封盘，这一场的进度保留，回大厅点「恢复牌局」就能接着打。确定退出？'
         : '退出后会腾出你的座位；如果房间里没有真人了，房间会被回收。确定退出？';
-    if (!confirm(msg)) return;
+    if (!await uiConfirm(msg, { title: '退出牌局' })) return;
     sendWS({ type: 'leave_room', roomId: roomState.id });
   }
   roomState = null;

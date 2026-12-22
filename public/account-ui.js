@@ -660,7 +660,7 @@ function bindAccount(user) {
   // 踢设备
   document.querySelectorAll('.acct-kick').forEach((b) => {
     b.onclick = async () => {
-      if (!confirm('让这台设备下线？')) return;
+      if (!await globalThis.uiConfirm('让这台设备下线？', { title: '设备下线' })) return;
       try {
         await apiFetch('/me/sessions/' + encodeURIComponent(b.dataset.sid), { method: 'DELETE' });
         toast('已下线');
@@ -674,12 +674,12 @@ function bindAccount(user) {
     const password = $('#acct-del-pw').value;
     const confirm = $('#acct-del-name').value.trim();
     if (!password || !confirm) return toast('请填写密码并输入用户名');
-    if (!globalThis.confirm('这一步不可撤销，确定永久注销账号？')) return;
+    if (!await globalThis.uiConfirm('这一步不可撤销，确定永久注销账号？', { title: '注销账号', okText: '永久注销' })) return;
     try {
       await apiFetch('/me', { method: 'DELETE', body: JSON.stringify({ password, confirm }) });
       localStorage.removeItem('muse_token');
       localStorage.removeItem('muse_user');
-      alert('账号已注销');
+      toast('账号已注销');
       location.reload();
     } catch (e) { toast(e.message); }
   };

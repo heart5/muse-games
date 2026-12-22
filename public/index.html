@@ -10,8 +10,8 @@
 <script>
 (function(){try{var t=localStorage.getItem('muse_guandan_theme');document.documentElement.setAttribute('data-theme',t==='classic'?'classic':'jiangjiu');}catch(e){}})();
 </script>
-<link rel="stylesheet" href="/style.css?v=1797860462520">
-<link rel="stylesheet" href="/table.css?v=1797860462520">
+<link rel="stylesheet" href="/style.css?v=1797912777041">
+<link rel="stylesheet" href="/table.css?v=1797912777041">
 </head>
 <body>
 <div id="app">
@@ -219,13 +219,24 @@
   </section>
 
   <div id="toast" class="toast"></div>
+  <!-- 古风确认弹窗（替代浏览器原生 confirm，随主题一体化） -->
+  <div id="modal-mask" class="modal-mask" style="display:none">
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <div class="modal-title" id="modal-title"></div>
+      <div class="modal-msg" id="modal-msg"></div>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="modal-btn ghost"></button>
+        <button id="modal-ok" class="modal-btn primary"></button>
+      </div>
+    </div>
+  </div>
 </div>
-<script src="/theme.js?v=1797860462520"></script>
-<script src="/sfx.js?v=1797860462520"></script>
-<script src="/app.js?v=1797860462520"></script>
-<script src="/account-ui.js?v=1797860462520"></script>
-<script src="/email-ui.js?v=1797860462520"></script>
-<script type="module" src="/replay-board.js?v=1797860462520"></script>
+<script src="/theme.js?v=1797912777041"></script>
+<script src="/sfx.js?v=1797912777041"></script>
+<script src="/app.js?v=1797912777041"></script>
+<script src="/account-ui.js?v=1797912777041"></script>
+<script src="/email-ui.js?v=1797912777041"></script>
+<script type="module" src="/replay-board.js?v=1797912777041"></script>
   <!-- 账户面板 -->
   <div class="sheet-mask" id="account-mask" style="display:none">
     <div class="sheet">
