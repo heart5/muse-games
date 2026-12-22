@@ -168,6 +168,7 @@
         return out.join(' · ');
       }
       var rows = d.logins.map(function (l) {
+        var extra = bits(l);
         return '<div class="ad-row" title="设备ID：' + esc(l.did || '无') + '"><div class="ad-row-main"><div class="ad-row-name">' +
           esc(l.nickname || l.username || ('#' + l.uid)) + ' <span class="ad-tag">' + esc(l.source) + '</span>' +
           (l.is_test ? ' <span class="ad-tag banned">测试</span>' : '') +
@@ -175,7 +176,7 @@
           '<div class="ad-row-meta">' + new Date(l.ts).toLocaleString() + ' · ' + esc(l.browser || '未知浏览器') +
           (l.os ? ' · ' + esc(l.os) : '') + (l.device ? ' · ' + esc(l.device) : '') +
           ' · IP ' + esc(l.ip || '—') + '</div>' +
-          '<div class="ad-row-meta">' + bits(l) + '</div></div></div>';
+          (extra ? '<div class="ad-row-meta">' + extra + '</div>' : '') + '</div></div>';
       }).join('');
       box.innerHTML = reset ? (rows || '<div class="ad-empty">暂无登录记录</div>')
         : ($('#ad-logins').innerHTML + rows);
