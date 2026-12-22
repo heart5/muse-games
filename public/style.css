@@ -231,10 +231,54 @@ button.big { padding: 15px; font-size: 16px; }
   background: var(--surface-2); border: 1px solid #24382d; border-radius: 11px;
   padding: 13px 15px; display: flex; align-items: center; gap: 10px;
 }
-.room-item .info { flex: 1; }
+.room-item .info { flex: 1; min-width: 0; }
 .room-item .title { font-size: 15px; font-weight: 600; }
-.room-item .meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.room-item .meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .room-item button { background: var(--green); color: #fff; padding: 8px 15px; font-size: 13px; border-radius: 8px; }
+
+/* ── B+ 牌桌质感卡片：迷你圆桌 + 四座点阵 + 状态药丸 ──
+   纯视觉层：沿用 .room-item 的一行骨架与 data 属性，不改分组/排序/按钮语义。 */
+.room-table {
+  flex: none; width: 52px; height: 52px; display: grid; place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--gold) 16%, var(--felt)), var(--felt-deep) 78%);
+  border: 2px solid color-mix(in srgb, var(--gold) 55%, var(--border));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 12%, transparent), 0 2px 8px rgba(0,0,0,.35);
+  position: relative;
+}
+.rt-felt { position: relative; width: 100%; height: 100%; }
+.rt-mark {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  font-family: serif, "Songti SC", "SimSun"; font-size: 15px; font-weight: 700;
+  color: color-mix(in srgb, var(--gold) 60%, transparent); line-height: 1;
+  pointer-events: none;
+}
+.rt-seat {
+  position: absolute; width: 10px; height: 10px; border-radius: 50%;
+  border: 1px solid rgba(0,0,0,.45); transform: translate(-50%, -50%);
+}
+.rt-seat.pos-top    { left: 50%; top: 12%; }
+.rt-seat.pos-right  { left: 88%; top: 50%; }
+.rt-seat.pos-bottom { left: 50%; top: 88%; }
+.rt-seat.pos-left   { left: 12%; top: 50%; }
+.rt-seat.human { background: var(--gold); }
+.rt-seat.ai    { background: #9fb8c9; }
+.rt-seat.me    { background: var(--gold-light); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 45%, transparent); }
+.rt-seat.empty { background: transparent; border: 1px dashed color-mix(in srgb, var(--gold) 40%, transparent); }
+.room-item.status-playing .room-table {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 16%, transparent), 0 0 10px color-mix(in srgb, var(--gold) 32%, transparent);
+}
+.room-item.status-paused .room-table { filter: grayscale(.6); opacity: .75; }
+.room-item.status-finished .room-table { border-style: dashed; }
+.room-status-pill {
+  display: inline-block; padding: 1px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--gold) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--border));
+  color: var(--gold-light); font-size: 11.5px; line-height: 1.5;
+}
+.room-item.status-paused .room-status-pill,
+.room-item.status-finished .room-status-pill { color: var(--muted); border-color: var(--border); background: var(--surface); }
 .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 40px 20px; }
 
 /* 大厅空态引导卡：和 .room-item 同一套卡片质感，居中引导开局 */
@@ -709,6 +753,9 @@ button.danger {
   .lobby-actions .primary { min-height: 46px; }
   /* 房间列表项：整行可点区域变大，按钮 ≥44px，标题不截断 */
   .room-item { padding: 12px; gap: 8px; }
+  .room-table { width: 44px; height: 44px; }
+  .rt-mark { font-size: 13px; }
+  .rt-seat { width: 8px; height: 8px; }
   .room-item .title { font-size: 14px; overflow-wrap: anywhere; }
   .room-item button { min-height: 44px; padding: 8px 14px; }
   .match-item, .rank-list .rank-item { min-height: 44px; }

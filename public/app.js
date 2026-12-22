@@ -1429,6 +1429,7 @@ function renderRooms(rooms) {
     return b.players - a.players;
   });
   const seatName = ['东', '南', '西', '北'];
+  const seatPos = ['top', 'right', 'bottom', 'left']; // 与牌桌四座位同向，迷你桌顺时针落座
   // F: 主区 = 可加入 + 我参与（组 0/1）；折叠区 = 对局中/封盘/已满/别人等下一局（组 2）
   const active = sorted.filter((r) => roomGroup(r) !== 2);
   const inactive = sorted.filter((r) => roomGroup(r) === 2);
@@ -1461,11 +1462,30 @@ function renderRooms(rooms) {
         const aiCount = r.players - r.humans;
         // 贵酱令四款产品徽标：服务端按房间编号派生 themeName（元/亨/利/贞）
         const skuTag = r.themeName ? `<span class="room-sku">${esc(r.themeName)}</span>` : '';
+        // B+ 牌桌质感：迷你桌四个座位按「真人在前、AI 在后、空座垫底」排布，
+        // 我参与的桌把我的座位高亮出来；大厅广播无逐座头像，故只表达在座/AI/空座，不虚构昵称。
+        // 若参与，先按我的座位号旋转四座，让「我」固定落在桌子的下方（与真实牌桌视角一致）。
+        const seatTypes = [];
+        for (let i = 0; i < r.players; i++) seatTypes.push(i < r.humans ? 'human' : 'ai');
+        while (seatTypes.length < 4) seatTypes.push('empty');
+        if (r.mine && Number.isInteger(r.mySeat) && r.mySeat >= 0 && r.mySeat < 4) {
+          const rot = [];
+          for (let k = 1; k <= 4; k++) rot.push(seatTypes[(r.mySeat + k) % 4]);
+          rot[3] = 'me';
+          seatTypes.splice(0, 4, ...rot);
+        }
+        const tableDots = seatTypes.map((kind, i) =>
+          `<span class="rt-seat ${kind} pos-${seatPos[i]}" title="${kind === 'me' ? '我' : kind === 'human' ? '真人' : kind === 'ai' ? 'AI' : '空位'}"></span>`).join('');
+        const statusClass = r.paused ? 'paused' : r.status === 'playing' ? 'playing'
+          : r.status === 'finished' ? 'finished' : 'waiting';
         return `
-    <div class="room-item${r.mine ? ' mine' : ''}">
+    <div class="room-item${r.mine ? ' mine' : ''} status-${statusClass}">
+      <div class="room-table" aria-hidden="true">
+        <div class="rt-felt">${tableDots}<span class="rt-mark">掼</span></div>
+      </div>
       <div class="info">
         <div class="title">${skuTag}房间 ${r.id.replace('room_', '')} · 打 ${r.level} · <span class="room-tier">${tierName}</span><span class="room-engine">${engineName}</span>${mineTag}${fullTag}</div>
-        <div class="meta">${statusText} · ${r.players}/4 人（真人 ${r.humans} · AI ${aiCount}）· 建桌 ${formatRoomAge(r.createdAt)}</div>
+        <div class="meta"><span class="room-status-pill">${statusText}</span> · ${r.players}/4 人（真人 ${r.humans} · AI ${aiCount}）· 建桌 ${formatRoomAge(r.createdAt)}</div>
       </div>
       <button${btnData || ` data-join="${r.id}"${r.canResume ? ' data-resume="1"' : ''}`}${btnAttr}>${btnText}</button>
     </div>`;
