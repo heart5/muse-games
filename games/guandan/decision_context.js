@@ -23,7 +23,7 @@ const cardId = (c) => (typeof c === 'string' ? c : c && typeof c === 'object' ? 
  * @param {object|null} opts.suggestion 服务端当时给真人的建议 {seat, action, cards:[id]}
  * @param {boolean} opts.isHuman 是否真人（托管/AI 为 false）
  * @param {object} opts.meta 房间元数据 {roomId, engine, aiTier, isAI, userId, ...}
- * @param {object|null} opts.v3Fallback v3 引擎观测标记 {kind:'fuse', opens:N}，仅熔断回退时传入；正常决策为 null
+ * @param {object|null} opts.v3Fallback v3 引擎观测标记 {kind, opens?, decideMs?}，仅回退时传入；正常决策为 null
  */
 export function snapshotDecisionContext(g, seat, { step, action, cards = [], info = null, suggestion = null, isHuman = false, meta = {}, v3Fallback = null } = {}) {
   const partnerSeat = (seat + 2) % 4;
@@ -54,8 +54,12 @@ export function snapshotDecisionContext(g, seat, { step, action, cards = [], inf
       aiTier: meta.aiTier ?? null,
       isAI: !!meta.isAI,
       userId: meta.userId ?? null,
-      // v3 引擎可观测性（2026-12-18）：仅熔断回退时落标记，正常决策省略该键（零行为变化）。
-      ...(v3Fallback ? { v3Fallback: v3Fallback.kind ?? null, v3FuseOpens: v3Fallback.opens ?? null } : {}),
+      // v3 引擎可观测性（2026-12-18 / 2026-12-25）：仅回退时落标记，正常决策省略该键（零行为变化）。
+      ...(v3Fallback ? {
+        v3Fallback: v3Fallback.kind ?? null,
+        ...(v3Fallback.opens != null ? { v3FuseOpens: v3Fallback.opens } : {}),
+        ...(v3Fallback.decideMs != null ? { decideMs: v3Fallback.decideMs } : {}),
+      } : {}),
     },
     at: new Date().toISOString(),
   };

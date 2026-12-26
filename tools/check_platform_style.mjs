@@ -52,6 +52,7 @@ const ck = (group, name, cond, detail) => checks.push({ group, name, ok: !!cond,
 // ── 先导入被测模块（E2E 里 spawn 子进程，不污染本进程）──────────────
 const { normalizeStyle, resolveStyleKnobs } = await import('../games/guandan/capabilities.js');
 const { decideWithAxes, registerEngine } = await import('../games/guandan/engines/index.js');
+const { sanitizeEngineId, __allowEngineIdForSelfCheck } = await import('../platform/lobby.js');
 
 // ══ G) 接线点（源码正则）════════════════════════════════════════
 const wsSrc = readFileSync(path.join(ROOT, 'platform/ws.js'), 'utf8');
@@ -81,9 +82,9 @@ const aiIdx = aiCalls.findIndex((m) => {
 const aiCall = aiCalls[aiIdx >= 0 ? aiIdx : 0];
 const aiStmt = aiCall ? wsLines[wsCode.slice(0, aiCall.index).split('\n').length - 1] : '';
 ck('G', 'decideWithAxes 调用显式传 style（第 5 个实参）',
-  /decideWithAxes\([^)]*,\s*style\s*\)/.test(aiStmt), aiStmt.trim());
+  /decideWithAxes\([^;]*,\s*style\s*\)/.test(aiStmt), aiStmt.trim());
 ck('G', 'AI 行动沿用原参数：engine / room.game / seat / 档位回退 2',
-  /decideWithAxes\(\s*room\.engine \|\| 'v1'\s*,\s*room\.game\s*,\s*seat\s*,\s*p\.aiTier \?\? room\.aiTier \?\? 2\s*,\s*style\s*\)/.test(aiStmt));
+  /decideWithAxes\(\s*sanitizeEngineId\(room\.engine\)\s*,\s*room\.game\s*,\s*seat\s*,\s*p\.aiTier \?\? room\.aiTier \?\? 2\s*,\s*style\s*\)/.test(aiStmt));
 ck('G', 'style 取值链 p.style ?? room.aiStyle ?? DEFAULT_ROOM_STYLE（L1-3b：不再是 \'balanced\'）',
   /const style = normalizeStyle\(p\.style \?\? room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)/.test(wsCode));
 ck('G', 'style 经 normalizeStyle 归一后才进决策',
@@ -110,7 +111,7 @@ for (const m of plainCalls) {
     argc === 4, stmt.trim());
 }
 ck('G', '真人建议「开关关」分支 = decideWith(room.engine, g, seat, 3)（P1-A 档位 5→3）',
-  /: decideWith\(room\.engine \|\| 'v1', g, seat, 3\);/.test(wsSrc));
+  /: decideWith\(sanitizeEngineId\(room\.engine\), g, seat, 3\);/.test(wsSrc));
 ck('G', 'analyzeFor = decideWith(engineId, game, seat, Number(tier) || 3)（默认档 3，算牌恒中立）',
   /const suggestion = decideWith\(engineId, game, seat, Number\(tier\) \|\| 3\);/.test(wsSrc));
 ck('G', '两处建议调用点都写了理由注释（中立情形 + 开关开的例外，旧「建议始终中立」表述已删除）',
@@ -133,7 +134,7 @@ ck('G2', '托管定时器内不再出现 room.aiStyleOnTimeout / decideWith（�
 ck('G2', '建议开关开时的风格经 normalizeStyle 归一（脏值不抛错），兜底引用 DEFAULT_ROOM_STYLE',
   /normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)/.test(wsCode));
 ck('G2', '真人建议「开关关」分支仍是 4 参 decideWith（档位 3），turnSuggestion 不带 style',
-  /: decideWith\(room\.engine \|\| 'v1', g, seat, 3\);/.test(wsSrc)
+  /: decideWith\(sanitizeEngineId\(room\.engine\), g, seat, 3\);/.test(wsSrc)
   && !/turnSuggestion = \{[^}]*style/.test(wsCode));
 ck('G2', '开关默认关（构造器参数 false + 按布尔归约）',
   /aiStyleOnTimeout = false/.test(lobbySrc) && /this\.aiStyleOnTimeout = !!aiStyleOnTimeout/.test(lobbySrc));
@@ -167,7 +168,7 @@ ck('G2', '前端控件与后端字段对齐（id=acct-style-timeout + 读 rs.aiS
 {
   const { snapshotRoom, restoreRoom } = await import('../platform/suspend.js');
   const fake = {
-    id: 'room_probe', hostId: 1, level: '2', aiTier: 3, engine: 'v1',
+    id: 'room_probe', hostId: 1, level: '2', aiTier: 3, engine: 'v3',
     aiStyle: 'conservative', aiStyleOnTimeout: true,
     teamLevels: ['2', '2'], roundNo: 0, seats: [null, null, null, null],
     status: 'waiting', createdAt: 1, game: null,
@@ -410,7 +411,7 @@ if (E2E) {
     const find = (re) => wsLines2.reduce((acc, l, i) => (re.test(l) ? acc.concat(i + 1) : acc), []);
     // L1-3c：原 :542「托管那一手按风格另算」已删除（它是问题 1 的根因）；
     // 风格归一随建议计算前移到 scheduleAITurn 的开关开分支（由 K1 盯着）。
-    const L542gone = find(/decideWithAxes\(room\.engine \|\| 'v1', room\.game, seat, 5, style\)/);
+    const L542gone = find(/decideWithAxes\(sanitizeEngineId\(room\.engine\), room\.game, seat, 5, style\)/);
     const L627 = find(/const style = normalizeStyle\(p\.style \?\? room\.aiStyle \?\? DEFAULT_ROOM_STYLE\);/);
     ck('J5', '原托管二次计算 decideWithAxes(engine, game, seat, 5, style) 已消失',
       L542gone.length === 0, `残留行=${L542gone}`);
@@ -440,10 +441,10 @@ if (E2E) {
   ck('K1', 'scheduleAITurn 内先按 room.aiStyleOnTimeout 选路（const styleOn = !!room.aiStyleOnTimeout）',
     /const styleOn = !!room\.aiStyleOnTimeout;/.test(sugBody), `body=${sugBody.length}B`);
   ck('K1', '开分支：styleOn ? decideWithAxes(room.engine || \'v1\', g, seat, 3, normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))（P1-A 档位 3）',
-    /const mv = styleOn\s*\?\s*decideWithAxes\(room\.engine \|\| 'v1', g, seat, 3,\s*\n\s*normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)\)\s*\n\s*: decideWith\s*\(room\.engine \|\| 'v1', g, seat, 3\)/.test(sugBody),
+    /const mv = styleOn\s*\?\s*decideWithAxes\(sanitizeEngineId\(room\.engine\), g, seat, 3,\s*\n\s*normalizeStyle\(room\.aiStyle \?\? DEFAULT_ROOM_STYLE\)\)\s*\n\s*: decideWith\s*\(sanitizeEngineId\(room\.engine\), g, seat, 3\)/.test(sugBody),
     `styleOn? =${/const styleOn\s*=\s*!!room\.aiStyleOnTimeout;/.test(sugBody)}`);
   ck('K1', '关分支：: decideWith(room.engine || \'v1\', g, seat, 3)（4 参，P1-A 档位 3）',
-    /: decideWith\(room\.engine \|\| 'v1', g, seat, 3\);/.test(sugBody));
+    /: decideWith\(sanitizeEngineId\(room\.engine\), g, seat, 3\);/.test(sugBody));
   ck('K1', 'turnSuggestion 由这条 mv 生成（开/关共用同一个落点，界面与出牌同源）',
     /room\.turnSuggestion = \{ seat, action, cards: suggestion \};/.test(sugBody));
   ck('K1', '旧表述「建议始终中立」已删除，并写明了开关开的例外',
@@ -569,7 +570,7 @@ if (E2E) {
 }
 
 // ── K5：运行时——开/关两种房态各造一个 Room，断言 turnSuggestion 就是那一手 ──────────
-// 做法：把 room.engine 换成「探针引擎」——它先记下收到的第 5 参（style 覆盖集），再转调真引擎 v1
+// 做法：把 room.engine 换成「探针引擎」——它先记下收到的第 5 参（style 覆盖集），再转调离线冻结基线 v1
 // 的 decide 得出真实决策。这样既能对上 decideWith / decideWithAxes 的直接结果，
 // 又能证明「开关开时确实走了 axes 那条路径」（空预设下两条路径的牌必然相同，只能靠探针区分）。
 {
@@ -584,11 +585,13 @@ if (E2E) {
     typeof scheduleAITurn === 'function' && typeof publishTurnSuggestion === 'function'
     && typeof rawFns === 'object' && !!rawFns);
   const probeSeenK5 = [];
-  const baseV1 = idx.getEngine('v1');
-  // 关键：v1 决策的默认随机源是 Math.random()（prod 对局本就如此，不是 bug）。
+  // v1 不注册进生产 registry；K5 用静态决策导入离线冻结基线作确定性参考实现。
+  const { decide: baseV1Decide } = await import('../games/guandan/engines/v1/index.js');
+  const baseV1 = { decide: baseV1Decide };
+  // 关键：v1 离线基线的默认随机源是 Math.random()（与共享 foundation/rng.js 同源）。
   // 要比对「建议 == 决策函数直接算的那一手」，必须固定随机源并在**同一局对象**上对照，
   // 否则两次调用（甚至两局同 seed）都会不同 —— 这是 rng 序列，不是逻辑差异。
-  const v1mod = await import('../games/guandan/engines/v1/index.js');
+  const rngmod = await import('../games/guandan/foundation/rng.js');
   const seededRng = (seed) => {
     let a = seed >>> 0;
     return () => {                       // mulberry32：确定性、与引擎内部用法无关
@@ -599,6 +602,7 @@ if (E2E) {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   };
+  __allowEngineIdForSelfCheck('l13c_k5_probe');
   registerEngine({
     id: 'l13c_k5_probe',
     name: 'l13c k5 probe',
@@ -631,7 +635,7 @@ if (E2E) {
     const T = mk(on, style);
     probeSeenK5.length = 0;
     // ① 真实 scheduleAITurn：固定随机源，得到界面上的建议
-    v1mod.setRng(seededRng(seed));
+    rngmod.setRng(seededRng(seed));
     if (typeof scheduleAITurn === 'function') scheduleAITurn(T.room);
     await waitSug();
     const sug = T.room.turnSuggestion
@@ -644,10 +648,10 @@ if (E2E) {
     T.room.turnDeadline = null;
     // ③ 对照：同一局对象 + 同一随机源重放一次 → 两次调用之间引擎无全局状态漂移
     probeSeenK5.length = 0;
-    v1mod.setRng(seededRng(seed));
+    rngmod.setRng(seededRng(seed));
     const refOff = dw('l13c_k5_probe_inline', T.g, T.seat, 3);
     const refOn = dwa('l13c_k5_probe_inline', T.g, T.seat, 3, normalizeStyle(T.room.aiStyle));
-    v1mod.setRng(null);   // 还原默认随机源，别把种子带出本组
+    rngmod.setRng(null);   // 还原默认随机源，别把种子带出本组
     return { T, sug, knobsSeen, refOff, refOn };
   };
   const fmt = (mv) => JSON.stringify({ action: mv.action, cards: (mv.cards || []).map((c) => c.id).sort() });
@@ -656,6 +660,7 @@ if (E2E) {
   if (typeof scheduleAITurn === 'function') {
     // ① 开关关：建议 = 4 参 decideWith 直接算的那一手；且决策层收到的是 undefined（不是 {}）
     let inlineCalls = 0;
+    __allowEngineIdForSelfCheck('l13c_k5_probe_inline');
     registerEngine({
       id: 'l13c_k5_probe_inline',
       name: 'l13c k5 probe inline',

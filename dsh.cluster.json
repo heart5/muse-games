@@ -396,10 +396,10 @@
       }
     },
     "v3ab": {
-      "$comment": "v3 潜渊引擎配对 A/B（v3_vs_v1_arena.mjs：v3@v1 配对镜像，同 seed、tier 同档）。复用 runner=ab 管线（flag 为空不跑 flag 门禁），unit=1（arena 的 count 单位是局）；worker 输出含 games/highWin/lowWin/errs 供聚合。GD_V3_HISTORY 由调用方 env 开启（envPassthrough 已含）。",
+      "$comment": "v3ab: 固定种子配对镜像 A/B（tools/engine_ab_template.mjs）；--engine A@B 拆为 --engine-a A --engine-b B；unit=1（count=对，每对 2 局镜像）；highWin/lowWin=引擎A/B胜局；空对照、归属互补、确定性自检由独立验收报告给出。",
       "kind": "range",
       "runner": "ab",
-      "worker": "tools/v3_vs_v1_arena.mjs",
+      "worker": "tools/engine_ab_template.mjs",
       "argTemplate": [
         "--start",
         "{{start}}",
@@ -407,8 +407,15 @@
         "{{count}}",
         "--tier",
         "{{tier}}",
-        "--engine",
-        "{{engine}}",
+        "--engine-a",
+        "{{engineA}}",
+        "--engine-b",
+        "{{engineB}}",
+        "--mirror",
+        "--control",
+        "none",
+        "--det-groups",
+        "0",
         "{{extraArgs}}"
       ],
       "unit": 1,

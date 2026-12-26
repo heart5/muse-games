@@ -1,5 +1,6 @@
 // 大厅与房间管理
 import { createGame, play, PHASE, listEngines } from '../games/guandan/index.js';
+import { DEFAULT_ENGINE } from '../games/guandan/engines/index.js';
 import db from './db.js';
 import { snapshotRoom, restoreRoom } from './suspend.js';
 import { scoreDeltas } from '../games/guandan/scoring.js';
@@ -45,9 +46,11 @@ export const LEVEL_SEQ = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q'
 
 // 合法 AI 引擎 id 白名单（与 games/guandan/engines 注册表同源，此处缓存一次避免每房间重复 listEngines）
 const VALID_ENGINE_IDS = new Set(listEngines().map((e) => e.id));
-// 引擎 id 校验：非法/未知 id 回退默认 'v1'（安全兜底，客户端应通过 get_engines 拿合法列表）
+// 引擎 id 校验：非法/未知 id 回退 DEFAULT_ENGINE（安全兜底，不抛错；客户端应通过 get_engines 拿合法列表）
+// 仅自检钩子：让 check_platform_style.mjs 的探针引擎通过白名单（生产不调用）。
+export function __allowEngineIdForSelfCheck(id) { VALID_ENGINE_IDS.add(id); }
 export function sanitizeEngineId(id) {
-  return typeof id === 'string' && VALID_ENGINE_IDS.has(id) ? id : 'v1';
+  return typeof id === 'string' && VALID_ENGINE_IDS.has(id) ? id : DEFAULT_ENGINE;
 }
 export function levelIndex(lv) {
   const i = LEVEL_SEQ.indexOf(String(lv));
@@ -96,7 +99,7 @@ export class Room {
     this.hostId = host.id;
     this.level = level;            // 本局（一局）打的级数
     this.aiTier = Math.max(1, Math.min(5, Number(aiTier) || 4));
-    this.engine = sanitizeEngineId(aiEngine); // AI 引擎 id（默认 v3，与 registry DEFAULT_ENGINE 同源；非法 id 回退 v1 安全兜底）
+    this.engine = sanitizeEngineId(aiEngine); // AI 引擎 id（默认 v3，与 registry DEFAULT_ENGINE 同源；非法 id 回退 DEFAULT_ENGINE 安全兜底）
     this.aiStyle = AI_STYLES.includes(aiStyle) ? aiStyle : DEFAULT_ROOM_STYLE; // AI 风格偏好（展示/命名，强度由档位决定）
     // L1-3（C 方案）：托管时是否按房间风格出牌。默认关。
     // 关：真人回合建议 + 托管都用中立 tier5（decideWith）；
@@ -492,7 +495,7 @@ export class Room {
         level: this.level,
         themeName: skuOfRoom(this.id),   // 贵酱令四款产品之一，按房间编号派生
         aiTier: this.aiTier,
-        aiEngine: this.engine || 'v1',
+        aiEngine: this.engine || DEFAULT_ENGINE,
         aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
         // L1-3c：把平台业务默认风格下发给前端，前端不再硬编码 'aggressive'
         defaultStyle: DEFAULT_ROOM_STYLE,
@@ -586,7 +589,7 @@ export class Room {
       passed: !!this.passed,
       lastWinTeam: this.lastWinTeam,
       aiTier: this.aiTier,
-      aiEngine: this.engine || 'v1',
+      aiEngine: this.engine || DEFAULT_ENGINE,
       aiStyle: this.aiStyle || DEFAULT_ROOM_STYLE,
         // L1-3c：把平台业务默认风格下发给前端，前端不再硬编码 'aggressive'
         defaultStyle: DEFAULT_ROOM_STYLE,
@@ -807,7 +810,7 @@ export class Lobby {
           humans: r.seats.filter((s) => s && !s.isAI).length,
           createdAt: r.createdAt,
           aiTier: r.aiTier,
-          aiEngine: r.engine || 'v1',
+          aiEngine: r.engine || DEFAULT_ENGINE,
           aiStyle: r.aiStyle || null,
           paused: r.status === 'paused',
           pausedAt: r.pausedAt ?? null,

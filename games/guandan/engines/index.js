@@ -1,6 +1,6 @@
 // 引擎注册表：把「引擎」变成可按 id 点名的对象。
-// v1 磐石（搜索驱动，冻结基线）与 v2 谋定（知识驱动，P1）并列可选。
-import * as v1 from './v1/index.js';
+// v2 谋定（知识驱动，P1）保留为 v3 的唯一运行时兜底；v1 磐石已退出生产 registry，
+// 源码仅作离线冻结基线保留（tools/* 离线对打台直接 import，生产不再注册）。
 import * as v2 from './v2.js';
 // v3 潜渊：guandan-rl 学习型引擎（HTTP 调 HCX 常驻决策服务）。2026-12-16 起为默认引擎（对 v1 92.3% / v2 90.5%）。
 import * as v3 from './v3.js';
@@ -17,8 +17,8 @@ export function registerEngine(mod) {
   return mod;
 }
 
-// 三引擎均注册；v3 潜渊为默认引擎（2026-12-16 用户拍板），v1/v2 仍可选；未知 id 回退 DEFAULT_ENGINE。
-registerEngine(v1);
+// 生产仅注册 v3 潜渊（默认，2026-12-16 用户拍板）与 v2 谋定（唯一兜底）；
+// 未知 id 一律回退 DEFAULT_ENGINE，不抛错。v1 不注册。
 registerEngine(v2);
 registerEngine(v3);
 export const DEFAULT_ENGINE = v3.id;
@@ -37,7 +37,7 @@ export function listEngines() {
 }
 
 /**
- * 按引擎 id 决策。未知 id 回退到默认引擎（v1），保证向后兼容。
+ * 按引擎 id 决策。未知 id 回退到默认引擎（DEFAULT_ENGINE = v3），保证向后兼容。
  * @param {string} id 引擎 id
  * @param {object} game
  * @param {number} seat
@@ -54,7 +54,7 @@ export function decideWith(id, game, seat, tier = 2, styleKnobs) {
  *   strength → tier（strengthToTier）
  *   style    → 旋钮覆盖集（resolveStyleKnobs：balanced → {}）
  *   styleKnobs 作为第 5 参**真传给**决策层，不再丢弃。
- * L1-1 里决策层（v1/v2）允许暂时忽略第 5 参 → 零行为变化；
+ * L1-1 里决策层允许暂时忽略第 5 参 → 零行为变化；
  * L1-2 起由决策层消费。**当前 style 仍不影响任何决策结果。**
  */
 export function decideWithAxes(id, game, seat, strength = 2, style) {

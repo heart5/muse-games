@@ -317,30 +317,40 @@ function sanitizeMove(game, seat, move) {
   return { action: 'play', cards: myCards, info };
 }
 
+// ── 回退原因分类（2026-12-25 · 纯观测，不进任何决策分支）────────────────────
+// v3Fallback 取值：transport / sanitize / fuse / tribute / payload。
+// 只在回退时给返回的动作对象附加观测字段；服务健康且动作合法时返回原对象不包装，
+// 决策动作（action/cards/info/reason 等）逐字节不变。
+// 确定性红线（docs/L1-HANDOFF.md §5）：不读 Date.now()/performance.now()，
+// 不用任何时钟做耗时测量，避免隐式决策输入与跨机负载漂移。
+function withFallback(mv, reason, extra) {
+  if (!mv || typeof mv !== 'object') return mv;
+  return { ...mv, v3Fallback: reason, ...(extra || {}) };
+}
+
 // ── 统一决策接口 ──────────────────────────────────────────────────────────
 export function decide(game, seat, tier = 2, styleKnobs) {
   // 1) 进贡/还贡阶段：不接 guandan-rl，回退内置（与 v1 行为一致，策略不变）
   if (game.phase === PHASE.TRIBUTE && game.tributeTask && game.tributeTask.from === seat) {
     const card = aiTributeCard(game, seat);
-    if (card) return { action: 'tribute', card, reason: '进贡强制交最大牌（v3 不接贡还策略）' };
+    if (card) return { action: 'tribute', card, reason: '进贡强制交最大牌（v3 不接贡还策略）', v3Fallback: 'tribute' };
   }
 
   // 2) 非出牌阶段：直接回退 v2
   if (game.phase !== PHASE.PLAYING) {
-    return v2Decide(game, seat, tier, styleKnobs);
+    return withFallback(v2Decide(game, seat, tier, styleKnobs), 'tribute');
   }
 
   // 3) 出牌阶段：走 guandan-rl HTTP 决策
   levelOfHand = game.level;
   const payload = gameToPayload(game, seat);
-  if (!payload) return v2Decide(game, seat, tier, styleKnobs);
+  if (!payload) return withFallback(v2Decide(game, seat, tier, styleKnobs), 'payload');
 
   // 熔断检查：连续失败达到阈值后直接快速回退 v2，不再干等 6s 超时
   //（半开探测请求仍会放行，成功即自动复位；GD_V3_FUSE=0 关闭此机制）
   if (fuseOpen()) {
     // 观测标记（2026-12-18）：仅标注"本次走了熔断回退"，供平台层落库；不改决策动作本身。
-    const mv = v2Decide(game, seat, tier, styleKnobs);
-    return mv ? { ...mv, v3Fallback: 'fuse', v3FuseOpens: fuse.opens } : mv;
+    return withFallback(v2Decide(game, seat, tier, styleKnobs), 'fuse', { v3FuseOpens: fuse.opens });
   }
 
   let result = null;
@@ -357,10 +367,11 @@ export function decide(game, seat, tier = 2, styleKnobs) {
     const mv = sanitizeMove(game, seat, result.move);
     if (mv) return mv; // 合法动作（play/pass）
     // 非法动作（规则差异 2 等）→ 回退 v2
+    return withFallback(v2Decide(game, seat, tier, styleKnobs), 'sanitize');
   }
 
-  // 4) HTTP 失败/超时/非法 → 回退 v2（兜底）
-  return v2Decide(game, seat, tier, styleKnobs);
+  // 4) HTTP 失败/超时 → 回退 v2（兜底）
+  return withFallback(v2Decide(game, seat, tier, styleKnobs), 'transport');
 }
 
 // 贡还阶段专用口：v3 不接策略，返回 null → ws.js 走内置 aiTributeCard

@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { inferLevel, inferDealer, levelRank, rankFromCardId, isBombInfo, isPartnerSteal, isNextSeat } from '../games/guandan/actions.js';
 import { LEVEL_CARD_VALUE } from '../games/guandan/evaluation.js';
 import { TIER_CAPABILITIES, STYLE_PRESETS, strengthToTier, normalizeStyle } from '../games/guandan/capabilities.js';
-// 只在源码层确认 decideWithAxes 接口预留存在（R2 后 registry 仅 v1/v2）。
+// 只在源码层确认 decideWithAxes 接口预留存在（V1 退役后生产 registry 仅 v3/v2）。
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const checks = [];

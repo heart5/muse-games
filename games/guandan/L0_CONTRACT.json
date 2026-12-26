@@ -53,8 +53,8 @@
     },
     "games/guandan/engines/index.js": {
       "level": "P-2",
-      "role": "引擎注册表（v1/v2/v3 + decideWithAxes 预留）",
-      "sha256": "e1203cc731b4b7434a37e1456ad5ec83908ff2528b7bb7d7eec66e9d2056763c"
+      "role": "引擎注册表（生产仅 v3/v2，v1 离线冻结 + decideWithAxes 预留）",
+      "sha256": "f698b09a27e1cbdbc99811cbd3a1804d344a52f3967ada2f8036043920df6e5b"
     },
     "games/guandan/foundation/rng.js": {
       "level": "P-1",

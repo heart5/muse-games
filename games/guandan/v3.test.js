@@ -117,7 +117,7 @@ test('回退路径：gateway 不可用时 decide 逐字节等于直接调 v2（l
     lastPlay: null,
   });
   const mv = decide(g, 0, 2, {});
-  assert.deepEqual(mv, v2Decide(g, 0, 2, {}), '回退动作与 v2 决策逐字节一致');
+  assert.deepEqual(((k) => { const { [k]: _drop, ...obj } = mv; return obj; })('v3Fallback'), v2Decide(g, 0, 2, {}), '回退动作与 v2 决策逐字节一致（仅多观测键）');
   assert.ok(mv && (mv.action === 'play' || mv.action === 'pass'));
 });
 
@@ -130,6 +130,116 @@ test('回退路径：非法/压不过的动作 sanitizeMove 返回 null，由 de
   assert.equal(decide(tg, 0, 2, {})?.action, 'tribute');
   assert.equal(decideTribute(tg, 0), null);
 });
+
+// ── 2.5 回退原因分类（2026-12-25 · 纯观测，动作零行为变化）──────────────
+// 在子进程里起本地 mock HTTP 服务（GD_DECIDE_PORT 模块加载时解析一次），
+// 精确驱动 transport / sanitize / 健康路径与 fuse 分支，不碰生产 7101、不留 worker 常驻。
+// 注意：子进程必须以 .mjs 文件启动（不能用 node -e --input-type=module），
+// 否则 Worker 继承 --input-type 会报 ERR_INPUT_TYPE_NOT_ALLOWED。
+const GUANDAN_DIR = fileURLToPath(new URL('.', import.meta.url));
+
+// 关键：mock HTTP 服务必须在**独立子进程**里跑。主线程 Atomics.wait 同步阻塞
+// 事件循环，若 HTTP 服务与 decide 同进程则永远无法回包，误报 transport 失败。
+// 架构：测试进程 T 起服务子进程 S + 决策子进程 P；P 通过 SIGTERM 关掉 S 来触发
+// 真实 HTTP 传输失败。零网络、不碰生产 7101、不留常驻进程。
+async function runFallbackProbe() {
+  const { writeFileSync, readFileSync, unlinkSync, mkdirSync, existsSync } = await import('node:fs');
+  const { spawn } = await import('node:child_process');
+  const dir = '/tmp/v3_fallback_probe_' + process.pid;
+  mkdirSync(dir, { recursive: true });
+  const srvFile = dir + '/srv.mjs';
+  const probeFile = dir + '/probe.mjs';
+  const ctrlFile = dir + '/mode.txt';
+  const portFile = dir + '/port.txt';
+  const RULES = JSON.stringify(fileURLToPath(new URL('./rules.js', import.meta.url)));
+  const GAME = JSON.stringify(fileURLToPath(new URL('./game.js', import.meta.url)));
+  const V3 = JSON.stringify(V3_FILE);
+  writeFileSync(ctrlFile, 'healthy', 'utf8');
+  const srvScript = `
+    import http from 'node:http';
+    import { readFileSync, writeFileSync } from 'node:fs';
+    const CTRL = process.argv[2];
+    const PORT_FILE = process.argv[3];
+    const srv = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        if (!srv.listening) return;
+        const mode = readFileSync(CTRL, 'utf8').trim();
+        const move = mode === 'sanitize' ? [1, 0, [999]] : [0, 0, []];
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ move }));
+      });
+    });
+    await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    writeFileSync(PORT_FILE, String(srv.address().port), 'utf8');
+  `;
+  const probeScript = `
+    import { writeFileSync } from 'node:fs';
+    import { buildDeck } from ${RULES};
+    import { PHASE } from ${GAME};
+    const port = process.argv[2];
+    const ctrl = process.argv[3];
+    const srvPid = Number(process.argv[4]);
+    const deck = buildDeck().slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const hands = [[], [], [], []];
+    deck.forEach((c, i) => hands[i % 4].push(c));
+    const mkGame = (overrides = {}) => ({
+      seed: 1234, level: '2', hands: hands.map((h) => h.slice()), history: [], discard: [],
+      lastPlay: null, lastPlaySeat: null, currentSeat: 0, passCount: 0,
+      finished: [], finishRank: {}, phase: PHASE.PLAYING, players: [0, 1, 2, 3],
+      ...overrides,
+    });
+    const one = { id: '♠3_0', rank: '3', suit: '♠', isJoker: false };
+    process.env.GD_DECIDE_PORT = port;
+    const { decide, fuse } = await import(${V3} + '?port=' + port);
+    const out = {};
+    out.healthy = decide(mkGame(), 0, 2, {});
+    writeFileSync(ctrl, 'sanitize', 'utf8');
+    out.sanitize = decide(mkGame({ hands: [[one], [], [], []], lastPlay: null }), 0, 2, {});
+    out.sanitizeFuseFailures = fuse.failures;
+    // 关掉 HTTP 服务子进程，制造真实传输失败（第一次 transport，第二次触发 fuse）
+    process.kill(srvPid, 'SIGTERM');
+    out.transport = decide(mkGame({ hands: [[one], [], [], []], lastPlay: null }), 0, 2, {});
+    out.transportFuseFailures = fuse.failures;
+    out.transport2 = decide(mkGame({ hands: [[one], [], [], []], lastPlay: null }), 0, 2, {});
+    out.fuse = decide(mkGame({ hands: [[one], [], [], []], lastPlay: null }), 0, 2, {});
+    out.fuseOpens = fuse.opens;
+    out.phase = decide(mkGame({ phase: PHASE.FINISHED }), 0, 2, {});
+    out.tribute = decide(mkGame({ phase: PHASE.TRIBUTE, tributeTask: { from: 0 } }), 0, 2, {});
+    out.badPayload = decide(mkGame({ level: 'Z' }), 0, 2, {});
+    console.log(JSON.stringify(out));
+    process.exit(0);
+  `;
+  writeFileSync(srvFile, srvScript, 'utf8');
+  writeFileSync(probeFile, probeScript, 'utf8');
+  const srv = spawn(process.execPath, [srvFile, ctrlFile, portFile], { stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 100 && !existsSync(portFile); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.ok(existsSync(portFile), 'mock HTTP 服务启动超时');
+    const port = readFileSync(portFile, 'utf8').trim();
+    const r = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [probeFile, port, ctrlFile, String(srv.pid)], {
+        cwd: GUANDAN_DIR,
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (d) => { stdout += d; });
+      child.stderr.on('data', (d) => { stderr += d; });
+      child.on('error', (error) => resolve({ status: null, signal: null, error, stdout, stderr }));
+      child.on('close', (status, signal) => resolve({ status, signal, stdout, stderr }));
+    });
+    assert.equal(r.status, 0, `status=${r.status} signal=${r.signal} error=${r.error} stdout=${r.stdout} stderr=${r.stderr}`);
+    return JSON.parse(r.stdout.trim());
+  } finally {
+    srv.kill('SIGTERM');
+    for (const f of [srvFile, probeFile, ctrlFile, portFile]) {
+      if (existsSync(f)) unlinkSync(f);
+    }
+  }
+}
 
 // ── 3. resolveV3Config 默认与自定义 env 口径 ─────────────────────────────
 test('resolveV3Config：默认口径 127.0.0.1:7101/decide，与改动前逐字节等价', () => {
@@ -351,7 +461,7 @@ test('熔断器快速回退：熔断态下 decide 逐字节等于 v2（不发 HT
   const one = { id: '♠3_0', rank: '3', suit: '♠', isJoker: false };
   const g = mkGame({ level: 'Z', hands: [[one], [], [], []], lastPlay: null });
   const mv = decide(g, 0, 2, {});
-  assert.deepEqual(mv, v2Decide(g, 0, 2, {}), '熔断/兜底路径动作与 v2 逐字节一致');
+  assert.deepEqual(((k) => { const { [k]: _drop, ...obj } = mv; return obj; })('v3Fallback'), v2Decide(g, 0, 2, {}), '熔断/兜底路径动作与 v2 逐字节一致（仅多观测键）');
   const r = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import('./engines/v3.js').then(m => console.log(typeof m.fuse, m.FUSE_THRESHOLD))`], {
     cwd: fileURLToPath(new URL('.', import.meta.url)),
@@ -377,5 +487,39 @@ test('fuseSnapshot：只读快照反映内存态，且返回副本不改 fuse �
   snap.opens = 999;
   assert.equal(fuseState.opens, 5, '快照是独立对象，改它不影响内部状态');
   assert.equal(fuseSnapshot().opens, 5);
+  fuseReset();
+});
+
+
+// ── 8. v3Fallback 回退原因分类（2026-12-25 · 纯观测）───────────────────────
+console.error("DBG_TOP_LEVEL_REACHED");
+test('v3Fallback 分类：transport / sanitize / fuse / tribute / payload，健康路径零标记', async () => {
+  const out = await runFallbackProbe();
+  assert.equal(out.healthy.action, 'pass', '健康路径动作不变');
+  assert.equal(out.healthy.v3Fallback, undefined, '健康路径无 v3Fallback 标记');
+  assert.equal(out.sanitize.v3Fallback, 'sanitize', 'sanitizeMove 拒绝 → sanitize');
+  assert.equal(out.sanitizeFuseFailures, 0, 'sanitize 规则性拒绝不计入传输失败');
+  assert.equal(out.transport.v3Fallback, 'transport', 'HTTP 失败 → transport');
+  assert.equal(out.transportFuseFailures, 1, 'transport 失败计入熔断');
+  assert.equal(out.transport2.v3Fallback, 'transport', '第二次失败达到阈值');
+  assert.equal(out.fuse.v3Fallback, 'fuse', '熔断快速回退 → fuse');
+  assert.equal(typeof out.fuse.v3FuseOpens, 'number', 'fuse 回退携带 v3FuseOpens');
+  assert.equal(out.fuseOpens, 1, 'fuse.opens 计数正常');
+  assert.equal(out.phase.v3Fallback, 'tribute', '非 PLAYING 阶段 → tribute');
+  assert.equal(out.tribute.v3Fallback, 'tribute', '进贡阶段 → tribute');
+  assert.equal(out.tribute.action, 'tribute', '进贡动作不变');
+  assert.equal(out.badPayload.v3Fallback, 'payload', 'gameToPayload null → payload');
+  assert.equal(out.badPayload.v3FuseOpens, undefined, 'payload 回退不携带 v3FuseOpens');
+});
+
+test('回退动作语义不变：v3Fallback 仅附加观测键，其余字段与 v2 逐字节一致', () => {
+  fuseReset();
+  const one = { id: '♠3_0', rank: '3', suit: '♠', isJoker: false };
+  const g = mkGame({ level: 'Z', hands: [[one], [], [], []], lastPlay: null });
+  const mv = decide(g, 0, 2, {});
+  const v2 = v2Decide(g, 0, 2, {});
+  const { v3Fallback, ...rest } = mv;
+  assert.equal(v3Fallback, 'payload');
+  assert.deepEqual(rest, v2, '去掉观测键后与 v2 逐字节一致');
   fuseReset();
 });

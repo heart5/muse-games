@@ -120,7 +120,7 @@ function collect(ws) {
 async function startToMyTurn(uid, seed) {
   const ws = await connect(uid);
   const c = collect(ws);
-  c.send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'v1' });
+  c.send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'v3' });
   await c.until(() => c.log.some((m) => m.type === 'room_created'), 5000, 'room_created');
   const rid = c.log.find((m) => m.type === 'room_created').roomId;
   c.send({ type: 'start_game', roomId: rid, seed });
@@ -376,7 +376,7 @@ test('WS watch_room 拒绝在座玩家和不存在的房间', async () => {
   wsSafeClose(pws);
 });
 
-test('WS get_engines 返回 v1/v2/v3 三引擎', async () => {
+test('WS get_engines 返回 v3/v2 两引擎（v1 已退役）', async () => {
   const ws = await connect(makeUser('u_engines'));
   const p = onceMessage(ws);
   ws.send(JSON.stringify({ type: 'get_engines' }));
@@ -384,13 +384,13 @@ test('WS get_engines 返回 v1/v2/v3 三引擎', async () => {
   assert.equal(msg.type, 'engines', '应返回 engines 消息');
   assert.ok(Array.isArray(msg.engines), 'engines 应是数组');
   const ids = msg.engines.map((e) => e.id);
-  assert.ok(ids.includes('v1'), '应含 v1');
-  assert.ok(ids.includes('v2'), '应含 v2');
+  assert.ok(!ids.includes('v1'), '不应含已退役的 v1');
+  assert.ok(ids.includes('v2'), '应含 v2（唯一兜底）');
   assert.ok(ids.includes('v3'), '应含 v3（guandan-rl 潜渊）');
   ws.close();
 });
 
-test('WS create_room aiEngine=v3 → 房间 aiEngine 生效；非法 id 回退 v1', async () => {
+test('WS create_room aiEngine=v3/v2 → 房间 aiEngine 生效；非法 id 回退默认 v3', async () => {
   const uid = makeUser('u_eng_sel');
   const ws = await connect(uid);
   const c = collect(ws);
@@ -403,12 +403,18 @@ test('WS create_room aiEngine=v3 → 房间 aiEngine 生效；非法 id 回退 v
   assert.equal(room.engine, 'v3', '合法 v3 应生效');
   assert.equal(room.publicState(uid).aiEngine, 'v3', 'publicState 应暴露 v3');
 
-  // 非法 id：应回退 v1，不抛错
+  // 非法 id（含已退役 v1）：应回退默认 v3，不抛错
   c.send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'not-an-engine' });
   await c.until(() => c.log.filter((m) => m.type === 'room_created').length >= 2, 5000, '第二间房');
   const rid2 = c.log.filter((m) => m.type === 'room_created')[1].roomId;
   const room2 = lobby.get(rid2);
-  assert.equal(room2.engine, 'v1', '非法引擎 id 应回退 v1');
+  assert.equal(room2.engine, 'v3', '非法引擎 id 应回退默认 v3');
+
+  // 已退役的 v1 也应按「未知 id」安全回退默认 v3，不抛错
+  c.send({ type: 'create_room', level: '2', aiTier: 2, aiEngine: 'v1' });
+  await c.until(() => c.log.filter((m) => m.type === 'room_created').length >= 3, 5000, '第三间房');
+  const rid3 = c.log.filter((m) => m.type === 'room_created')[2].roomId;
+  assert.equal(lobby.get(rid3).engine, 'v3', '退役的 v1 应安全回退默认 v3');
 
   wsSafeClose(ws);
 });

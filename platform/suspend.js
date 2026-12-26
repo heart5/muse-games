@@ -7,7 +7,7 @@
 //   3. 存的是快照而非事件流：恢复时直接替换，逻辑简单、不怕中间状态。
 
 import { PHASE } from '../games/guandan/index.js';
-import { DEFAULT_ROOM_STYLE } from './lobby.js';   // 房间业务默认（≠ 内核清洗默认 balanced）
+import { DEFAULT_ROOM_STYLE, sanitizeEngineId } from './lobby.js';   // 房间业务默认（≠ 内核清洗默认 balanced）
 
 const SNAPSHOT_VERSION = 1;
 
@@ -37,7 +37,7 @@ export function snapshotRoom(room) {
     level: room.level,
     levelBefore: room.levelBefore ?? null,
     aiTier: room.aiTier,
-    engine: room.engine ?? 'v1',
+    engine: sanitizeEngineId(room.engine),
     // L1-3：风格与托管风格开关必须随封盘一起存。此前快照没有这两个字段，
     // 恢复后 aiStyle 变 undefined → 座位 p.style 为 null 时静默落到内核清洗默认 balanced，
     // 开启过 aiStyleOnTimeout 的房间也会静默丢开关。旧快照缺字段时按默认值兜底。
@@ -80,7 +80,7 @@ export function restoreRoom(snap, RoomClass) {
   room.level = snap.level;
   room.levelBefore = snap.levelBefore ?? undefined;
   room.aiTier = snap.aiTier ?? 4;
-  room.engine = snap.engine ?? 'v1';
+  room.engine = sanitizeEngineId(snap.engine);
   room.aiStyle = snap.aiStyle ?? DEFAULT_ROOM_STYLE;   // 旧快照没有该字段 → 与构造器默认一致
   room.aiStyleOnTimeout = !!snap.aiStyleOnTimeout;      // 旧快照没有 → 关（零行为变化）
   room.matchId = snap.matchId ?? null;

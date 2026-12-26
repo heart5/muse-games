@@ -1,7 +1,7 @@
 // WebSocket 实时对战
 import { WebSocketServer } from 'ws';
 import { verifyToken } from './auth.js';
-import { Lobby, DEFAULT_ROOM_STYLE } from './lobby.js';
+import { Lobby, DEFAULT_ROOM_STYLE, sanitizeEngineId } from './lobby.js';
 import { avatarChar } from './account.js';
 import { play, PHASE, submitTribute, aiTributeCard, decideWith, decideWithAxes, getEngine, listEngines, normalizeStyle, identify } from '../games/guandan/index.js';
 import { scoreDeltas } from '../games/guandan/scoring.js';
@@ -334,7 +334,7 @@ function handleMessage(ws, msg) {
         break;
       }
 
-      // 列出可选的 AI 引擎（v1/v2/v3），供客户端在创建房间/改设置时展示与选择。
+      // 列出生产可选的 AI 引擎（v3/v2），供客户端在创建房间/改设置时展示与选择。
       case 'get_engines':
         send(ws, { type: 'engines', engines: listEngines() });
         break;
@@ -382,7 +382,7 @@ function handleMessage(ws, msg) {
       }
 
       case 'create_room': {
-        const room = lobby.create({ host: ws.user, level: msg.level || '2', aiTier: msg.aiTier, aiEngine: msg.aiEngine || 'v1', aiStyle: msg.aiStyle || DEFAULT_ROOM_STYLE, aiStyleOnTimeout: !!msg.aiStyleOnTimeout });
+        const room = lobby.create({ host: ws.user, level: msg.level || '2', aiTier: msg.aiTier, aiEngine: sanitizeEngineId(msg.aiEngine || DEFAULT_ENGINE), aiStyle: msg.aiStyle || DEFAULT_ROOM_STYLE, aiStyleOnTimeout: !!msg.aiStyleOnTimeout });
         const host = freshProfile(ws.userId) || { nickname: ws.user.nickname, avatar: avatarChar(ws.user.avatar) };
         room.seats[0] = {
           userId: ws.userId,
@@ -760,7 +760,7 @@ function handleMessage(ws, msg) {
         if (room.game.phase !== PHASE.PLAYING) {
           return send(ws, { type: 'error', message: '牌局未在进行中' });
         }
-        send(ws, { type: 'analysis', data: analyzeFor(room.game, seat, msg.tier || 3, room.engine || 'v1') });
+        send(ws, { type: 'analysis', data: analyzeFor(room.game, seat, msg.tier || 3, sanitizeEngineId(room.engine)) });
         break;
       }
 
@@ -825,8 +825,8 @@ function scheduleTributeAI(room) {
     if (!room.game || room.game.phase !== PHASE.TRIBUTE) return;
     if (room.status === 'paused') return;
     if (!room.game.tributeTask || room.game.tributeTask.from !== seat) return;
-    // 贡还选牌走引擎知识层（v2 有三原则/双模式；v1 与内置逻辑一致）
-    const eng = getEngine(room.engine || 'v1');
+    // 贡还选牌走引擎知识层（v2 有三原则/双模式；无 decideTribute 的引擎回退内置 aiTributeCard）
+    const eng = getEngine(sanitizeEngineId(room.engine));
     let card = null;
     if (typeof eng.decideTribute === 'function') {
       const r = eng.decideTribute(room.game, seat);
@@ -928,9 +928,9 @@ function publishTurnSuggestion(room, seat, gen) {
   try {
     const styleOn = !!room.aiStyleOnTimeout;
     const mv = styleOn
-      ? decideWithAxes(room.engine || 'v1', g, seat, 3,
+      ? decideWithAxes(sanitizeEngineId(room.engine), g, seat, 3,
           normalizeStyle(room.aiStyle ?? DEFAULT_ROOM_STYLE))
-      : decideWith(room.engine || 'v1', g, seat, 3);
+      : decideWith(sanitizeEngineId(room.engine), g, seat, 3);
     suggestion = (mv.cards || []).map((c) => c.id);
     action = mv.action === 'play' ? 'play' : 'pass';
   } catch (err) {
@@ -947,7 +947,7 @@ function publishTurnSuggestion(room, seat, gen) {
   // 真人出牌时在 play_cards/pass 处对齐落盘；离线用干净子进程跑旋钮扫描（见 tools/style_scan.mjs）。
   captureSuggestion({
     roomId: room.id, seat, game: g,
-    tier: 5, roomTier: room.aiTier ?? 4, engine: room.engine || 'v1',
+    tier: 5, roomTier: room.aiTier ?? 4, engine: sanitizeEngineId(room.engine),
     // 记原始风格值；归一化留给离线端，避免在此重复引用 DEFAULT_ROOM_STYLE（K 组静态断言）
     style: room.aiStyleOnTimeout ? room.aiStyle : null,
     suggestion: { action, cards: suggestion },
@@ -1107,10 +1107,13 @@ function scheduleAI(room) {
       // 两层兜底刻意不同：没人选过 → 房间默认（业务）；值坏了 → 中立（清洗）。
       // 当前 aggressive/conservative 是空占位 → 传 style 与不传逐字节等价（零行为变化）。
       const style = normalizeStyle(p.style ?? room.aiStyle ?? DEFAULT_ROOM_STYLE);
-      const mv = decideWithAxes(room.engine || 'v1', room.game, seat, p.aiTier ?? room.aiTier ?? 2, style);
-      // v3 熔断可观测性（2026-12-18）：mv 上的 v3Fallback 标记（若有）随决策上下文落库，
-      // 用于回答"玩家是否遇到 AI 熔断降智"。正常决策无此标记，逐字节等价。
-      const v3Fallback = mv && mv.v3Fallback ? { kind: mv.v3Fallback, opens: mv.v3FuseOpens ?? null } : null;
+      const mv = decideWithAxes(sanitizeEngineId(room.engine), room.game, seat, p.aiTier ?? room.aiTier ?? 2, style);
+      // v3 回退原因可观测性（2026-12-18 / 2026-12-25）：mv 上的 v3Fallback 标记（若有）
+      // 随决策上下文落库，用于回答"玩家是否遇到 AI 熔断/传输/规则回退"。
+      // 正常决策无此标记，逐字节等价。
+      const v3Fallback = mv && mv.v3Fallback
+        ? { kind: mv.v3Fallback, opens: mv.v3FuseOpens ?? null, decideMs: mv.decideMs ?? null }
+        : null;
       captureDecision(room, seat, {
         action: mv.action, cards: mv.cards || [],
         info: mv.action === 'play' ? identify(mv.cards, room.game.level) : null,
@@ -1126,7 +1129,7 @@ function scheduleAI(room) {
 }
 
 // 给指定座位生成建议
-export function analyzeFor(game, seat, tier = 3, engineId = 'v1') {
+export function analyzeFor(game, seat, tier = 3, engineId = DEFAULT_ENGINE) {
   const hand = game.hands[seat];
   const prev = game.lastPlay ? game.lastPlay.info : null;
   // P1-A：默认档 3（原 5）；显式传 tier 仍生效。与真人回合建议同档，口径一致。
@@ -1188,7 +1191,7 @@ function captureDecision(room, seat, { action, cards, info, suggestion, isHuman,
       suggestion: suggestion || null, isHuman: !!isHuman,
       v3Fallback,
       meta: {
-        roomId: room.id, engine: room.engine || 'v1', aiTier: room.aiTier ?? null,
+        roomId: room.id, engine: sanitizeEngineId(room.engine), aiTier: room.aiTier ?? null,
         isAI: !!room.seats?.[seat]?.isAI, userId: room.seats?.[seat]?.userId ?? null,
       },
     }));

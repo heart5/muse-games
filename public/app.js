@@ -758,11 +758,11 @@ window.museLogout = function museLogout() {
 
 /* ---------- 大厅 ---------- */
 // C：创建房间按钮下方的当前 AI 配置摘要（进入大厅 / 配置变更时刷新）
-// 文案示例：当前配置：高手 · 磐石 v1 · 稳健；id 找不到对应项时回退显示 id 本身。
+// 文案示例：当前配置：高手 · 谋定 v2 · 稳健；id 找不到对应项时回退显示 id 本身。
 // 引擎是否消费「强度档位/风格」两轴（2026-12-18 诚实化）：
 // v3 潜渊走 RL 主路径，tier/style 对决策零影响（capabilities.V3_CAPABILITIES 官方声明
 // styleKnobsConsumed=false / mctsProfileConsumed=false；生产 9312 手 conservative 挂 v3 零消费）。
-// 只有 v1/v2 真正消费档位与风格。UI 据此隐藏 v3 下的无效选项，避免虚假选择。
+// 只有 v2 真正消费档位与风格。UI 据此隐藏 v3 下的无效选项，避免虚假选择。
 function engineAxesActive(engineId) {
   return engineId !== 'v3';
 }
@@ -979,6 +979,7 @@ function handleWS(msg) {
       // 只在返回合法数组时替换，空/异常响应保留本地兜底。
       if (Array.isArray(msg.engines) && msg.engines.length) {
         window.MuseEngines.list = msg.engines;
+        if (!msg.engines.some((e) => e.id === aiEngine)) aiEngine = DEFAULT_AI_ENGINE;
         if (typeof renderAcctEngines === 'function') renderAcctEngines();
         renderTableSettings();
       }
@@ -1153,15 +1154,16 @@ const AI_TIERS = [
 let aiTier = Number(localStorage.getItem('aiTier') || 4);
 if (!AI_TIERS.some((t) => t.id === aiTier)) aiTier = 4;
 
-// ── AI 引擎选择（v1 磐石；未来新引擎并列）────────────────────
-// 档位决定「多强」，引擎决定「用哪套算法」。默认 v1，与历史行为一致。
+// ── AI 引擎选择（v3 潜渊默认，v2 谋定唯一兜底）──────────────────
+// 档位决定「多强」，引擎决定「用哪套算法」。默认 v3；v1 已退役，仅作离线冻结基线。
+// 首屏本地兜底列表；连上服务端后由 get_engines 下发的注册表替换（单一真源）。
 const AI_ENGINES = [
-  { id: 'v1', name: '磐石 v1', desc: 'IS-MCTS + 启发式候选（稳定基线）' },
-  { id: 'v2', name: '谋定 v2', desc: '知识驱动：态势+贡还策略+残局求解（实验版）' },
+  { id: 'v2', name: '谋定 v2', desc: '知识驱动：态势+贡还策略+残局求解（v3 唯一兜底）' },
   { id: 'v3', name: '潜渊 v3', desc: 'guandan-rl 深度强化学习（默认，对 v1/v2 胜率约 91%）' },
 ];
-let aiEngine = localStorage.getItem('aiEngine') || 'v3'; // 新用户默认潜渊 v3（2026-12-16 用户拍板）；老用户 localStorage 显式选择保持
-if (!AI_ENGINES.some((e) => e.id === aiEngine)) aiEngine = 'v1';
+const DEFAULT_AI_ENGINE = 'v3';
+let aiEngine = localStorage.getItem('aiEngine') || DEFAULT_AI_ENGINE; // 新用户默认潜渊 v3（2026-12-16 用户拍板）；老用户 localStorage 显式选择保持
+if (!AI_ENGINES.some((e) => e.id === aiEngine)) aiEngine = DEFAULT_AI_ENGINE;
 
 // ── AI 风格偏好（展示/命名；强度由档位决定）──────────────────────
 const AI_STYLES = [
@@ -1211,9 +1213,9 @@ function syncAISettings() {
 
 window.MuseEngines = {
   list: AI_ENGINES,
-  get: () => AI_ENGINES.find((e) => e.id === aiEngine) || AI_ENGINES[0],
+  get: () => window.MuseEngines.list.find((e) => e.id === aiEngine) || window.MuseEngines.list[0],
   set: (id) => {
-    aiEngine = AI_ENGINES.some((e) => e.id === id) ? id : 'v1';
+    aiEngine = window.MuseEngines.list.some((e) => e.id === id) ? id : DEFAULT_AI_ENGINE;
     localStorage.setItem('aiEngine', aiEngine);
     if (typeof renderAcctEngines === 'function') renderAcctEngines();
     renderCreateConfigHint();
@@ -1458,7 +1460,7 @@ function renderRooms(rooms) {
         // 满员时在标题旁给个提示，和按钮状态对应
         const fullTag = r.full && !r.mine ? '<span class="room-full">满</span>' : '';
         const tierName = AI_TIERS.find((t) => t.id === r.aiTier)?.name || '未知';
-        const engineName = AI_ENGINES.find((e) => e.id === r.aiEngine)?.name || r.aiEngine || 'v1';
+        const engineName = window.MuseEngines.list.find((e) => e.id === r.aiEngine)?.name || r.aiEngine || DEFAULT_AI_ENGINE;
         const aiCount = r.players - r.humans;
         // 贵酱令四款产品徽标：服务端按房间编号派生 themeName（元/亨/利/贞）
         const skuTag = r.themeName ? `<span class="room-sku">${esc(r.themeName)}</span>` : '';

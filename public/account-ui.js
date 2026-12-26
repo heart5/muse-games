@@ -371,7 +371,7 @@ function acctSettingValues(mode) {
         || window.MuseStyleDefault || null);
   return {
     tier: inRoom ? (rs.aiTier ?? window.MuseTiers.get().id) : window.MuseTiers.get().id,
-    engine: inRoom ? (rs.aiEngine || 'v1') : window.MuseEngines.get().id,
+    engine: inRoom ? (rs.aiEngine || window.MuseEngines.get().id) : window.MuseEngines.get().id,
     // 房间实际风格（rs.aiStyle 服务端已保证合法）→ 仍无值时用服务端默认
     style: inRoom
       ? (rs.aiStyle || rs.defaultStyle || localStyle)
@@ -387,7 +387,7 @@ function acctLockHint(id, text, mode) {
 }
 
 // 引擎是否消费「强度档位/风格」两轴（2026-12-18 诚实化）：v3 潜渊走 RL 主路径不消费，
-// 隐藏这两组无效选项；v1/v2 保留。用 app.js 暴露的 window.MuseEngineAxesActive（单一真源），
+// 隐藏这两组无效选项；v2 保留。用 app.js 暴露的 window.MuseEngineAxesActive（单一真源），
 // 未就绪时默认显示（保守，避免 JS 加载顺序异常把选项藏掉）。
 function applyEngineAxesVisibility() {
   const active = typeof window.MuseEngineAxesActive === 'function'
@@ -456,7 +456,7 @@ function renderAcctEngines() {
       set(b.dataset.engine);
       renderAcctEngines();
       window.renderCreateConfigHint?.();  // 大厅摘要跟随引擎变化
-      applyEngineAxesVisibility();      // 切到 v3 隐藏档位/风格，切回 v1/v2 恢复
+      applyEngineAxesVisibility();      // 切到 v3 隐藏档位/风格，切回 v2 恢复
     };
   });
 }
