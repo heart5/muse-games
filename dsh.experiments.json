@@ -1584,8 +1584,8 @@
       "status": "active",
       "category": "active-research",
       "purpose": "C4 · v3 还贡接入共享策略（2026-12-29）：修复 V3-4 还贡退化为 aiTributeCard 最小合规牌、弱于 v2 三原则/双模式策略的能力点。GD_V3_TRIBUTE_REUSE=1 时仅还贡（tributeTask.kind==='return'）经 L0 decideTributeFor(game,seat,true) → chooseTributeAction → chooseReturn（同队投桃报李/对手拆桥断后），与 v2 同一实现；decideTribute() 与 decide() 的 TRIBUTE 分支同步。进贡（kind==='tribute'）无选择权，语义与默认路径逐字节一致；策略无解仍回退 aiTributeCard。readTiming=module-load（与 GD_V3_L0_POST 同口径），默认 '0' 关，零时钟、无内联牌力字面量。A/B 计划见 reports/c4-tribute-reuse-plan-20261229.md，待 400 对 tier5 v3@v2 镜像 A/B 决策是否采纳。",
-      "report": "reports/c4-tribute-reuse-plan-20261229.md",
-      "conclusion": "计划已落纸，待主控执行 400 对固定种子镜像 A/B（GD_V3_TRIBUTE_REUSE=0 vs 1，v3@v2，tier5）后按治理门禁决定是否改默认开。"
+      "report": "reports/c4-tribute-ab-20261229.md",
+      "conclusion": "中性：集群 400 对 / 800 局固定种子镜像 A/B（v3@v2，tier5，首跑 20261229-022823-d93579fb + 两次 --resume 补齐，50 段覆盖 [0,400) 0 缺口 0 重叠 err=0）：ON 399 : OFF 401 = 49.9%，Wilson CI95 [46.42%, 53.33%]，z=-0.07。未达预注册正向门槛（≥53% 且 CI 下界 >50%），不采纳默认开、维持 GD_V3_TRIBUTE_REUSE=0，生产不部署。详见 reports/c4-tribute-ab-20261229.md。"
     }
   }
 }
