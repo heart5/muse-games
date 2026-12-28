@@ -699,11 +699,113 @@ test('A4 边界护栏：真实对局 passes 恒 0 / buildHistory 丢 pass / deci
   assert.deepEqual(payload.history[0][0], g.history[0].seat);
   assert.equal(payload.played.reduce((n, a) => n + a.length, 0), 1, 'played 同样只累计 play');
 
-  // 3) V3-4：贡还专用口恒 null
+  // 3) V3-4：默认关下贡还专用口恒 null（C4 仅 GD_V3_TRIBUTE_REUSE=1 才开放还贡）
   assert.equal(decideTribute(g, g.currentSeat), null);
   assert.equal(decideTribute(mkGame({ phase: PHASE.TRIBUTE, tributeTask: { from: 0 } }), 0), null);
 
   // 4) V3-5：风格轴与 MCTS profile 对 RL 主路径无效（单一真源断言）
   assert.equal(V3_CAPABILITIES.styleKnobsConsumed, false);
   assert.equal(V3_CAPABILITIES.mctsProfileConsumed, false);
+});
+
+// ── 11. C4 · GD_V3_TRIBUTE_REUSE（2026-12-29 新增，默认关；=1 仅还贡接共享策略）──
+// readTiming=module-load（与 GD_V3_L0_POST 同口径），故在子进程中以不同 env 启动真实
+// v3 模块：覆盖 decideTribute() 与 decide() 的 TRIBUTE 分支两条贡还路径，并验证默认关
+// 逐字节等价、还贡复用 v2 共享策略、进贡语义不变、零时钟确定性。
+const C4_PROBE_SCRIPT = `
+  import { createGame, submitTribute, aiTributeCard } from './game.js';
+  import { chooseTributeAction } from './tribute.js';
+  import { decide, decideTribute } from './engines/v3.js';
+  import { decideTribute as v2DecideTribute } from './engines/v2.js';
+  const out = { tribute: null, returns: [] };
+  for (let seed = 0; seed < 120 && out.returns.length < 5; seed++) {
+    const players = [0, 1, 2, 3].map((seat) => ({ seat, isAI: true }));
+    const g = createGame({ seed, level: '2', dealerSeat: 0, players,
+      lastResult: { ranks: { 0: 1, 1: 2, 2: 3, 3: 4 } } });
+    if (!g.tributeTask || g.tributeTask.kind !== 'tribute' || g.tributeTask.from !== 3) continue;
+    const tribute = {
+      decideTribute: decideTribute(g, 3),
+      decide: decide(g, 3, 5, {}),
+      ai: aiTributeCard(g, 3),
+    };
+    if (!submitTribute(g, 3, tribute.ai.id).ok) continue;
+    const rt = g.tributeTask;
+    if (!rt || rt.kind !== 'return') continue;
+    const seat = rt.from;
+    const shared = chooseTributeAction(g, seat);
+    const fallback = aiTributeCard(g, seat);
+    const v2 = v2DecideTribute(g, seat);
+    const rec = {
+      seed,
+      decideTribute: decideTribute(g, seat),
+      decide: decide(g, seat, 5, {}),
+      shared,
+      fallback,
+      v2,
+      submitStrategyOk: shared && shared.card ? submitTribute(g, seat, shared.card.id).ok : null,
+    };
+    if (!out.tribute) out.tribute = tribute;
+    out.returns.push(rec);
+  }
+  console.log(JSON.stringify(out));
+`;
+
+function runC4Probe(flagValue) {
+  const env = { ...process.env };
+  if (flagValue === undefined) delete env.GD_V3_TRIBUTE_REUSE;
+  else env.GD_V3_TRIBUTE_REUSE = flagValue;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', C4_PROBE_SCRIPT], {
+    cwd: GUANDAN_DIR,
+    env,
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout.trim());
+}
+
+test('C4 默认关 / =0：decideTribute 恒 null，decide() TRIBUTE 分支逐字节等价内置兜底', () => {
+  const unset = runC4Probe(undefined);
+  const off = runC4Probe('0');
+  assert.equal(unset.returns.length, 5, '探针覆盖 5 个真实还贡局面');
+  assert.equal(JSON.stringify(unset), JSON.stringify(off), '未设 env 与 =0 逐字节一致');
+  const t = off.tribute;
+  assert.equal(t.decideTribute, null, '进贡阶段 decideTribute 恒 null');
+  assert.deepEqual(t.decide, {
+    action: 'tribute', card: t.ai,
+    reason: '进贡强制交最大牌（v3 不接贡还策略）', v3Fallback: 'tribute',
+  }, '进贡 decide() 与旧路径逐字节一致');
+  for (const r of off.returns) {
+    assert.equal(r.decideTribute, null, `还贡 seed=${r.seed} decideTribute 恒 null`);
+    assert.deepEqual(r.decide, {
+      action: 'tribute', card: r.fallback,
+      reason: '进贡强制交最大牌（v3 不接贡还策略）', v3Fallback: 'tribute',
+    }, `还贡 seed=${r.seed} decide() 逐字节等于内置最小合规牌兜底`);
+  }
+});
+
+test('C4 GD_V3_TRIBUTE_REUSE=1：仅还贡复用共享策略，选牌与 v2 一致且合法；进贡语义不变', () => {
+  const off = runC4Probe('0');
+  const on = runC4Probe('1');
+  // 进贡仍强制最大牌：两条路径输出逐字节一致
+  assert.deepEqual(on.tribute, off.tribute, '进贡阶段 OFF/ON 逐字节一致');
+  assert.equal(on.tribute.decideTribute, null);
+  assert.equal(on.tribute.decide.card.id, on.tribute.ai.id);
+  for (let i = 0; i < on.returns.length; i++) {
+    const r = on.returns[i];
+    assert.deepEqual(r.decideTribute, r.shared, `还贡 seed=${r.seed} decideTribute 等于共享策略`);
+    assert.deepEqual(r.decide, { action: 'tribute', card: r.shared.card, reason: r.shared.reason },
+      `还贡 seed=${r.seed} decide() 等于共享策略`);
+    assert.deepEqual(r.v2, r.shared, `还贡 seed=${r.seed} 与 v2 共用同一策略结果`);
+    assert.notEqual(r.decide.card.id, r.fallback.id, `还贡 seed=${r.seed} 确有策略差异（非最小合规牌兜底）`);
+    assert.equal(r.submitStrategyOk, true, `还贡 seed=${r.seed} 策略选牌经 submitTribute 合法`);
+    assert.notEqual(r.decide.card.id, off.returns[i].decide.card.id, 'OFF/ON 还贡选牌确有差异');
+  }
+});
+
+test('C4 确定性：同 env 同种子多次子进程运行逐字节一致（零时钟）', () => {
+  const a = runC4Probe('1');
+  const b = runC4Probe('1');
+  const c = runC4Probe('1');
+  assert.equal(JSON.stringify(a), JSON.stringify(b));
+  assert.equal(JSON.stringify(b), JSON.stringify(c));
 });

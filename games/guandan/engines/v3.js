@@ -12,7 +12,8 @@
 //   4. 规则适配（拒绝 guandan-rl 可能打出的本平台非法牌型 → 回退 v2）
 //
 // 关键约束（变更 B 灰度的安全边界）：
-//   - 只处理「出牌阶段」决策；进贡/还贡阶段回退内置 aiTributeCard（不改策略）
+//   - 只处理「出牌阶段」决策；进贡/还贡阶段回退内置 aiTributeCard
+//     （C4 起仅还贡在 GD_V3_TRIBUTE_REUSE=1 时接入共享策略，进贡仍强制最大牌）
 //   - 跟牌场景传 last_move（服务端用 classify_cards 反推 kind/key，零手写映射）
 //   - 规则差异 2（纯百搭对三带二）在本层用 identify() 校验拦截，非法即回退
 //   - HTTP 失败/超时一律回退 v2（兜底，绝不因网络问题让 AI 卡死或出错）
@@ -21,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { RANKS, SUITS } from '../rules.js';
 import { identify, canBeat } from '../identify.js';
 import { PHASE, aiTributeCard } from '../game.js';
+import { decideTributeFor } from '../tribute.js';
 import { decide as v2Decide } from './v2.js';
 import { V3_CAPABILITIES } from '../capabilities.js';
 import { enumeratePlays } from '../foundation/enumeration.js';
@@ -355,6 +357,22 @@ function resolveV3L0Post(env = process.env) {
 export { resolveV3L0Post };
 const V3_L0_POST = resolveV3L0Post();
 
+// ── C4 · v3 还贡接入共享策略（2026-12-29，默认关；GD_V3_TRIBUTE_REUSE=1 开）──
+// 复用 L0 共享贡还入口 decideTributeFor(game, seat, true) → chooseTributeAction →
+// chooseReturn（三原则/双模式：同队投桃报李 / 对手拆桥断后），与 v2 同一实现，
+// 不复制策略、不内联牌力字面量、零时钟。
+// 范围严格限定为「还贡」（tributeTask.kind==='return'）：
+//   - 进贡（kind==='tribute'）无选择权，decideTributeFor 恒返回 null，
+//     由 aiTributeCard / 内置规则强制交最大牌，语义与默认路径完全一致；
+//   - 策略无解时仍回退 aiTributeCard 兜底，不死锁；
+//   - readTiming=module-load（与 GD_V3_L0_POST 同口径，A/B 在进程启动前设 env）；
+//   - flag 关（默认/未设或 '0'）时两条贡还路径逐字节等价旧路径。
+function resolveV3TributeReuse(env = process.env) {
+  return env.GD_V3_TRIBUTE_REUSE === '1';
+}
+export { resolveV3TributeReuse };
+const V3_TRIBUTE_REUSE = resolveV3TributeReuse();
+
 function isBombPlay(play) {
   // L0 identify() 的炸弹牌型：type='bomb'（含同花顺 isFlush=true，label 为中文）。
   const info = play && play.info;
@@ -397,8 +415,12 @@ export function postprocessL0(game, seat, mv) {
 
 // ── 统一决策接口 ──────────────────────────────────────────────────────────
 export function decide(game, seat, tier = 2, styleKnobs) {
-  // 1) 进贡/还贡阶段：不接 guandan-rl，回退内置（与 v1 行为一致，策略不变）
+  // 1) 进贡/还贡阶段：不接 guandan-rl；C4 flag 开时还贡复用共享策略，其余仍回退内置
   if (game.phase === PHASE.TRIBUTE && game.tributeTask && game.tributeTask.from === seat) {
+    if (V3_TRIBUTE_REUSE) {
+      const r = decideTributeFor(game, seat, true);
+      if (r && r.card) return { action: 'tribute', card: r.card, reason: r.reason };
+    }
     const card = aiTributeCard(game, seat);
     if (card) return { action: 'tribute', card, reason: '进贡强制交最大牌（v3 不接贡还策略）', v3Fallback: 'tribute' };
   }
@@ -441,9 +463,10 @@ export function decide(game, seat, tier = 2, styleKnobs) {
   return withFallback(v2Decide(game, seat, tier, styleKnobs), 'transport');
 }
 
-// 贡还阶段专用口：v3 不接策略，返回 null → ws.js 走内置 aiTributeCard
+// 贡还阶段专用口：默认关返回 null → ws.js / arena_core.mjs 走内置 aiTributeCard；
+// GD_V3_TRIBUTE_REUSE=1 时仅还贡复用共享策略（进贡恒 null，由规则强制交最大牌）。
 export function decideTribute(game, seat) {
-  return null;
+  return V3_TRIBUTE_REUSE ? decideTributeFor(game, seat, true) : null;
 }
 
 // ── 纯函数测试出口（A3 · 零行为变化）──────────────────────────────────
