@@ -290,8 +290,12 @@ function buildPlayed(game) {
 function sanitizeMove(game, seat, move) {
   if (!move || !Array.isArray(move) || move.length < 3) return null;
   const [kind, key, cards] = move;
-  // kind=0 是 pass（过牌），合法
-  if (kind === 0) return { action: 'pass' };
+  // kind=0 是 pass（过牌）：与 game.js:195-199 对齐，领出方不能过
+  //（game.lastPlay 不存在或 lastPlaySeat === seat 即领出；否则 play() 会报错）
+  if (kind === 0) {
+    if (!game.lastPlay || game.lastPlaySeat === seat) return null;
+    return { action: 'pass' };
+  }
   if (!Array.isArray(cards) || cards.length === 0) return null;
 
   const hand = game.hands[seat] || [];
@@ -314,7 +318,13 @@ function sanitizeMove(game, seat, move) {
     // 上一手 info 缺失（异常）→ 用本平台 identify 补算，保证 canBeat 仍生效
     try { prevInfo = identify(game.lastPlay.cards, game.level); } catch { prevInfo = null; }
   }
-  if (prevInfo && !canBeat(info, prevInfo)) return null; // 压不过 → 回退
+  if (prevInfo && !canBeat(info, prevInfo)) {
+    // 歧义牌型（如 88 99 + 2 百搭 = 三连对 / 钢板）：复用 game.js:222-229 的
+    // 候选恢复逻辑，按能压过上一手的候选成立；无候选才回退。
+    const alt = (info.alts || []).find((a) => canBeat(a, prevInfo));
+    if (alt) return { action: 'play', cards: myCards, info: alt };
+    return null; // 压不过 → 回退
+  }
 
   return { action: 'play', cards: myCards, info };
 }

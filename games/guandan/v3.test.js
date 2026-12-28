@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 
 import { buildDeck, RANKS, SUITS } from './rules.js';
-import { PHASE } from './game.js';
+import { PHASE, createGame, play } from './game.js';
+import { identify, canBeat } from './identify.js';
 import {
   V3_PROFILE, meta, cardToType, typeToCards, gameToPayload, sanitizeMove, postprocessL0,
   resolveV3Config, decide, decideTribute,
@@ -78,8 +79,8 @@ test('gameToPayload：card_type 往返还原为原牌 id（10 = 2*4+2，头尾�
 });
 
 // ── 2. sanitizeMove 非法/回退路径（mock，不连 Python）───────────────────
-test('sanitizeMove：pass 合法；畸形/空牌/找不回的牌 → null（触发 v2 回退）', () => {
-  const g = mkGame();
+test('sanitizeMove：跟牌 pass 合法；畸形/空牌/找不回的牌 → null（触发 v2 回退）', () => {
+  const g = mkGame({ lastPlay: { cards: [baseHands[1][0]], info: { type: 'single', power: 3 } }, lastPlaySeat: 1 });
   assert.deepEqual(sanitizeMove(g, 0, [0, 0, []]), { action: 'pass' });
   assert.equal(sanitizeMove(g, 0, null), null);
   assert.equal(sanitizeMove(g, 0, [1, 0]), null);              // 长度 < 3
@@ -124,7 +125,7 @@ test('回退路径：gateway 不可用时 decide 逐字节等于直接调 v2（l
 test('回退路径：非法/压不过的动作 sanitizeMove 返回 null，由 decide 层回退 v2', () => {
   const g = mkGame();
   assert.equal(sanitizeMove(g, 0, [1, 0, [999]]), null);              // 编码找不回 → 回退
-  assert.deepEqual(sanitizeMove(g, 0, [0, 0, [1, 2, 3]]), { action: 'pass' }); // kind=0 恒 pass
+  assert.equal(sanitizeMove(g, 0, [0, 0, [1, 2, 3]]), null); // 领出 pass 被拒（对齐 game.js:197）
   // 贡还阶段：v3 专用口返回 null，decide 返回 tribute（不接 RL）
   const tg = mkGame({ phase: PHASE.TRIBUTE, tributeTask: { from: 0 } });
   assert.equal(decide(tg, 0, 2, {})?.action, 'tribute');
@@ -167,6 +168,8 @@ async function runFallbackProbe() {
         if (!srv.listening) return;
         const mode = readFileSync(CTRL, 'utf8').trim();
         const move = mode === 'sanitize' ? [1, 0, [999]] : [0, 0, []];
+        // 健康路径给合法跟牌 pass（领出不能过，对齐 game.js:197）
+        const game = { lastPlay: { cards: [{}], info: { type: 'single', power: 14 } }, lastPlaySeat: 1, hands: [[], [], [], []] };
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ move }));
       });
@@ -194,7 +197,7 @@ async function runFallbackProbe() {
     process.env.GD_DECIDE_PORT = port;
     const { decide, fuse } = await import(${V3} + '?port=' + port);
     const out = {};
-    out.healthy = decide(mkGame(), 0, 2, {});
+    out.healthy = decide(mkGame({ lastPlay: { cards: [{}], info: { type: 'single', power: 14 } }, lastPlaySeat: 1 }), 0, 2, {});
     writeFileSync(ctrl, 'sanitize', 'utf8');
     out.sanitize = decide(mkGame({ hands: [[one], [], [], []], lastPlay: null }), 0, 2, {});
     out.sanitizeFuseFailures = fuse.failures;
@@ -609,4 +612,98 @@ test('P1/P2 识别 type=bomb（中文在 label）', () => {
   assert.equal(lines[1].action, 'play');
   assert.equal(lines[1].v3L0Post, 'no-lead-bomb');
   assert.equal(lines[1].info.type, 'single');
+});
+
+// ── 10. A3 防御回归 + A4 v3 已知边界机器护栏（2026-12-29）──────────────────
+// 固化 optimization-roadmap-20261228.md 的 V3-1~V3-6 边界：正常路径零行为变化，
+// 仅补齐 game.js 已有的领出 pass 禁用与歧义牌型候选恢复。
+test('A3 回归：领出 pass 被拒；跟牌 pass 正常；正常等价出牌逐字节不变', () => {
+  const g = mkGame();
+  const first = g.hands[0][0];
+  const t = cardToType(first, g.level);
+  // 领出（lastPlay 为 null）与自领出（lastPlaySeat === seat）均不可过
+  assert.equal(sanitizeMove(g, 0, [0, 0, []]), null, '无上一手 → 领出不能过');
+  assert.equal(sanitizeMove({ ...g, lastPlay: { cards: [first], info: { type: 'single', power: 3 } }, lastPlaySeat: 0 }, 0, [0, 0, []]), null,
+    'lastPlaySeat === seat → 领出不能过');
+  // 他人领牌时可以过（返回对象与旧版一致）
+  const gFollow = mkGame({
+    lastPlay: { cards: [baseHands[1][0]], info: { type: 'single', power: 3 } },
+    lastPlaySeat: 1,
+  });
+  assert.deepEqual(sanitizeMove(gFollow, 0, [0, 0, []]), { action: 'pass' }, '跟牌 pass 完全一致');
+  // 正常等价出牌：返回 action/cards/info 与旧版逐字段一致
+  const mv = sanitizeMove(g, 0, [1, 0, [t]]);
+  assert.equal(mv.action, 'play');
+  assert.deepEqual(mv.cards.map((c) => c.id), [first.id]);
+  assert.deepEqual(mv.info, identify(g.hands[0].slice(0, 1), g.level));
+  // 已被 game.js:197 的 play() 拒绝的同一领出 pass，与 sanitizeMove 判定一致
+  const real = createGame({ seed: 42, level: '2', players: [0, 1, 2, 3].map((seat) => ({ seat, isAI: true })) });
+  assert.equal(play(real, real.currentSeat, null, 'pass').ok, false, 'game.js 领出 pass 同样拒绝');
+});
+
+test('A3 回归：歧义牌型 88 99 + 2 百搭经 info.alts 恢复为可压钢板', () => {
+  const c = (id, rank, suit) => ({ id, rank, suit, isJoker: false });
+  const wild = (id) => ({ id, rank: '2', suit: '♥', isJoker: false });
+  const amb = [
+    c('♠8_0', '8', '♠'), c('♣8_0', '8', '♣'),
+    c('♦9_0', '9', '♦'), c('♠9_0', '9', '♠'),
+    wild('♥2_0'), wild('♥2_1'),
+  ];
+  const prev = [
+    c('♠3_0', '3', '♠'), c('♣3_0', '3', '♣'), c('♦3_0', '3', '♦'),
+    c('♥4_0', '4', '♥'), c('♠4_0', '4', '♠'), c('♣4_0', '4', '♣'),
+  ];
+  const prevInfo = identify(prev, '2');
+  const g = mkGame({
+    hands: [amb, prev, [], []],
+    lastPlay: { seat: 1, cards: prev, info: prevInfo },
+    lastPlaySeat: 1,
+  });
+  const main = identify(amb, '2');
+  assert.equal(main.type, 'consecutive_pairs');
+  assert.equal(canBeat(main, prevInfo), false, '主牌型压不过钢板');
+  const mv = sanitizeMove(g, 0, [1, 0, amb.map((x) => cardToType(x, '2'))]);
+  assert.ok(mv, '歧义候选恢复成功，不回退 v2');
+  assert.equal(mv.action, 'play');
+  assert.equal(mv.info.type, 'plate', 'info 替换为可压制的钢板候选');
+  assert.equal(mv.info.power, 9);
+  assert.deepEqual(mv.cards.map((x) => x.id), amb.map((x) => x.id));
+  // 与 game.js:222-229 的判定一致：按恢复后的 info 真能落盘
+  assert.equal(play(g, 0, mv.cards, 'play').ok, true);
+  assert.equal(g.lastPlay.info.type, 'plate');
+  // 压不过且无候选时仍返回 null（旧行为不变）
+  const gNoAlt = mkGame({
+    hands: [amb, prev, [], []],
+    lastPlay: { seat: 1, cards: prev, info: { ...prevInfo, type: 'plate', power: 13 } },
+    lastPlaySeat: 1,
+  });
+  assert.equal(sanitizeMove(gNoAlt, 0, [1, 0, amb.map((x) => cardToType(x, '2'))]), null);
+});
+
+test('A4 边界护栏：真实对局 passes 恒 0 / buildHistory 丢 pass / decideTribute null / 能力声明 false', () => {
+  // 1) V3-1：game.js 的 pass 分支不递增 passCount（v3.test.js:360 的 passCount:3 是人造值）
+  const g = createGame({ seed: 42, level: '2', players: [0, 1, 2, 3].map((seat) => ({ seat, isAI: true })) });
+  assert.equal(play(g, g.currentSeat, [g.hands[g.currentSeat][0]], 'play').ok, true);
+  let realPasses = 0;
+  for (let i = 0; i < 3; i++) {
+    if (play(g, g.currentSeat, null, 'pass').ok) realPasses++;
+  }
+  assert.equal(realPasses, 3, '真实发生 3 次 pass');
+  assert.equal(g.passCount, 0, 'game.js 从不递增 passCount');
+  assert.equal(gameToPayload(g, g.currentSeat).passes, 0, 'gameToPayload 产出 passes:0');
+
+  // 2) V3-2：buildHistory 只留 play 条目（history 含 1 play + 3 pass）
+  assert.deepEqual(g.history.map((h) => h.action), ['play', 'pass', 'pass', 'pass']);
+  const payload = gameToPayload(g, g.currentSeat);
+  assert.equal(payload.history.length, 1, 'history 丢弃全部 pass');
+  assert.deepEqual(payload.history[0][0], g.history[0].seat);
+  assert.equal(payload.played.reduce((n, a) => n + a.length, 0), 1, 'played 同样只累计 play');
+
+  // 3) V3-4：贡还专用口恒 null
+  assert.equal(decideTribute(g, g.currentSeat), null);
+  assert.equal(decideTribute(mkGame({ phase: PHASE.TRIBUTE, tributeTask: { from: 0 } }), 0), null);
+
+  // 4) V3-5：风格轴与 MCTS profile 对 RL 主路径无效（单一真源断言）
+  assert.equal(V3_CAPABILITIES.styleKnobsConsumed, false);
+  assert.equal(V3_CAPABILITIES.mctsProfileConsumed, false);
 });
