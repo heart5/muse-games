@@ -9,7 +9,7 @@
 //
 // 检查项：
 //   1. schema / 公共字段 / 枚举合法 / id 与 key 一致 / flag 唯一
-//   2. 覆盖治理权威清单 39 个独立 flag（含 GD_V2_C1~C4 计 4 条 + P1-stageC 的 GD_EG_MAX4；
+//   2. 覆盖治理权威清单 42 个独立 flag（含 GD_V2_C1~C4 计 4 条 + P1-stageC 的 GD_EG_MAX4；
 //      2026-12-16 补 GD_ENDGAME_SUIT_KEY / GD_MCTS_PASS_SAME_WORLD / GD_MCTS_FIXED_BUDGET
 //      及 profile sweep 注入钩子 GD_MCTS_PROFILE_V1 / GD_MCTS_PROFILE_V2）
 //   3. status=retired 的项在 games/platform 生产源码中不得有 process.env[flag] 分支
@@ -46,8 +46,8 @@ try {
 
 // 治理实验开关权威清单（口径统一，2026-12-15 治理收尾）：
 // - §11.3 原表为 2026-12-08 扫描的 20 组（C1~C4 合并成 1 组行），随阶段推进持续增补；
-// - 本数组 = 治理清单（含历次新增/退役登记项，C1~C4 独立计 4 个 flag）+ EG_MAX4：现 39 个独立 flag；
-// - 账本 dsh.experiments.json 共 44 条（33 active + 11 retired），其中 5 个为清单外补充登记
+// - 本数组 = 治理清单（含历次新增/退役登记项，C1~C4 独立计 4 个 flag）+ EG_MAX4：现 42 个独立 flag（2026-12-28 补 GD_V3_FUSE/GD_V3_L0_POST）；
+// - 账本 dsh.experiments.json 共 47 条（36 active + 11 retired），其中 5 个为清单外补充登记
 //   （GD_V2_WORLDS/GD_STYLE_ROLLOUT/GD_MCTS_BLOCK_AT/GD_V2_YIELD_V2/GD_MCTS_TRIBUTE_PINS，NOTE 提示）。
 // 数字口径以本数组与账本实测为准，不再沿用旧自述的「20 组/22 flag/23 组/25 flag」。
 const AUTHORITATIVE_FLAGS = [
@@ -86,6 +86,10 @@ const AUTHORITATIVE_FLAGS = [
   // 2026-12-17 A4 配套：v3 决策服务故障熔断器（默认开，计数式零时钟；=0 回到每次硬试 6s
   // 的旧行为逐字节等价；只统计传输层失败，规则性回退不算；见 reports/v3-a4-bridge-fuse-1217.md）
   'GD_V3_FUSE',
+  // 2026-12-28 C1：v3 纳管 B3 L0 候选复评（P0 一把走完 / P1 不炸队友 / P2 禁领出炸弹空放）。
+  // 400 对 tier5 镜像 A/B 89.75% 采纳后默认开（=0 显式关闭回到逐字节等价旧路径）；
+  // 见 reports/c1-l0-post-ab-20261228.md。
+  'GD_V3_L0_POST',
 ];
 
 // 已知「非实验」生产 env（部署/运维配置，不属治理实验开关，不进账本）：

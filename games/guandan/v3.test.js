@@ -9,7 +9,7 @@ import assert from 'node:assert';
 import { buildDeck, RANKS, SUITS } from './rules.js';
 import { PHASE } from './game.js';
 import {
-  V3_PROFILE, meta, cardToType, typeToCards, gameToPayload, sanitizeMove,
+  V3_PROFILE, meta, cardToType, typeToCards, gameToPayload, sanitizeMove, postprocessL0,
   resolveV3Config, decide, decideTribute,
 } from './engines/v3.js';
 import { V1_MCTS_PROFILE } from './engines/v1/decision.js';
@@ -522,4 +522,91 @@ test('回退动作语义不变：v3Fallback 仅附加观测键，其余字段与
   assert.equal(v3Fallback, 'payload');
   assert.deepEqual(rest, v2, '去掉观测键后与 v2 逐字节一致');
   fuseReset();
+});
+
+// ── 9. C1 · GD_V3_L0_POST（2026-12-28 采纳后默认开；=0 逐字节等价旧路径）──────
+test('GD_V3_L0_POST=0：postprocessL0 逐字节返回原动作', () => {
+  const script = `
+    import { postprocessL0 } from ${JSON.stringify(new URL('./engines/v3.js', import.meta.url).href)};
+    import { PHASE } from './game.js';
+    const c = (id, rank, suit) => ({ id, rank, suit, isJoker: false });
+    const a = c('♠4_0','4','♠'), b = c('♣4_0','4','♣');
+    const g = {
+      seed: 1, level: '2', hands: [[a, b], [c('♠3_0','3','♠')], [c('♣3_0','3','♣')], [c('♥3_0','3','♥')]],
+      history: [], lastPlay: null, lastPlaySeat: null, currentSeat: 0, phase: PHASE.PLAYING,
+    };
+    const mv = { action: 'play', cards: [a, b], info: { type: 'pair' } };
+    console.log(JSON.stringify(postprocessL0(g, 0, mv) === mv));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    env: { ...process.env, GD_V3_L0_POST: '0' }, encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), 'true');
+});
+
+test('默认（未设 GD_V3_L0_POST）即生效；P0 一把走完直接出；队友快走领牌时不抢', () => {
+  const script = `
+    import { postprocessL0 } from ${JSON.stringify(new URL('./engines/v3.js', import.meta.url).href)};
+    import { PHASE } from './game.js';
+    const c = (id, rank, suit) => ({ id, rank, suit, isJoker: false });
+    const a = c('♠4_0','4','♠'), b = c('♣4_0','4','♣');
+    const g = {
+      seed: 1, level: '2', hands: [[a, b], [c('♠3_0','3','♠')], [c('♣3_0','3','♣')], [c('♥3_0','3','♥')]],
+      history: [], lastPlay: null, lastPlaySeat: null, currentSeat: 0, phase: PHASE.PLAYING,
+    };
+    // 一把走完（对子 4）→ 放行
+    const mv1 = { action: 'play', cards: [a, b], info: { type: 'pair' } };
+    console.log(JSON.stringify(postprocessL0(g, 0, mv1)));
+    // 队友 seat2 剩 1 张且领牌 → 不抢，pass
+    const many = [c('♠5_0','5','♠'), c('♠6_0','6','♠'), c('♠7_0','7','♠'), c('♠8_0','8','♠')];
+    const g2 = { ...g, hands: [[a, b], many, [c('♣3_0','3','♣')], many.slice()],
+      lastPlay: { seat: 2, cards: [c('♣3_0','3','♣')], info: { type: 'single' } }, lastPlaySeat: 2 };
+    console.log(JSON.stringify(postprocessL0(g2, 0, mv1)));
+  `;
+  const env = { ...process.env };
+  delete env.GD_V3_L0_POST;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    env, encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines[0].action, 'play');
+  assert.equal(lines[1].action, 'pass');
+  assert.equal(lines[1].v3L0Post, 'yield-finish');
+});
+
+test('P1/P2 识别 type=bomb（中文在 label）', () => {
+  const script = `
+    import { postprocessL0 } from ${JSON.stringify(new URL('./engines/v3.js', import.meta.url).href)};
+    import { PHASE } from './game.js';
+    const c = (id, rank, suit) => ({ id, rank, suit, isJoker: false });
+    const a = c('♠4_0','4','♠'), b = c('♣4_0','4','♣'), x = c('♦4_0','4','♦'), y = c('♥4_0','4','♥');
+    const bomb = { action: 'play', cards: [a, b, x, y], info: { type: 'bomb', bombLevel: 3, label: '4张炸弹', power: 4 } };
+    // P1：队友出牌且对手不临门 → 不炸队友
+    const g1 = {
+      seed: 1, level: '2', hands: [[a, b, x, y, c('♠9_0','9','♠')],
+        [c('♠3_0','3','♠'), c('♣3_0','3','♣'), c('♦3_0','3','♦'), c('♥3_0','3','♥')],
+        [c('♣5_0','5','♣')], [c('♠6_0','6','♠'), c('♣6_0','6','♣'), c('♦6_0','6','♦'), c('♥6_0','6','♥')]],
+      history: [], lastPlay: { seat: 2, cards: [c('♣5_0','5','♣')], info: { type: 'single' } }, lastPlaySeat: 2,
+      currentSeat: 0, phase: PHASE.PLAYING,
+    };
+    console.log(JSON.stringify(postprocessL0(g1, 0, bomb)));
+    // P2：领出炸弹且手有余牌 → 改非炸弹领出
+    const g2 = { ...g1, lastPlay: null, lastPlaySeat: null };
+    console.log(JSON.stringify(postprocessL0(g2, 0, bomb)));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    env: { ...process.env, GD_V3_L0_POST: '1' }, encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines[0].action, 'pass');
+  assert.equal(lines[0].v3L0Post, 'yield-bomb');
+  assert.equal(lines[1].action, 'play');
+  assert.equal(lines[1].v3L0Post, 'no-lead-bomb');
+  assert.equal(lines[1].info.type, 'single');
 });

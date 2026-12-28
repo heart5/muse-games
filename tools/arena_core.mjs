@@ -25,7 +25,7 @@ import {
  * @param tiers 四个座位的档位 [0,1,2,3]
  * @param engine 引擎 id（v1/v2）
  */
-export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines = false, styleTeam = null) {
+export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines = false, styleTeam = null, diag = null) {
   // styleTeam（L1-4 单旋钮 A/B）：{ even: styleKnobs|null, odd: styleKnobs|null }
   //   —— 按座位把风格旋钮覆盖集传给 decide/decideWith 的第 5 参。
   //   省略时**完全不传**，行为与改动前逐字节一致（默认零副作用）。
@@ -89,6 +89,14 @@ export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines
       mv = engine === 'v1'
         ? decide(game, seat, tier, sk)
         : decideWith(engine, game, seat, tier, sk);
+    }
+    // A1 纯观测（2026-12-28）：记录 v3 回退原因分布，不进任何决策分支。
+    // 仅当调用方显式传入 diag 对象时才累计，默认零开销、零行为变化。
+    if (diag && mv && mv.v3Fallback) {
+      diag.v3Fallback = diag.v3Fallback || {};
+      const r = mv.v3Fallback;
+      diag.v3Fallback[r] = (diag.v3Fallback[r] || 0) + 1;
+      diag.v3FallbackTotal = (diag.v3FallbackTotal || 0) + 1;
     }
     const res = play(game, seat, mv.cards, mv.action);
     if (!res.ok) return { err: `seat=${seat} ${mv.action} ${res.error}` };

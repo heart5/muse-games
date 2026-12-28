@@ -50,7 +50,7 @@ DSH_CLUSTER_LAN=0 GD_DECIDE_HOST=<HCX公网主机> node $DSH \
 |---|---|---|
 | 空对照先行 | `--engine-a == --engine-b` 的空对照胜率 ~50%（落在 50%±5 以内，与 400 对噪声一致），且镜像两局逐字节一致 | 铁律 7；`reports/v3-ab-final-1215.md` 空对照口径 |
 | 正式强度 | A 胜率 ≥ 53%，且 Wilson 95% CI 下界 > 50% | 4xx 对统计纪律（铁律 2）、验收阈值 |
-| 归属自检 | `attrAeven.rate + attrAodd.rate ≈ 1`（`attributionCheck.ok == true`，A@B/B@A 互补） | 铁律 9、`eval_core.complementCheck` |
+| 归属自检 | 同档/空对照：`attrAeven.rate + attrAodd.rate ≈ 1`（`attributionCheck.ok`）；强引擎差 A/B：两臂都是 A 方胜率、应各自趋近 1，改判对称 `|attrAeven - attrAodd| ≤ 0.08`（如 12-28 C1 为 0.9125/0.8825，差 0.0300，sum=1.795 属预期，不是失败） | 铁律 9、`eval_core.complementCheck`；12-28 C1 实测修订 |
 | 确定性 | `determinism.ok == true`（同 seed 连跑两次 winner/steps/history/手牌/结果逐字节一致） | 铁律 11 升级、`tools/check_determinism.mjs` 同口径；建议同时附 `node tools/check_determinism.mjs` 证据 |
 | 完整性 | `games == expectedGames`、`errs == 0`，退出码 0 | 防掉线节点残缺数据 |
 | 分流处置 | 默认逐字节等价的结构性修复无需新 A/B（须附逐字节等价证据，铁律 15）；P-1 共享层行为改动必须过本 400 对中性 A/B 才可上线 | 铁律 15 |

@@ -23,6 +23,8 @@ import { identify, canBeat } from '../identify.js';
 import { PHASE, aiTributeCard } from '../game.js';
 import { decide as v2Decide } from './v2.js';
 import { V3_CAPABILITIES } from '../capabilities.js';
+import { enumeratePlays } from '../foundation/enumeration.js';
+import { shouldYieldToPartner } from './shared/decision_base.js';
 
 export const id = 'v3';
 export const name = '潜渊 Abyss';
@@ -328,6 +330,61 @@ function withFallback(mv, reason, extra) {
   return { ...mv, v3Fallback: reason, ...(extra || {}) };
 }
 
+// ── C1 · B3 L0 候选复评（2026-12-28 采纳后默认开，GD_V3_L0_POST=0 显式关）──
+// 目标：实战复盘中 v3 的致命漏走/抢队友牌权问题（189 例一手可走完却 pass、
+// E1 队友已走完仍压、E4 领出炸弹空放）。复用 L0 客观积木在 sanitizeMove 之后做
+// 三道轻量复评，不改 RL 模型与 HCX Rust，纯计数零时钟（确定性红线）。
+//   P0 一把走完 → 直接出（对手临门时优先；队友已走完/≤3 张时不抢）
+//   P1 绝不炸队友（shouldYieldToPartner）
+//   P2 领出炸弹且手有余牌 → 禁止空放（有非炸弹领出时优先）
+// 2026-12-28 400 对 tier5 镜像 A/B（v3@v2）：89.75%（718:82），CI95[87.45,91.67]
+// → **采纳默认开**（未设 env 即生效）；GD_V3_L0_POST=0 显式关闭回到逐字节等价旧路径。
+function resolveV3L0Post(env = process.env) {
+  return env.GD_V3_L0_POST !== '0';
+}
+export { resolveV3L0Post };
+const V3_L0_POST = resolveV3L0Post();
+
+function isBombPlay(play) {
+  // L0 identify() 的炸弹牌型：type='bomb'（含同花顺 isFlush=true，label 为中文）。
+  const info = play && play.info;
+  return !!info && (info.type === 'bomb' || Number(info.bombLevel) > 0);
+}
+
+export function postprocessL0(game, seat, mv) {
+  if (!mv || !V3_L0_POST || mv.action !== 'play' || !Array.isArray(mv.cards)) return mv;
+  const hand = game.hands[seat] || [];
+  const total = hand.length;
+  if (total === 0) return mv;
+  const partner = (seat + 2) % 4;
+  const partnerLeft = (game.hands[partner] || []).length;
+  const oppMin = Math.min((game.hands[(seat + 1) % 4] || []).length,
+                          (game.hands[(seat + 3) % 4] || []).length);
+
+  // P0：一把走完的牌直接出；但若队友已走完或≤3张且正在领牌，不抢队友牌权。
+  // 仅当自己不是「无对手可拦的稳头游」时才让（对手最少剩牌 > 我手牌数时让队友走更优）。
+  if (mv.cards.length === total) {
+    const lp = game.lastPlay;
+    const partnerLeading = lp && lp.seat === partner;
+    if (!(partnerLeading && partnerLeft <= 3 && oppMin > total)) return mv;
+    return { action: 'pass', v3L0Post: 'yield-finish' };
+  }
+
+  // P1：绝不炸队友（复用 L0 共享让权规则，防御 E1 队友已走完仍压）
+  const y = shouldYieldToPartner(game, seat, mv.cards);
+  if (y.pass && isBombPlay(mv)) return { action: 'pass', v3L0Post: 'yield-bomb' };
+
+  // P2：领出炸弹且手有余牌（空放，E4）→ 改选非炸弹领出
+  const isLead = !game.lastPlay || game.lastPlaySeat === seat;
+  if (isLead && mv.cards.length < total && isBombPlay(mv)) {
+    let plays;
+    try { plays = enumeratePlays(hand, game.level, null); } catch { return mv; }
+    const alt = plays.find((p) => !isBombPlay(p) && p.cards && p.cards.length < total);
+    if (alt) return { action: 'play', cards: alt.cards, info: alt.info, v3L0Post: 'no-lead-bomb' };
+  }
+  return mv;
+}
+
 // ── 统一决策接口 ──────────────────────────────────────────────────────────
 export function decide(game, seat, tier = 2, styleKnobs) {
   // 1) 进贡/还贡阶段：不接 guandan-rl，回退内置（与 v1 行为一致，策略不变）
@@ -365,7 +422,7 @@ export function decide(game, seat, tier = 2, styleKnobs) {
 
   if (result && result.move) {
     const mv = sanitizeMove(game, seat, result.move);
-    if (mv) return mv; // 合法动作（play/pass）
+    if (mv) return postprocessL0(game, seat, mv); // 合法动作（play/pass）+ C1 可选复评
     // 非法动作（规则差异 2 等）→ 回退 v2
     return withFallback(v2Decide(game, seat, tier, styleKnobs), 'sanitize');
   }

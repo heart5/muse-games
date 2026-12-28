@@ -84,11 +84,11 @@ function signature(r) {
 }
 
 // 跑一局：engine 字符串按 arena_core 约定 "A@B"，swap 决定是否翻转归属。
-function playOne(seed, engA, engB, swap, tiers) {
+function playOne(seed, engA, engB, swap, tiers, diag = null) {
   const eng = engA === engB ? engA : (swap ? `${engB}@${engA}` : `${engA}@${engB}`);
   // 同引擎时传单引擎 id（arena_core 直接走 decideWith），避免引擎字符串差异；
   // 但 A 归属判定仍需 swap 翻转（见下 aWon）。
-  const r = runGame(seed, tiers, eng, null, false);
+  const r = runGame(seed, tiers, eng, null, false, null, diag);
   const w = r.game?.result?.winnerSeat;
   const valid = !!(r.game && !r.err && w !== undefined && w !== null);
   const aWon = valid && (winnerIsEven(w) === !swap);
@@ -97,6 +97,7 @@ function playOne(seed, engA, engB, swap, tiers) {
 
 const t0 = Date.now();
 const tiers = [TIER, TIER, TIER, TIER];
+const diag = { v3Fallback: {}, v3FallbackTotal: 0, gamesWithFallback: 0 }; // A1：纯观测
 let pairs = 0, games = 0, aWin = 0, bWin = 0, errs = 0;
 let evenAWin = 0, evenAGames = 0, oddAWin = 0, oddAGames = 0;
 let controlMatches = 0, controlPairs = 0;
@@ -108,7 +109,9 @@ for (let i = 0; i < COUNT; i++) {
   const legs = MIRROR ? [baseSwap, !baseSwap] : [baseSwap];
   let firstSig = null;
   for (const swap of legs) {
-    const one = playOne(seed, ENGINE_A, ENGINE_B, swap, tiers);
+    const beforeFallback = diag.v3FallbackTotal;
+    const one = playOne(seed, ENGINE_A, ENGINE_B, swap, tiers, diag);
+    if (diag.v3FallbackTotal > beforeFallback) diag.gamesWithFallback++;
     games++;
     if (!one.valid) { errs++; continue; }
     pairs++;
@@ -182,6 +185,14 @@ const out = {
   },
   gdDecideHost: process.env.GD_DECIDE_HOST || '127.0.0.1',
   gdV3History: process.env.GD_V3_HISTORY ?? 'default-on',
+  gdV3Fuse: process.env.GD_V3_FUSE ?? 'default-on',
+  gdFinishGuard: process.env.GD_FINISH_GUARD ?? 'default-on',
+  // A1 纯观测：v3 回退原因计数与失效率。transport/fuse 高占比 = 7101 不可达，
+  // 本分片属 v2@v2 伪对照，必须从有效样本中剔除（见 reports/optimization-roadmap-20261228.md D1）。
+  v3Fallback: diag.v3Fallback || {},
+  v3FallbackTotal: diag.v3FallbackTotal || 0,
+  gamesWithFallback: diag.gamesWithFallback || 0,
+  gamesWithFallbackRate: games ? Number((diag.gamesWithFallback / games).toFixed(4)) : 0,
   codeHash: 'arena_core+eval_core',
   seconds: Number(((Date.now() - t0) / 1000).toFixed(2)),
   generatedAt: new Date().toISOString(),
