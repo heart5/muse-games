@@ -494,7 +494,8 @@
         "url": "http://{{host}}:7101/health",
         "fromEnv": "GD_DECIDE_HOST",
         "expectCode": 200,
-        "timeoutMs": 5000
+        "timeoutMs": 5000,
+        "portEnv": "GD_DECIDE_PORT"
       },
       "minEligibleNodes": 3
     }
