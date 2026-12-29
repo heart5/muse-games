@@ -7,6 +7,7 @@ import { sendCode, verifyCode, validEmail, isDevMode } from './email.js';
 import { SECRET, makeSessionId, recordSession } from './auth.js';
 import { logLogin } from './device.js';
 import { validateNickname, validateUsername } from './validation.js';
+import { recordActivity } from './activity.js';
 
 const router = express.Router();
 
@@ -27,6 +28,10 @@ router.post('/send-code', async (req, res) => {
   const out = { ok: true, devMode: isDevMode() };
   // 开发模式把验证码回给前端，方便没有 SMTP 时也能测通全流程
   if (isDevMode() && r.devCode) out.devCode = r.devCode;
+  recordActivity('email_code_send', {
+    detail: { purpose },
+    req,
+  });
   res.json(out);
 });
 
@@ -62,6 +67,14 @@ router.post('/register', async (req, res) => {
     .prepare('INSERT INTO users (username, password_hash, nickname, email) VALUES (?,?,?,?)')
     .run(uname, hash, finalNickname, addr);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+  recordActivity('user_register', {
+    actorType: 'user',
+    actorId: user.id,
+    targetType: 'user',
+    targetId: String(user.id),
+    detail: { method: 'email' },
+    req,
+  });
   res.json(issueToken(user, req, 'email_register'));
 });
 
@@ -72,11 +85,31 @@ router.post('/login', async (req, res) => {
   if (!addr) return res.status(400).json({ error: '邮箱格式不正确' });
 
   const v = await verifyCode(addr, 'login', code);
-  if (!v.ok) return res.status(400).json({ error: v.error });
+  if (!v.ok) {
+    recordActivity('login_failed', {
+      detail: { method: 'email', reason: 'bad_code' },
+      req,
+    });
+    return res.status(400).json({ error: v.error });
+  }
 
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(addr);
-  if (!user) return res.status(404).json({ error: '该邮箱尚未注册' });
-  if (Number(user.banned) === 1) return res.status(403).json({ error: '账号已被封禁，请联系管理员' });
+  if (!user) {
+    recordActivity('login_failed', {
+      detail: { method: 'email', reason: 'no_user' },
+      req,
+    });
+    return res.status(404).json({ error: '该邮箱尚未注册' });
+  }
+  if (Number(user.banned) === 1) {
+    recordActivity('login_banned', {
+      actorType: 'user',
+      actorId: user.id,
+      detail: { method: 'email', reason: 'banned' },
+      req,
+    });
+    return res.status(403).json({ error: '账号已被封禁，请联系管理员' });
+  }
   db.prepare("UPDATE users SET last_login = datetime('now') WHERE id = ?").run(user.id);
   res.json(issueToken(user, req, 'email'));
 });
@@ -94,7 +127,15 @@ router.post('/bind', async (req, res) => {
   try { payload = jwt.verify(token, SECRET); } catch { return res.status(401).json({ error: '登录已过期' }); }
 
   const v = await verifyCode(addr, 'bind', code);
-  if (!v.ok) return res.status(400).json({ error: v.error });
+  if (!v.ok) {
+    recordActivity('email_code_verify_failed', {
+      actorType: 'user',
+      actorId: payload.uid,
+      detail: { purpose: 'bind', reason: v.reason },
+      req,
+    });
+    return res.status(400).json({ error: v.error });
+  }
 
   const owner = db.prepare('SELECT id FROM users WHERE email = ?').get(addr);
   if (owner && Number(owner.id) !== Number(payload.uid)) {
@@ -102,6 +143,12 @@ router.post('/bind', async (req, res) => {
   }
   db.prepare('UPDATE users SET email = ? WHERE id = ?').run(addr, payload.uid);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.uid);
+  recordActivity('email_bind', {
+    actorType: 'user',
+    actorId: payload.uid,
+    detail: { method: 'email-auth' },
+    req,
+  });
   res.json({ ok: true, email: user.email });
 });
 
@@ -114,7 +161,13 @@ router.post('/reset-password', async (req, res) => {
     return res.status(400).json({ error: '新密码至少 6 位' });
   }
   const v = await verifyCode(addr, 'reset', code);
-  if (!v.ok) return res.status(400).json({ error: v.error });
+  if (!v.ok) {
+    recordActivity('email_code_verify_failed', {
+      detail: { purpose: 'reset', reason: v.reason },
+      req,
+    });
+    return res.status(400).json({ error: v.error });
+  }
 
   const user = db.prepare('SELECT id FROM users WHERE email = ?').get(addr);
   if (!user) return res.status(404).json({ error: '该邮箱尚未注册' });
@@ -122,6 +175,14 @@ router.post('/reset-password', async (req, res) => {
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, user.id);
   // 改密码后踢掉所有会话（包括可能正在进行的登录）
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+  recordActivity('password_reset', {
+    actorType: 'user',
+    actorId: user.id,
+    targetType: 'user',
+    targetId: String(user.id),
+    detail: { method: 'email' },
+    req,
+  });
   res.json({ ok: true });
 });
 

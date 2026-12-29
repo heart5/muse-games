@@ -6,6 +6,7 @@ import { requireAuth } from './auth.js';
 import { verifyCode } from './email.js';
 import { validateNickname } from './validation.js';
 import { ECON } from './economy.js';
+import { recordActivity } from './activity.js';
 
 const router = express.Router();
 
@@ -61,8 +62,15 @@ router.get('/me/economy', requireAuth, (req, res) => {
 router.patch('/me/nickname', requireAuth, (req, res) => {
   const check = validateNickname(req.body?.nickname);
   if (!check.ok) return res.status(400).json({ error: check.error });
+  const beforeRow = db.prepare('SELECT nickname FROM users WHERE id = ?').get(req.uid);
+  const before = beforeRow ? beforeRow.nickname : null;
   db.prepare('UPDATE users SET nickname = ? WHERE id = ?').run(check.value, req.uid);
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.uid);
+  recordActivity('nickname_change', {
+    actorId: req.uid,
+    detail: { before, after: row?.nickname ?? null },
+    req,
+  });
   res.json({ ok: true, user: publicUser(row) });
 });
 
@@ -73,8 +81,15 @@ router.patch('/me/avatar', requireAuth, (req, res) => {
   if (!Number.isInteger(n) || n < 0 || n >= AVATARS.length) {
     return res.status(400).json({ error: '头像编号无效' });
   }
+  const beforeRow = db.prepare('SELECT avatar FROM users WHERE id = ?').get(req.uid);
+  const before = beforeRow?.avatar ?? '0';
   db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(String(n), req.uid);
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.uid);
+  recordActivity('avatar_change', {
+    actorId: req.uid,
+    detail: { before, after: row?.avatar ?? '0' },
+    req,
+  });
   res.json({ ok: true, user: publicUser(row) });
 });
 
@@ -87,17 +102,32 @@ router.patch('/me/password', requireAuth, async (req, res) => {
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.uid);
   if (!row) return res.status(404).json({ error: '用户不存在' });
   const ok = await bcrypt.compare(String(oldPassword || ''), row.password_hash);
-  if (!ok) return res.status(401).json({ error: '原密码不正确' });
+  if (!ok) {
+    recordActivity('login_failed', {
+      actorId: req.uid,
+      detail: { reason: 'bad_old_password' },
+      req,
+    });
+    return res.status(401).json({ error: '原密码不正确' });
+  }
 
   const hash = await bcrypt.hash(String(newPassword), 10);
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, req.uid);
   // 只保留当前会话，其他设备全部失效（改密码的常见预期）
   const cur = req.sessionId;
+  let kickedSessions = 0;
   if (cur) {
+    kickedSessions = Number(db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND id != ?').get(req.uid, cur)?.n) || 0;
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(req.uid, cur);
   } else {
+    kickedSessions = Number(db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(req.uid)?.n) || 0;
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(req.uid);
   }
+  recordActivity('password_change', {
+    actorId: req.uid,
+    detail: { kicked_sessions: kickedSessions },
+    req,
+  });
   res.json({ ok: true });
 });
 
@@ -109,13 +139,25 @@ router.post('/me/email', requireAuth, async (req, res) => {
     return res.status(400).json({ error: '邮箱格式不正确' });
   }
   const v = await verifyCode(addr, 'bind', code);
-  if (!v.ok) return res.status(400).json({ error: v.error });
+  if (!v.ok) {
+    recordActivity('email_code_verify_failed', {
+      actorId: req.uid,
+      detail: { purpose: 'bind', reason: v.reason },
+      req,
+    });
+    return res.status(400).json({ error: v.error });
+  }
   const owner = db.prepare('SELECT id FROM users WHERE email = ?').get(addr);
   if (owner && Number(owner.id) !== Number(req.uid)) {
     return res.status(409).json({ error: '该邮箱已绑定其他账号' });
   }
   db.prepare('UPDATE users SET email = ? WHERE id = ?').run(addr, req.uid);
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.uid);
+  recordActivity('email_bind', {
+    actorId: req.uid,
+    detail: { method: 'account' },
+    req,
+  });
   res.json({ ok: true, user: publicUser(row) });
 });
 
@@ -255,6 +297,11 @@ router.delete('/me/sessions/:id', requireAuth, (req, res) => {
   if (!row) return res.status(404).json({ error: '设备不存在' });
   if (sid === req.sessionId) return res.status(400).json({ error: '不能踢掉当前设备' });
   db.prepare('DELETE FROM sessions WHERE id = ?').run(sid);
+  recordActivity('session_kick', {
+    actorId: req.uid,
+    detail: { device: row.device },
+    req,
+  });
   res.json({ ok: true });
 });
 
@@ -280,6 +327,11 @@ router.delete('/me', requireAuth, async (req, res) => {
   };
   if (typeof tx === 'function') tx(run);
   else run();
+  recordActivity('account_delete', {
+    actorId: req.uid,
+    detail: { username: row.username },
+    req,
+  });
   res.json({ ok: true });
 });
 

@@ -192,6 +192,22 @@ CREATE TABLE IF NOT EXISTS announcement (
   updated_by INTEGER NOT NULL,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS activity_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  actor_type TEXT NOT NULL,      -- 'user' | 'admin' | 'anon' | 'system'
+  actor_id INTEGER,              -- uid，匿名/系统为 null
+  action TEXT NOT NULL,          -- snake_case，见 §3
+  target_type TEXT NOT NULL,     -- 'user' | 'room' | 'match' | 'session' | 'system'
+  target_id TEXT,                -- 字符串化内部 id / room id / match id
+  detail TEXT,                   -- JSON 字符串，≤500 字符，敏感键过滤
+  ip TEXT,
+  did TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_activity_ts ON activity_log(ts);
+CREATE INDEX IF NOT EXISTS idx_activity_action_ts ON activity_log(action, ts);
+CREATE INDEX IF NOT EXISTS idx_activity_actor ON activity_log(actor_id, ts);
 `);
 // 迁移：老库补列（必须放在建表之后）
 try {

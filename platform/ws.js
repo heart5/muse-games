@@ -12,6 +12,7 @@ import { captureSuggestion, captureHumanAction, cancelCapture } from './style_ca
 import { snapshotDecisionContext, packDecisionContext } from '../games/guandan/decision_context.js';
 import { performance } from 'node:perf_hooks';
 import db from './db.js';
+import { recordActivity } from './activity.js';
 
 const lobby = new Lobby();
 // userId -> Set(ws)
@@ -394,6 +395,13 @@ function handleMessage(ws, msg) {
         send(ws, { type: 'room_created', roomId: room.id });
         sendRoom(room, ws.userId);
         broadcastRoomList();
+        recordActivity('room_create', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'room',
+          targetId: room.id,
+          detail: { level: room.level, aiTier: room.aiTier, aiEngine: room.engine },
+        });
         break;
       }
 
@@ -416,6 +424,19 @@ function handleMessage(ws, msg) {
             sendRoom(room, uid);
           }
           broadcastRoomList();
+          recordActivity('room_settings_change', {
+            actorType: 'user',
+            actorId: ws.userId,
+            targetType: 'room',
+            targetId: room.id,
+            detail: {
+              roomId: room.id,
+              aiTier: res.aiTier,
+              aiEngine: res.aiEngine,
+              aiStyle: res.aiStyle,
+              aiStyleOnTimeout: !!res.aiStyleOnTimeout,
+            },
+          });
         }
         send(ws, {
           type: 'room_settings_updated',
@@ -447,6 +468,13 @@ function handleMessage(ws, msg) {
           mySeat = res.seat;
           broadcast(room, { type: 'room_update' });
           broadcastRoomList();
+          recordActivity('room_join', {
+            actorType: 'user',
+            actorId: ws.userId,
+            targetType: 'room',
+            targetId: room.id,
+            detail: { roomId: room.id, seat: mySeat, switched: true },
+          });
         }
         if (mySeat >= 0) {
           room.seats[mySeat].connected = true;
@@ -483,6 +511,13 @@ function handleMessage(ws, msg) {
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
         broadcast(room, { type: 'room_update' });
         broadcastRoomList();
+        recordActivity('room_join', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'room',
+          targetId: room.id,
+          detail: { roomId: room.id, seat: res.seat, switched: false },
+        });
         break;
       }
 
@@ -496,6 +531,13 @@ function handleMessage(ws, msg) {
         endWatchers(room.id, 'dissolved');
         lobby.remove(room.id);
         broadcastRoomList();
+        recordActivity('room_dissolve', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'room',
+          targetId: room.id,
+          detail: { roomId: room.id },
+        });
         return;
       }
       case 'leave_room': {
@@ -515,6 +557,13 @@ function handleMessage(ws, msg) {
           broadcast(room, { type: 'room_update' }, others);
         }
         broadcastRoomList();
+        recordActivity('room_leave', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'room',
+          targetId: room.id,
+          detail: { roomId: room.id, suspended: !!res?.suspended },
+        });
         break;
       }
 
@@ -535,6 +584,13 @@ function handleMessage(ws, msg) {
         }
         broadcast(room, { type: 'room_update' });
         broadcastRoomList();
+        recordActivity('room_kick', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'room',
+          targetId: room.id,
+          detail: { targetUserId: Number(msg.targetUserId) },
+        });
         break;
       }
 
@@ -548,6 +604,13 @@ function handleMessage(ws, msg) {
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
         broadcast(room, { type: 'room_update' });
         broadcastRoomList();
+        recordActivity('room_transfer_host', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'room',
+          targetId: room.id,
+          detail: { newHostId: Number(msg.targetUserId) },
+        });
         break;
       }
 
@@ -569,6 +632,13 @@ function handleMessage(ws, msg) {
         broadcastRoomList();
         scheduleAI(room);
         scheduleTributeAI(room);
+        recordActivity('match_start', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'match',
+          targetId: room.matchId ? String(room.matchId) : null,
+          detail: { roomId: room.id, matchId: room.matchId, roundNo: room.roundNo, kind: 'start' },
+        });
         break;
       }
 
@@ -581,6 +651,13 @@ function handleMessage(ws, msg) {
         if (!res.ok) return send(ws, { type: 'error', message: res.error });
         broadcast(room, { type: 'suspended', data: room.publicState() });
         broadcastRoomList();
+        recordActivity('room_suspend', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'room',
+          targetId: room.id,
+          detail: { roomId: room.id },
+        });
         return;
       }
       case 'resume_room': {
@@ -594,6 +671,13 @@ function handleMessage(ws, msg) {
         // 恢复后立刻续上 AI 的回合（含进贡阶段）
         scheduleAI(room);
         scheduleTributeAI(room);
+        recordActivity('room_resume', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'room',
+          targetId: room.id,
+          detail: { roomId: room.id },
+        });
         return;
       }
       case 'restart_match': {
@@ -616,6 +700,13 @@ function handleMessage(ws, msg) {
         broadcastRoomList();
         scheduleAI(room);
         scheduleTributeAI(room);
+        recordActivity('match_start', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'match',
+          targetId: room.matchId ? String(room.matchId) : null,
+          detail: { roomId: room.id, matchId: room.matchId, roundNo: room.roundNo, kind: 'restart' },
+        });
         break;
       }
 
@@ -638,6 +729,13 @@ function handleMessage(ws, msg) {
         broadcastRoomList();
         scheduleAI(room);
         scheduleTributeAI(room);
+        recordActivity('match_start', {
+          actorType: 'user',
+          actorId: ws.userId,
+          targetType: 'match',
+          targetId: room.matchId ? String(room.matchId) : null,
+          detail: { roomId: room.id, matchId: room.matchId, roundNo: room.roundNo, kind: 'next' },
+        });
         break;
       }
 
@@ -1281,10 +1379,22 @@ export function recordMatch(room) {
     insPlayer.run(matchId, seatIdx, N(p.userId), N(p.style), N(p.aiTier), N(p.name) || '未知', rank === 1 ? 1 : 0, N(rank));
     if (p.userId && rank) humanEntries.push({ userId: p.userId, rank: Number(rank) });
   }
+  recordActivity('match_finish', {
+    actorId: null,
+    actorType: 'system',
+    targetType: 'match',
+    targetId: String(matchId),
+    detail: { roomId: room.id, roundNo: room.roundNo, finishedAt: endedAt, humanCount: humanEntries.length },
+  });
   // 3C-1b：酒令分押注结算（幂等：recordMatch 开头已对已结算局短路，这里不会重复扣）
   if (humanEntries.length) {
     try {
       room.jiulingSettle = settleJiuling(humanEntries);
+      recordActivity('jiuling_settle', {
+        actorType: 'system',
+        actorId: null,
+        detail: { players: humanEntries.length },
+      });
     } catch (e) {
       console.error('[settleJiuling error]', e.message);
     }
@@ -1335,14 +1445,25 @@ export function recordMatch(room) {
 
   // 整场（场次）结算：只在这一场打完（过 A 通关）时把 final_scores 落库。
   // 没打完的场次保持 ended_at=NULL，之后续场继续累加到同一行。
+  let sessionEnded = false;
   if (room.sessionId && room.passed) {
     try {
       db.prepare(
         'UPDATE match_sessions SET ended_at=?, passed=1, final_scores=? WHERE id=?'
       ).run(endedAt, JSON.stringify(room.matchScores || []), room.sessionId);
+      sessionEnded = true;
     } catch (e) {
       console.error('[recordMatch session update error]', e.message);
     }
+  }
+  if (sessionEnded || g?.result?.passed) {
+    recordActivity('session_pass', {
+      actorType: 'system',
+      actorId: null,
+      targetType: 'session',
+      targetId: room.sessionId ? String(room.sessionId) : null,
+      detail: { roomId: room.id, sessionId: room.sessionId ?? null },
+    });
   }
 }
 

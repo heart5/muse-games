@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>贵酱掼蛋 · 管理后台</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="stylesheet" href="/style.css?v=1797948642194">
-<link rel="stylesheet" href="/admin.css?v=1797948642194">
+<link rel="stylesheet" href="/style.css?v=1798536619320">
+<link rel="stylesheet" href="/admin.css?v=1798536619320">
 </head>
 <body class="admin-body">
 <div id="admin-app">
@@ -38,32 +38,74 @@
       <button class="ad-tab" data-panel="logins">登录</button>
       <button class="ad-tab" data-panel="devices">设备</button>
       <button class="ad-tab" data-panel="rooms">房间</button>
+      <button class="ad-tab" data-panel="activity">动态</button>
       <button class="ad-tab" data-panel="announce">公告</button>
       <button class="ad-tab" data-panel="audit">日志</button>
     </nav>
     <main class="ad-content">
       <section id="ad-panel-overview" class="ad-panel active">
+        <div class="ad-bar ad-toolbar">
+          <label class="ad-check"><input type="checkbox" id="ad-overview-auto"> 自动刷新(30s)</label>
+          <button id="ad-overview-refresh" class="ghost">刷新概览</button>
+          <span id="ad-overview-updated" class="ad-updated"></span>
+        </div>
         <div class="ad-metrics" id="ad-metrics"></div>
         <h3 class="ad-h3">近 30 天趋势</h3>
+        <div class="ad-legend" id="ad-chart-legend">
+          <span><i class="b1"></i>新增账号</span><span><i class="b2"></i>活跃账号</span><span><i class="b3"></i>活跃设备</span>
+        </div>
         <div id="ad-chart" class="ad-chart"></div>
+        <h3 class="ad-h3">对局概览</h3>
+        <div id="ad-match-metrics" class="ad-subgrid"></div>
+        <h3 class="ad-h3">核心漏斗</h3>
+        <div id="ad-funnel"></div>
       </section>
       <section id="ad-panel-players" class="ad-panel">
-        <label class="ad-check"><input type="checkbox" id="ad-show-test"> 显示测试号</label>
+        <div class="ad-bar">
+          <label class="ad-check"><input type="checkbox" id="ad-show-test"> 显示测试号</label>
+          <label class="ad-check"><input type="checkbox" id="ad-players-auto"> 自动刷新(30s)</label>
+        </div>
         <div class="ad-bar"><input id="ad-search" placeholder="搜索用户名 / 昵称 / id"><button id="ad-search-btn" class="ghost">搜索</button></div>
+        <div class="ad-meta-line"><span id="ad-players-count"></span><span id="ad-players-updated" class="ad-updated"></span></div>
         <div id="ad-players" class="ad-list"></div>
+        <div class="ad-more"><button id="ad-players-more" class="ghost">加载更多</button></div>
       </section>
       <section id="ad-panel-logins" class="ad-panel">
         <div class="ad-bar"><input id="ad-login-q" placeholder="搜索 uid / 设备 / IP / 浏览器"><button id="ad-login-search" class="ghost">搜索</button><label class="ad-check"><input type="checkbox" id="ad-login-all"> 含测试号</label></div>
+        <div class="ad-meta-line"><span id="ad-logins-count"></span></div>
         <div id="ad-logins" class="ad-list"></div>
-        <div class="ad-bar"><button id="ad-login-more" class="ghost">加载更多</button></div>
+        <div class="ad-more"><button id="ad-login-more" class="ghost">加载更多</button></div>
       </section>
       <section id="ad-panel-devices" class="ad-panel">
         <div class="ad-bar"><input id="ad-device-q" placeholder="搜索设备 / 浏览器 / 昵称"><button id="ad-device-search" class="ghost">搜索</button></div>
+        <div class="ad-meta-line"><span id="ad-devices-count"></span></div>
         <div id="ad-devices" class="ad-list"></div>
+        <div class="ad-more"><button id="ad-device-more" class="ghost">加载更多</button></div>
       </section>
       <section id="ad-panel-rooms" class="ad-panel">
-        <button id="ad-rooms-refresh" class="ghost">刷新房间</button>
+        <div class="ad-bar ad-toolbar">
+          <button id="ad-rooms-refresh" class="ghost">刷新房间</button>
+          <label class="ad-check"><input type="checkbox" id="ad-rooms-auto"> 自动刷新(30s)</label>
+          <span id="ad-rooms-updated" class="ad-updated"></span>
+        </div>
+        <div class="ad-meta-line"><span id="ad-rooms-count"></span></div>
         <div id="ad-rooms" class="ad-list"></div>
+      </section>
+      <section id="ad-panel-activity" class="ad-panel">
+        <div class="ad-bar">
+          <select id="ad-act-category" aria-label="动态分类"><option value="">全部分类</option><option value="account">账号</option><option value="room">房间</option><option value="match">对局</option><option value="system">系统</option></select>
+          <select id="ad-act-action" aria-label="动态动作"><option value="">全部动作</option></select>
+          <select id="ad-act-range" aria-label="时间范围"><option value="">全部时间</option><option value="today">今天</option><option value="d7">近7天</option></select>
+          <input id="ad-act-q" placeholder="搜索昵称 / 动作 / 目标 / 详情">
+        </div>
+        <div class="ad-bar ad-toolbar">
+          <button id="ad-act-refresh" class="ghost">刷新动态</button>
+          <label class="ad-check"><input type="checkbox" id="ad-activity-auto"> 自动刷新(30s)</label>
+          <span id="ad-act-updated" class="ad-updated"></span>
+        </div>
+        <div class="ad-meta-line"><span id="ad-act-count"></span></div>
+        <div id="ad-activities" class="ad-list"></div>
+        <div class="ad-more"><button id="ad-activity-more" class="ghost">加载更多</button></div>
       </section>
       <section id="ad-panel-announce" class="ad-panel">
         <p class="ad-note">大厅公告，所有玩家可见。</p>
@@ -72,8 +114,19 @@
         <p id="ad-announce-msg" class="ad-msg"></p>
       </section>
       <section id="ad-panel-audit" class="ad-panel">
-        <button id="ad-audit-refresh" class="ghost">刷新日志</button>
+        <div class="ad-bar">
+          <select id="ad-audit-action" aria-label="日志动作"><option value="">全部动作</option></select>
+          <select id="ad-audit-range" aria-label="时间范围"><option value="">全部时间</option><option value="today">今天</option><option value="d7">近7天</option></select>
+          <input id="ad-audit-q" placeholder="搜索管理员 / 目标 / 详情">
+        </div>
+        <div class="ad-bar ad-toolbar">
+          <button id="ad-audit-refresh" class="ghost">刷新日志</button>
+          <label class="ad-check"><input type="checkbox" id="ad-audit-auto"> 自动刷新(30s)</label>
+          <span id="ad-audit-updated" class="ad-updated"></span>
+        </div>
+        <div class="ad-meta-line"><span id="ad-audit-count"></span></div>
         <div id="ad-audit" class="ad-list"></div>
+        <div class="ad-more"><button id="ad-audit-more" class="ghost">加载更多</button></div>
       </section>
     </main>
   </section>
@@ -90,6 +143,6 @@
   </div>
   <div id="ad-toast" class="ad-toast"></div>
 </div>
-<script src="/admin.js?v=1797948642194"></script>
+<script src="/admin.js?v=1798536619320"></script>
 </body>
 </html>

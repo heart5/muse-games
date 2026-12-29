@@ -4,6 +4,7 @@ import { DEFAULT_ENGINE } from '../games/guandan/engines/index.js';
 import db from './db.js';
 import { snapshotRoom, restoreRoom } from './suspend.js';
 import { scoreDeltas } from '../games/guandan/scoring.js';
+import { recordActivity } from './activity.js';
 
 // ── 房间默认风格（业务默认值）────────────────────────────────────────
 // DEFAULT_ROOM_STYLE = 「用户没选过风格时，房间用哪个风格」——这是一个**业务选择**，
@@ -667,11 +668,21 @@ export function auditOrphanMatches({ dryRun = true, olderThanMs = 10 * 60e3 } = 
   const ids = stale.map((r) => Number(r.id));
   let closed = 0;
   if (!dryRun && ids.length) {
-    for (const id of ids) {
+    for (const row of stale) {
+      const id = Number(row.id);
       try {
         const info = db.prepare('UPDATE matches SET ended_at=? WHERE id=? AND ended_at IS NULL')
           .run(new Date().toISOString(), id);
         closed += Number(info.changes) || 0;
+        if (Number(info.changes)) {
+          recordActivity('orphan_match_cleanup', {
+            actorType: 'system',
+            actorId: null,
+            targetType: 'match',
+            targetId: String(id),
+            detail: { roomId: row.room_id ? String(row.room_id) : null },
+          });
+        }
       } catch (e) {
         console.error(`[lobby] 收尾孤儿对局 ${id} 失败`, e.message);
       }
@@ -872,6 +883,13 @@ export class Lobby {
       if (why) {
         this.remove(id);
         removed.push({ id, why });
+        recordActivity('room_sweep', {
+          actorType: 'system',
+          actorId: null,
+          targetType: 'room',
+          targetId: id,
+          detail: { roomId: id, why },
+        });
       }
     }
     if (removed.length) {

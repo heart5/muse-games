@@ -5,6 +5,7 @@ import db from './db.js';
 import { validateNickname, validateUsername } from './validation.js';
 import { dailyLoginReward, getJiuling } from './economy.js';
 import { logLogin } from './device.js';
+import { recordActivity } from './activity.js';
 
 const router = express.Router();
 
@@ -169,6 +170,14 @@ router.post('/guest', async (req, res) => {
   recordSession(user.id, sid, req);
   logLogin(req, user.id, 'guest');
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
+  recordActivity('guest_create', {
+    actorType: 'user',
+    actorId: user.id,
+    targetType: 'user',
+    targetId: String(user.id),
+    detail: { username: user.username, is_guest: 1 },
+    req,
+  });
   res.json({ token, user: grant(user.id, user) });
 });
 
@@ -232,6 +241,14 @@ router.post('/claim', requireAuth, async (req, res) => {
   recordSession(user.id, sid, req);
   logLogin(req, user.id, 'claim');
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
+  recordActivity('guest_claim', {
+    actorType: 'user',
+    actorId: user.id,
+    targetType: 'user',
+    targetId: String(user.id),
+    detail: { username: user.username, nickname: user.nickname },
+    req,
+  });
   res.json({ token, user: grant(user.id, user) });
 });
 
@@ -263,6 +280,14 @@ router.post('/register', async (req, res) => {
   recordSession(user.id, sid, req);
   logLogin(req, user.id, 'register');
   const token = jwt.sign({ uid: user.id, username: user.username, sid }, SECRET, { expiresIn: '30d' });
+  recordActivity('user_register', {
+    actorType: 'user',
+    actorId: user.id,
+    targetType: 'user',
+    targetId: String(user.id),
+    detail: { username: user.username, is_guest: 0 },
+    req,
+  });
   res.json({ token, user: grant(user.id, user) });
 });
 
@@ -270,10 +295,33 @@ router.post('/register', async (req, res) => {
 router.post('/login', async (req, res) => {
   const { username, password } = req.body || {};
   const row = db.prepare('SELECT * FROM users WHERE username = ?').get(username || '');
-  if (!row) return res.status(401).json({ error: '用户名或密码错误' });
-  if (Number(row.banned) === 1) return res.status(403).json({ error: '账号已被封禁，请联系管理员' });
+  if (!row) {
+    recordActivity('login_failed', {
+      actorId: null,
+      detail: { reason: 'no_user', username: username || '' },
+      req,
+    });
+    return res.status(401).json({ error: '用户名或密码错误' });
+  }
+  if (Number(row.banned) === 1) {
+    recordActivity('login_banned', {
+      actorType: 'user',
+      actorId: row.id,
+      detail: { reason: 'banned' },
+      req,
+    });
+    return res.status(403).json({ error: '账号已被封禁，请联系管理员' });
+  }
   const ok = await bcrypt.compare(password || '', row.password_hash);
-  if (!ok) return res.status(401).json({ error: '用户名或密码错误' });
+  if (!ok) {
+    recordActivity('login_failed', {
+      actorType: 'user',
+      actorId: row.id,
+      detail: { reason: 'bad_password', username: row.username },
+      req,
+    });
+    return res.status(401).json({ error: '用户名或密码错误' });
+  }
 
   db.prepare("UPDATE users SET last_login = datetime('now') WHERE id = ?").run(row.id);
   const sid = makeSessionId();

@@ -14,6 +14,7 @@ import { getEngine, listEngines } from '../games/guandan/index.js';
 import { fuseSnapshot as v3FuseSnapshot } from '../games/guandan/engines/v3.js';
 import { scoreDeltas } from '../games/guandan/scoring.js';
 import db from './db.js';
+import { recordActivity } from './activity.js';
 
 // 生产环境安全启动校验：secret 缺失/默认值/过短时立即退出（dev/test 不受影响）
 assertProdSecret();
@@ -107,17 +108,33 @@ app.get('/api/rankings', (req, res) => {
   res.json({ rankings: rows });
 });
 
-// 最小埋点上报：只收白名单事件（当前仅 app_launch），uid 从 token 取不信前端，
-// ts 用服务端时间（防客户端时钟漂移），单条 INSERT。失败静默返回 ok，绝不打断前端流程。
-app.post('/api/events', requireAuth, (req, res) => {
+// 埋点上报：只收白名单事件（当前仅 app_launch），匿名也可上报（靠 muse_did 设备维）。
+// 带合法 Bearer token 时解析 uid 写 events 表保持兼容，且无论登录与否都写 activity_log。
+// ts 用服务端时间（防客户端时钟漂移）。失败静默返回 ok，绝不打断前端流程。
+app.post('/api/events', (req, res) => {
   try {
     const allowed = new Set(['app_launch']);
     const event = typeof req.body?.event === 'string' ? req.body.event : '';
     if (!allowed.has(event)) return res.json({ ok: true });  // 非白名单：静默丢弃，不报错给前端
+    const auth = String(req.headers.authorization || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
+    const payload = token ? verifyToken(token) : null;
+    const uid = payload?.uid != null && Number.isInteger(Number(payload.uid)) && Number(payload.uid) > 0
+      ? Number(payload.uid)
+      : null;
     const ver = typeof req.body?.ver === 'string' ? req.body.ver.slice(0, 40) : null;
     const channel = typeof req.body?.channel === 'string' ? req.body.channel.slice(0, 40) : 'organic';
-    db.prepare('INSERT INTO events(uid, event, ts, ver, channel, did) VALUES(?, ?, ?, ?, ?, ?)')
-      .run(req.uid, event, Date.now(), ver, channel, req.did || null);
+    if (uid) {
+      db.prepare('INSERT INTO events(uid, event, ts, ver, channel, did) VALUES(?, ?, ?, ?, ?, ?)')
+        .run(uid, event, Date.now(), ver, channel, req.did || null);
+    }
+    recordActivity('app_launch', {
+      actorType: uid ? 'user' : 'anon',
+      actorId: uid,
+      targetType: 'system',
+      detail: { ver, channel },
+      req,
+    });
   } catch {}
   res.json({ ok: true });
 });

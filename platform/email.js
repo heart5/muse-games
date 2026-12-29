@@ -119,12 +119,16 @@ export async function verifyCode(email, purpose, code) {
        ORDER BY id DESC LIMIT 1`
     )
     .get(addr, purpose);
-  if (!row) return { ok: false, error: '验证码不存在或已使用' };
+  if (!row) {
+    return { ok: false, error: '验证码不存在或已使用', reason: 'not_found' };
+  }
   if (Number(row.expires_at) < Date.now()) {
-    return { ok: false, error: '验证码已过期' };
+    return { ok: false, error: '验证码已过期', reason: 'expired' };
   }
   const ok = await bcrypt.compare(String(code || ''), row.code_hash);
-  if (!ok) return { ok: false, error: '验证码不正确' };
+  if (!ok) {
+    return { ok: false, error: '验证码不正确', reason: 'wrong' };
+  }
 
   db.prepare('UPDATE email_codes SET used = 1 WHERE id = ?').run(row.id);
   return { ok: true };
