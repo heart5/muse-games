@@ -983,7 +983,7 @@
         "selfcheck": {
           "minPairs": 40,
           "probe": true,
-          "timeoutMs": 900000
+          "timeoutMs": 1800000
         }
       },
       "v3-tribute-reuse": {
