@@ -7,5 +7,5 @@
 - 账本合并审计：50 段（`shard.done`），覆盖 `[0,400)` 全部 400 对，**0 缺口、0 重叠、err=0**。
 - 结果：ON **399 : 401** OFF = **49.9%**，Wilson CI95 **[46.42%, 53.33%]**，z=-0.07（对 50%）。
 - 原判定（**已作废，评估无效**）：「中性。未达预注册正向门槛（≥53% 且 CI 下界 >50%），不采纳默认开，维持 `GD_V3_TRIBUTE_REUSE=0`；生产不部署。」—— 该数字由死开关/两臂同配置产生，不能说明棋力中性。
-- 现行判定：**评估无效、待重测**；维持 `GD_V3_TRIBUTE_REUSE=0`，生产不部署。C4 的口径统一价值（复用 v2 `chooseReturn` 三原则/双模式）已由实现与还贡切片烟测（92/92 命中共享策略、0 违规）验证；棋力收益须按 `reports/c4-tribute-reuse-plan-20261229.md` 重测。
+- 现行判定：**评估无效、已重测**；有效结论见 `reports/c4-tribute-ab-reeval-20261229.md`（真贡还链路 400 对 `v3@v3`：412:388 = 51.5%，中性，维持 `GD_V3_TRIBUTE_REUSE=0`、不部署生产）。
 - 关联：代码 `games/guandan/engines/v3.js`、计划 `reports/c4-tribute-reuse-plan-20261229.md`、账本 `dsh.experiments.json` 条目 `v3-tribute-reuse`、权威清单 43 flag。

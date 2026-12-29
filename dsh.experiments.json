@@ -1587,7 +1587,7 @@
       "category": "active-research",
       "purpose": "C4 · v3 还贡接入共享策略（2026-12-29）：修复 V3-4 还贡退化为 aiTributeCard 最小合规牌、弱于 v2 三原则/双模式策略的能力点。GD_V3_TRIBUTE_REUSE=1 时仅还贡（tributeTask.kind==='return'）经 L0 decideTributeFor(game,seat,true) → chooseTributeAction → chooseReturn（同队投桃报李/对手拆桥断后），与 v2 同一实现；decideTribute() 与 decide() 的 TRIBUTE 分支同步。进贡（kind==='tribute'）无选择权，语义与默认路径逐字节一致；策略无解仍回退 aiTributeCard。readTiming=per-decision（decideTribute() 与 decide() TRIBUTE 分支每次实时读 process.env，配合 arena_core 贡还阶段 setFlag(seat)，mirror-seed 按座位切值有效），默认 '0' 关，零时钟、无内联牌力字面量。A/B 计划见 reports/c4-tribute-reuse-plan-20261229.md，待按 selfcheck + per-decision 重测后决策是否采纳。",
       "report": "reports/c4-tribute-ab-20261229.md",
-      "conclusion": "评估无效、待重测：旧 400 对镜像 A/B（399:401 = 49.9%，见 reports/c4-tribute-ab-20261229.md）因 module-load 模块级常量 + ab_collide 硬覆写 readTiming 构成死开关/两臂同配置，中性结论无评估效力，仅留作反例证据；已改为 per-decision 并恢复账本声明权威，维持 GD_V3_TRIBUTE_REUSE=0，重测计划见 reports/c4-tribute-reuse-plan-20261229.md。"
+      "conclusion": "重测有效、判中性：修复死开关（per-decision）+ 对打台真贡还（tributePhase）+ H6 防线后，400 对 / 800 局固定种子镜像 A/B（v3@v3，tier5，任务 20261229-192333-d45a341a，50 段覆盖 [0,400) 0 缺口 0 重叠 err=0，自检 40 对探针 1729/1691 条、10 对还贡差分 9 对选牌不同）：ON 412 : OFF 388 = 51.5%，Wilson CI95 [48.04%, 54.95%]，未达预注册正向门槛（≥53% 且下界>50%）。维持 GD_V3_TRIBUTE_REUSE=0、不部署生产；旧 399:401=49.9% 结论评估无效仅留反例（reports/c4-tribute-ab-20261229.md），有效结论见 reports/c4-tribute-ab-reeval-20261229.md。"
     }
   }
 }

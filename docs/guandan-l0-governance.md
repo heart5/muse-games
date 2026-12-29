@@ -369,7 +369,7 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | | `GD_MCTS_FIXED_BUDGET` | `'0'`（旧行为逐字节等价） | `engines/shared/mcts.js` | P1-1 墙钟预算破坏确定性修复；400 对中性/inconclusive、默认关不启用（`reports/mcts-time-budget-p1-1216.md`，账本 active） |
 | | `GD_V3_HISTORY` | `'1'`（**默认开**；`=0` 显式关闭回空历史等价） | `engines/v3.js` | v3 潜渊阶段2：`gameToPayload` 追加 history/played/lastPlayer/passes/finished 喂给 RL；400 对 v3@v1 92.3%（369:31，CI[89.6,94.9]）采纳（`reports/v3-stage2-ab-result-1216.md`，账本 active） |
 | | `GD_V3_L0_POST` | `'1'`（**默认开**；`=0` 显式关闭回逐字节等价旧路径） | `engines/v3.js` | C1 · v3 纳管 B3 L0 候选复评（P0 一把走完 / P1 不炸队友 / P2 禁领出炸弹空放）；400 对 v3@v2 89.75%（718:82，CI[87.45,91.67]）采纳（`reports/c1-l0-post-ab-20261228.md`，账本 active） |
-| | `GD_V3_TRIBUTE_REUSE` | `'0'`（**默认关**；`=1` 仅还贡复用共享策略，进贡语义不变） | `engines/v3.js` | C4 · v3 还贡接入共享三原则/双模式策略（`decideTributeFor(...,true)`，与 v2 同一实现；per-decision 读取、零时钟）；旧 400 对镜像 A/B 的 49.9% 中性结论**评估无效**（死开关/两臂同配置，仅作反例证据），维持默认关、待按 `reports/c4-tribute-reuse-plan-20261229.md` 重测（账本 active） |
+| | `GD_V3_TRIBUTE_REUSE` | `'0'`（**默认关**；`=1` 仅还贡复用共享策略，进贡语义不变） | `engines/v3.js` | C4 · v3 还贡接入共享三原则/双模式策略（`decideTributeFor(...,true)`，与 v2 同一实现；per-decision 读取、零时钟）；修死开关与对打台真贡还后，400 对 `v3@v3` 镜像重测 51.5%（412:388，CI95[48.04,54.95]，err=0）判中性，维持默认关、不部署生产，结论 `reports/c4-tribute-ab-reeval-20261229.md`（旧 49.9% 评估无效仅留反例；账本 active） |
 | | `GD_V3_FUSE` | `'1'`（**默认开**；`=0` 显式关闭回每次硬试 6s） | `engines/v3.js` | A4 配套（2026-12-17）：v3 决策服务故障熔断器（连续 2 次传输失败→快速回退 v2，每 10 次半开探测；纯计数零时钟） |
 | **诊断兜底** | `GD_STYLE_DEBUG` | `'0'` | `ai.js:63` | 风格调试日志 |
 | | `GD_EG_NODE_BUDGET` | `6000` | `endgame.js:27` | 残局节点预算覆盖（测试调参） |
