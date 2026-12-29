@@ -1614,8 +1614,8 @@
       "status": "active",
       "category": "active-research",
       "purpose": "E5 · v3 非收官过炸弹抑制（2026-12-29；默认关，未部署生产）。post-C4 真人对局复盘 652 手发现 6/652=0.92%「有非炸可压却甩炸弹」（E5，非收官、对手未临门；参考 reports/realgame-audit-20261229.md §3/§4 P0 候选）。GD_V3_OVERBOMB_SUPPRESS=1 时在 postprocessL0() 现有 P2 之后加 P3：非领出、非一把走完、oppMin>2、isBombPlay(mv) 时枚举 enumeratePlays(hand, level, game.lastPlay.info)，若存在 canBeat 的非炸弹且非一把走完替代即改出该替代（v3L0Post='no-overbomb'）；枚举异常回退原动作。不碰 RL 模型与 HCX Rust、零时钟、不内联牌力字面量；readTiming=per-decision（每次 postprocessL0 实时读 process.env，配合 arena_core 按座位切值的 mirror-seed 真 ON/OFF A/B）。默认 '0'（OFF）逐字节保持既有行为；须用 6 例回放切片 + 400 对 v3@v3 镜像 A/B 验证，不达正向门槛不改默认。",
-      "report": "reports/realgame-audit-20261229.md",
-      "conclusion": "待 A/B 验证：仅完成机制实现与单测，400 对 v3@v3 镜像 A/B 与 6 例回放切片尚未执行；默认 '0' 关、未部署生产，按不擅动生产红线维持现状，达到预注册正向门槛后再议默认与部署。"
+      "report": "reports/e5-overbomb-suppress-ab-20261230.md",
+      "conclusion": "统计中性略负，维持默认 '0' 关、不部署生产：400 对 / 800 局 v3@v3 tier5 真 ON/OFF 镜像 A/B（任务 20261230-012800-e47a5f14，HCX 同 bundle 40 对归属自检通过，50 段覆盖 [0,400) 0 缺口 0 重叠 err=0）：ON 383 : OFF 417 = 47.9%，Wilson CI95 [44.43%,51.34%]，z=-1.20，未达预注册正向门槛（≥53% 且下界>50%）。真实回放切片 7/39 非收官炸弹被替换为非炸（含 4 个已核实 E5 浪费案例）证机制生效，但整体胜率无正向收益（触发率仅 0.92%，且可能放弃同花顺等稳拿牌权炸弹）；保留分支与证据，证据见 reports/e5-overbomb-suppress-ab-20261230.md（计划与切片见 reports/e5-overbomb-suppress-plan-20261229.md）。"
     }
   }
 }
