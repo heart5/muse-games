@@ -966,6 +966,25 @@
           "minPairs": 0,
           "probe": false
         }
+      },
+      "v3-tribute-reuse": {
+        "flag": "GD_V3_TRIBUTE_REUSE",
+        "default": "0",
+        "on": "1",
+        "engine": "v3",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": "5",
+        "arms": {
+          "on": "shared-tribute-strategy",
+          "off": "ai-tribute-card"
+        },
+        "control": false,
+        "selfcheck": {
+          "minPairs": 40,
+          "probe": true,
+          "timeoutMs": 1800000
+        }
       }
     },
     "diagnostic": [
@@ -1091,7 +1110,8 @@
       "GD_V2_TOPGUARD",
       "GD_V2_TOPK",
       "GD_V2_TOPK_UP",
-      "GD_V2_WORLDS"
+      "GD_V2_WORLDS",
+      "GD_V3_TRIBUTE_REUSE"
     ],
     "retiredFlags": [
       "GD_ROLLOUT_MULTI",

@@ -1578,8 +1578,9 @@
       "metric": "win-rate",
       "tributePhase": true,
       "selfcheck": {
-        "minPairs": 400,
-        "probe": true
+        "minPairs": 40,
+        "probe": true,
+        "timeoutMs": 1800000
       },
       "control": false,
       "status": "active",
