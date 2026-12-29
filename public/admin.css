@@ -199,6 +199,11 @@
 .ad-maint-body li { margin: 3px 0; }
 .ad-maint-body blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--gold); background: var(--surface-2); color: var(--muted); }
 .ad-maint-body code, .ad-maint-body pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.ad-maint-body code.inline-code { background: var(--surface-2); padding: 1px 5px; border-radius: 3px; color: var(--gold-light); }
+.ad-maint-body pre { border: 1px solid var(--border); }
+.ad-maint-body table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+.ad-maint-body th, .ad-maint-body td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; }
+.ad-maint-body th { background: var(--surface-2); color: var(--gold); }
 .ad-maint-body code { background: var(--surface-2); padding: 1px 4px; border-radius: 3px; }
 .ad-maint-body pre { background: var(--surface-2); padding: 10px; border-radius: 6px; overflow-x: auto; }
 .ad-maint-body a { color: var(--gold); }

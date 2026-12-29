@@ -635,8 +635,30 @@ router.get('/events', (req, res) => {
 });
 
 // 维护日志只读代理：Joplin 公开分享页禁 iframe 且 CORS 仅放行 joplinapp.org，
-// 由服务端代取并只提取 .note-body 正文，前端同源读取，随后台主题渲染（仅管理员可用）。
+// 由服务端代取并只提取 #rendered-md 正文 HTML（去属性/脚本，保留标题与代码块结构），
+// 前端同源读取后按后台主题渲染（仅管理员可用）。
 const MAINT_LOG_URL = 'https://joplin.qingxd.com/shares/5nTybg3gWQwNIKrg2746jy';
+function sanitizeMaintHtml(html) {
+  const start = html.indexOf('<div id="rendered-md">');
+  if (start < 0) return '';
+  const from = start + '<div id="rendered-md">'.length;
+  const end = html.indexOf('\n</div>\n\t\t</div>', from);
+  let frag = end >= 0 ? html.slice(from, end) : html.slice(from);
+  // 剔除脚本、样式与交互控件整块
+  frag = frag.replace(/<\s*(script|style|iframe|object|embed|form|button|input)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '');
+  // 仅保留少量语义标签与 class，剥离全部其他属性（含事件、链接、资源 ID）
+  const KEEP = new Set(['H1','H2','H3','H4','H5','H6','P','UL','OL','LI','BLOCKQUOTE','PRE','CODE','STRONG','EM','B','I','HR','BR','A','TABLE','THEAD','TBODY','TR','TH','TD','SPAN']);
+  return frag.replace(/<\/?([a-zA-Z0-9]+)([^>]*)>/g, (m, tag, attrs) => {
+    const t = tag.toUpperCase();
+    if (!KEEP.has(t)) return '';
+    if (m.startsWith('</')) return '</' + t.toLowerCase() + '>';
+    if (t === 'BR') return '<br>';
+    if (t === 'HR') return '<hr>';
+    const cls = attrs.match(/class="([^"]*)"/);
+    const keepClass = cls && /inline-code|language-|hljs/.test(cls[1]) ? ' class="' + cls[1].replace(/"/g, '') + '"' : '';
+    return '<' + t.toLowerCase() + keepClass + '>';
+  });
+}
 router.get('/maintenance-log', async (req, res) => {
   try {
     const controller = new AbortController();
@@ -649,16 +671,8 @@ router.get('/maintenance-log', async (req, res) => {
     }
     if (!r.ok) return res.status(502).json({ error: '维护日志源站返回 ' + r.status });
     const html = await r.text();
-    const m = html.match(/<div class="note-body">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/);
-    const raw = m ? m[1] : (html.match(/<div class="note-body">([\s\S]*)/) || [])[1] || '';
-    if (!raw) return res.status(502).json({ error: '维护日志正文为空' });
-    // 只保留标签与文本，剔除 <style>/<script> 及一切属性，避免带入外部 CSS/脚本
-    const body = raw
-      .replace(/<\s*(script|style|iframe|object|embed|form)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
-      .replace(/<\s*br\s*\/?\s*>/gi, '\n')
-      .replace(/<\s*\/\s*(p|div|li|h[1-6]|blockquote|pre|tr)\s*>/gi, '\n')
-      .replace(/<\s*(hr)\s*\/?\s*>/gi, '<hr>')
-      .replace(/<[^>]+>/g, '');
+    const body = sanitizeMaintHtml(html);
+    if (!body) return res.status(502).json({ error: '维护日志正文为空' });
     res.json({ html: body, url: MAINT_LOG_URL, updatedAt: Date.now() });
   } catch (e) {
     res.status(502).json({ error: '维护日志拉取失败：' + (e.message || '网络错误') });
