@@ -24,8 +24,12 @@ import {
  * @param seed 随机种子
  * @param tiers 四个座位的档位 [0,1,2,3]
  * @param engine 引擎 id（v1/v2）
+ * @param opts 可选附加选项（默认 {}，不传时与旧路径逐字节等价）：
+ *   withTribute=true 时先跑 tier1 seeding 局得 finishRank，主局经 createGame(lastResult)
+ *   真实进入 PHASE.TRIBUTE（与 platform/lobby.js 生产链路一致），供 C4 贡还策略评估。
  */
-export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines = false, styleTeam = null, diag = null) {
+export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines = false, styleTeam = null, diag = null, opts = {}) {
+  const withTribute = opts && opts.withTribute === true;
   // styleTeam（L1-4 单旋钮 A/B）：{ even: styleKnobs|null, odd: styleKnobs|null }
   //   —— 按座位把风格旋钮覆盖集传给 decide/decideWith 的第 5 参。
   //   省略时**完全不传**，行为与改动前逐字节一致（默认零副作用）。
@@ -45,8 +49,26 @@ export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines
     if (teamFlag.log) teamFlag.log.push({ seat, value: v });
   };
   const players = [0, 1, 2, 3].map((s) => ({ seat: s, name: 'P' + s, isAI: true, tier: tiers[s] }));
-  setRng(seedRng(seed));
-  const game = createGame({ seed, level: '2', dealerSeat: 0, players });
+  let lastResult = null;
+  if (withTribute) {
+    // seeding 局：固定种子 seed + tier1 启发式 decide，只取 finishRank 作 lastResult。
+    setRng(seedRng(seed));
+    const seedPlayers = [0, 1, 2, 3].map((s) => ({ seat: s, name: 'P' + s, isAI: true, tier: 1 }));
+    const seeding = createGame({ seed, level: '2', dealerSeat: 0, players: seedPlayers });
+    let seedSteps = 0;
+    while (seeding.phase !== PHASE.FINISHED && seedSteps < 2000) {
+      const s = seeding.currentSeat;
+      const mv = decide(seeding, s, 1);
+      const res = play(seeding, s, mv.cards, mv.action);
+      if (!res.ok) return { err: `seeding seat=${s} ${mv.action} ${res.error}` };
+      seedSteps++;
+      if (res.finished) break;
+    }
+    lastResult = { ranks: seeding.finishRank };
+  }
+  const mainSeed = withTribute ? seed + 1 : seed;
+  setRng(seedRng(mainSeed));
+  const game = createGame({ seed: mainSeed, level: '2', dealerSeat: 0, players, lastResult });
   let steps = 0;
   while (game.phase !== PHASE.FINISHED && steps < 2000) {
     if (game.phase === PHASE.TRIBUTE) {

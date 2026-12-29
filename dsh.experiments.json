@@ -1576,6 +1576,7 @@
       "pairing": "mirror-seed",
       "tier": "5",
       "metric": "win-rate",
+      "tributePhase": true,
       "selfcheck": {
         "minPairs": 400,
         "probe": true

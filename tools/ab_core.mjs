@@ -93,11 +93,13 @@ export function emitResult({ games, lowWin, highWin, errs }, stream = process.st
 //   bothOld                可选：空对照（两侧同 offValue，只计偶座胜一次）
 //   probe                  可选：写 flag.log 探针
 //   log                    可选：外部日志数组（覆盖默认探针数组）
+//   withTribute            可选：默认 false；true 时按账本 exp.tributePhase 走真实贡还链路
 // 返回 { games, lowWin, highWin, errs }；highWin = ON 侧胜，lowWin = OFF 侧胜。
 export async function runMirrored(exp, opts = {}) {
   assertPairingAllowed(exp);
   const {
     start = 0, count = 10, tier = 4, engine = 'v1',
+    withTribute = false,
     onValue = exp.on ?? '1',
     offValue = (String(onValue) === '0' ? '1' : '0'),
     flagName = exp.flag,
@@ -135,7 +137,9 @@ export async function runMirrored(exp, opts = {}) {
       if (applyArm) {
         r = applyArm({ seed, tier, engine, flag, onEven, bothOld, runGame });
       } else {
-        r = runGame(seed, [tier, tier, tier, tier], engine, flag);
+        r = runGameOpt
+          ? runGame(seed, [tier, tier, tier, tier], engine, flag)
+          : runGame(seed, [tier, tier, tier, tier], engine, flag, false, null, null, { withTribute });
       }
       if (!r || !r.game || r.err) { errs++; continue; }
       const w = r.game.result?.winnerSeat;

@@ -123,6 +123,9 @@ for (const [key, e] of entries) {
   if (!timingEnum.has(e.readTiming)) fail(`非法 readTiming=${e.readTiming}`);
   if (!pairingEnum.has(e.pairing)) fail(`非法 pairing=${e.pairing}`);
   if (e.pairing === 'mirror-seed' && e.selfcheck?.probe !== true) fail('mirror-seed 必须 selfcheck.probe=true');
+  // 可选字段 tributePhase：true 表示该实验经 arena_core.runGame(..., {withTribute:true})
+  // 走真实贡还链路（seeding 局 → createGame(lastResult) → PHASE.TRIBUTE）。
+  if ('tributePhase' in e && typeof e.tributePhase !== 'boolean') fail(`tributePhase 必须为 boolean，实为 ${typeof e.tributePhase}`);
   if (e.status === 'retired' && !e.evidence) fail('retired 必须附 evidence（结论落纸证据）');
   if (e.category === 'active-research' && !e.purpose) fail('活跃研究必须写明 purpose');
   // 账本 report 文件存在性：当前工作区存在即通过（干净 clone 门禁依赖随账本一并提交）。

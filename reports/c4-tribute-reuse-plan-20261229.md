@@ -35,7 +35,12 @@ C4 实现（默认关，新 flag `GD_V3_TRIBUTE_REUSE`，`readTiming=per-decisio
 
 ## 4. 固定种子镜像 A/B 计划（供主控执行）
 
-> **历史坑**：旧计划用 `v3ab` + `--no-selfcheck` + `readTiming=module-load`，而实际集群 `v3ab` 任务 argTemplate 恒带 `--control none`、不传 `AB_FLAG`/`AB_ON`，且 `ab_collide.mjs` 曾硬覆写 `readTiming='per-decision'` 绕过 H6 防线；结果 `GD_V3_TRIBUTE_REUSE` 进程启动后定格为常量，两臂同配置，399:401 的 49.9%「中性」结论**评估无效**（见 `reports/c4-tribute-ab-20261229.md`）。本轮改为 `ab` 任务 + `ab_collide` 同档碰撞链路（`per-decision` + `selfcheck` + `v3@v3`），由 `arena_core` 按座位 `setFlag(seat)` 真实切换 `GD_V3_TRIBUTE_REUSE`。
+> **历史坑（三层叠加，旧 399:401「中性」结论评估无效）**：
+> 1. `v3.js` 把 `GD_V3_TRIBUTE_REUSE` 定格在模块级常量，而 `ab` 任务按座位写 env 改不了已导入常量；`ab_collide.mjs` 又硬覆写 `readTiming='per-decision'` 绕过 `ab_core` 的 H6 防线，且用了 `--no-selfcheck`。
+> 2. **更根本**：`arena_core.runGame` 调 `createGame` 时不传 `lastResult`，离线对打台 `game.phase` 恒 `playing`、`tributeTask` 恒 null —— 400 对里 **0 次进贡/还贡决策**，无论开关怎么切都测不到还贡策略（生产 `platform/lobby.js:309-314` 传 `lastResult`，真实对局有贡还；102 局真对局 110 次进贡/110 次还贡）。
+> 3. 旧用 `v3@v2`，v2 本身一直用同一套还贡策略，又混入 v3 对 v2 的强强度差。
+>
+> 本轮修复：`v3.js` 改 `per-decision`；`arena_core.runGame` 增第 8 参 `opts.withTribute`（默认 `{}` 逐字节等价旧路径；`true` 时先跑 tier1 seeding 局得 `finishRank` → `createGame(lastResult)` 真进 `PHASE.TRIBUTE`，贡还节点 `setFlag(seat)` 按座位切值）；`dsh.experiments.json` 的 `v3-tribute-reuse` 增 `"tributePhase": true`，由账本驱动 `ab_collide` 自动走真贡还链路；`ab_collide.mjs` 不再覆写 `readTiming`，H6 防线恢复生效。正式 A/B 用 `ab` 任务 + `selfcheck` + `v3@v3`。
 
 前置：HCX `149.30.242.156:7101` 决策服务健康、A2 门禁合格节点 ≥3、HCX ufw 保持不变。
 

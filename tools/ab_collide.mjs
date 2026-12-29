@@ -21,6 +21,18 @@ const FLAG = arg('flag', '');
 const ON = arg('on', '1');
 const ENGINE = arg('engine', 'v1');
 const PROCS = Math.max(1, Number(arg('procs', 4)));
+// 贡还链路开关：默认由账本 exp.tributePhase 驱动（不依赖人工传参）；
+// --tribute / --no-tribute 仅供诊断显式覆盖。
+const TRIBUTE_CLI = process.argv.includes('--tribute') ? true
+  : (process.argv.includes('--no-tribute') ? false : null);
+function withTributeFrom(exp) {
+  return TRIBUTE_CLI !== null ? TRIBUTE_CLI : exp?.tributePhase === true;
+}
+async function ledgerExp() {
+  const { findExperimentByFlag, getExperiment } = await import('./ab_core.mjs');
+  const id = findExperimentByFlag(FLAG);
+  return id ? getExperiment(id) : null;
+}
 if (!FLAG && !process.argv.includes('--control')) {
   console.error('ab_collide: 缺 --flag（A4 退役清理后不再有默认开关名，必须显式指定；--control 空对照除外）');
   process.exit(2);
@@ -63,6 +75,7 @@ const TEAM_FLAG = { flag: FLAG, even: ON, odd: OFFV };
 // fixedOnEven: undefined=成对跑(true+false); true=只跑 ON 恒偶; false=只跑 ON 恒奇
 async function runSub(start, count, opts = {}) {
   const { runGame } = await import('./arena_core.mjs');
+  const withTribute = opts.withTribute ?? withTributeFrom(await ledgerExp());
   let onWin = 0, offWin = 0, errs = 0;
   const flagLog = [];
   for (let i = 0; i < count; i++) {
@@ -75,7 +88,7 @@ async function runSub(start, count, opts = {}) {
         ? { flag: FLAG, even: OFFV, odd: OFFV }
         : (onEven ? { flag: FLAG, even: ONV, odd: OFFV } : { flag: FLAG, even: OFFV, odd: ONV });
       if (opts.selfcheck) flag.log = flagLog;
-      const r = runGame(seed, [TIER, TIER, TIER, TIER], ENGINE, flag);
+      const r = runGame(seed, [TIER, TIER, TIER, TIER], ENGINE, flag, false, null, null, { withTribute });
       if (!r.game || r.err) { errs++; continue; }
       const w = r.game.result?.winnerSeat;
       if (w === undefined || w === null) { errs++; continue; }
@@ -107,6 +120,7 @@ if (process.argv.includes('--sub')) {
       start: st, count: ct, tier: TIER, engine: ENGINE,
       onValue: ONV, offValue: OFFV, flagName: FLAG,
       bothOld: control,
+      withTribute: withTributeFrom(base),
       probe: process.argv.includes('--selfcheck'),
     });
     if (control) {
@@ -199,7 +213,8 @@ if (process.argv.includes('--control')) {
   const { runMirrored, emitResult, checkControlRate } = await import('./ab_core.mjs');
   const exp = { ...spec.exp, flag: FLAG, on: ON, pairing: 'mirror-seed' };
   const r = await runMirrored(exp, { start: 0, count: N, tier: TIER, engine: ENGINE,
-    onValue: ONV, offValue: OFFV, flagName: FLAG, bothOld: true });
+    onValue: ONV, offValue: OFFV, flagName: FLAG, bothOld: true,
+    withTribute: withTributeFrom(spec.exp) });
   const rate = r.games ? r.highWin / r.games : 0;
   const c = checkControlRate(rate, exp);
   console.log(`CONTROL ${FLAG} tier${TIER} N=${N}（声明 minPairs=${spec.minPairs}${cliGames != null ? ', CLI 覆盖' : ''}） 偶座胜 ${r.highWin}:${r.lowWin} rate=${(rate*100).toFixed(1)}% tol=${c.band}`);
