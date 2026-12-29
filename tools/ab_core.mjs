@@ -9,8 +9,11 @@
 //
 // 防 H6：readTiming=module-load 与 pairing=mirror-seed 组合被内核**拒绝**。
 // module-load 开关把 env 定型在模块 import 时，同进程按座位切值无效 → 空对照 50%。
-// A2 已把 C1~C4 / EG_NODE_BUDGET 规整为 per-decision；仍标 module-load 的 5 项
-// 均为诊断/运维（pairing=none），内核不会为它们生成同进程 arm。
+// 账本声明为权威：C1~C4（含 GD_V3_TRIBUTE_REUSE）等活跃实验均为 per-decision；
+// 仍标 module-load 且 pairing=none 的 5 项为诊断/运维（内核不会为它们生成同进程 arm）。
+// 注意：账本中 v3-history / v3-l0-post / v3-tribute-reuse 曾误标 module-load 且
+// pairing=mirror-seed（H6 死开关陷阱），已按 per-decision 规整；切勿在工具侧硬覆写 readTiming
+// 绕过本防线。
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

@@ -98,8 +98,9 @@ if (process.argv.includes('--sub')) {
     const { runMirrored, emitResult, findExperimentByFlag, getExperiment, checkControlRate } = await import('./ab_core.mjs');
     const sid = findExperimentByFlag(FLAG);
     const base = sid ? getExperiment(sid) : null;
+    // 不覆写账本声明的 readTiming / pairing：交给 ab_core.assertPairingAllowed 做 H6 防线
     const exp = base
-      ? { ...base, flag: FLAG, on: ON, pairing: 'mirror-seed', readTiming: 'per-decision' }
+      ? { ...base, flag: FLAG, on: ON, pairing: 'mirror-seed' }
       : { id: FLAG, flag: FLAG, on: ON, pairing: 'mirror-seed', readTiming: 'per-decision' };
     const control = process.argv.includes('--control');
     const r = await runMirrored(exp, {
@@ -196,7 +197,7 @@ if (process.argv.includes('--control')) {
   const cliGames = rawGames != null ? Number(rawGames) : null;
   const N = cliGames ?? spec.minPairs;
   const { runMirrored, emitResult, checkControlRate } = await import('./ab_core.mjs');
-  const exp = { ...spec.exp, flag: FLAG, on: ON, pairing: 'mirror-seed', readTiming: 'per-decision' };
+  const exp = { ...spec.exp, flag: FLAG, on: ON, pairing: 'mirror-seed' };
   const r = await runMirrored(exp, { start: 0, count: N, tier: TIER, engine: ENGINE,
     onValue: ONV, offValue: OFFV, flagName: FLAG, bothOld: true });
   const rate = r.games ? r.highWin / r.games : 0;

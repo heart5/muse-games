@@ -365,13 +365,13 @@ const V3_L0_POST = resolveV3L0Post();
 //   - 进贡（kind==='tribute'）无选择权，decideTributeFor 恒返回 null，
 //     由 aiTributeCard / 内置规则强制交最大牌，语义与默认路径完全一致；
 //   - 策略无解时仍回退 aiTributeCard 兜底，不死锁；
-//   - readTiming=module-load（与 GD_V3_L0_POST 同口径，A/B 在进程启动前设 env）；
+//   - readTiming=per-decision（每次贡还决策实时读 process.env，禁止模块级常量缓存；
+//     否则同进程按座位切 env 的 mirror-seed A/B 会退化成死开关、两臂同配置）；
 //   - flag 关（默认/未设或 '0'）时两条贡还路径逐字节等价旧路径。
 function resolveV3TributeReuse(env = process.env) {
   return env.GD_V3_TRIBUTE_REUSE === '1';
 }
 export { resolveV3TributeReuse };
-const V3_TRIBUTE_REUSE = resolveV3TributeReuse();
 
 function isBombPlay(play) {
   // L0 identify() 的炸弹牌型：type='bomb'（含同花顺 isFlush=true，label 为中文）。
@@ -417,7 +417,7 @@ export function postprocessL0(game, seat, mv) {
 export function decide(game, seat, tier = 2, styleKnobs) {
   // 1) 进贡/还贡阶段：不接 guandan-rl；C4 flag 开时还贡复用共享策略，其余仍回退内置
   if (game.phase === PHASE.TRIBUTE && game.tributeTask && game.tributeTask.from === seat) {
-    if (V3_TRIBUTE_REUSE) {
+    if (resolveV3TributeReuse()) {
       const r = decideTributeFor(game, seat, true);
       if (r && r.card) return { action: 'tribute', card: r.card, reason: r.reason };
     }
@@ -466,7 +466,7 @@ export function decide(game, seat, tier = 2, styleKnobs) {
 // 贡还阶段专用口：默认关返回 null → ws.js / arena_core.mjs 走内置 aiTributeCard；
 // GD_V3_TRIBUTE_REUSE=1 时仅还贡复用共享策略（进贡恒 null，由规则强制交最大牌）。
 export function decideTribute(game, seat) {
-  return V3_TRIBUTE_REUSE ? decideTributeFor(game, seat, true) : null;
+  return resolveV3TributeReuse() ? decideTributeFor(game, seat, true) : null;
 }
 
 // ── 纯函数测试出口（A3 · 零行为变化）──────────────────────────────────

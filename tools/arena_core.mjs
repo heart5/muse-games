@@ -54,6 +54,8 @@ export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines
       const t = game.tributeTask;
       if (!t) break;
       const seat = t.from;
+      // 贡还决策同样按座位切 env（per-decision 开关生效前提；C4 死开关修复）
+      setFlag(seat);
       const engId = engine.includes('@')
         ? ((seat % 2 === 0) !== swapEngines ? engine.split('@')[0] : engine.split('@')[1])
         : engine;

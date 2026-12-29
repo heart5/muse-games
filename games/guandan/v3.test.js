@@ -7,11 +7,12 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 
 import { buildDeck, RANKS, SUITS } from './rules.js';
-import { PHASE, createGame, play } from './game.js';
+import { PHASE, createGame, play, submitTribute, aiTributeCard } from './game.js';
+import { chooseTributeAction } from './tribute.js';
 import { identify, canBeat } from './identify.js';
 import {
   V3_PROFILE, meta, cardToType, typeToCards, gameToPayload, sanitizeMove, postprocessL0,
-  resolveV3Config, decide, decideTribute,
+  resolveV3Config, decide, decideTribute, resolveV3TributeReuse,
 } from './engines/v3.js';
 import { V1_MCTS_PROFILE } from './engines/v1/decision.js';
 import { V2_MCTS_PROFILE } from './engines/v2/base.js';
@@ -709,9 +710,9 @@ test('A4 边界护栏：真实对局 passes 恒 0 / buildHistory 丢 pass / deci
 });
 
 // ── 11. C4 · GD_V3_TRIBUTE_REUSE（2026-12-29 新增，默认关；=1 仅还贡接共享策略）──
-// readTiming=module-load（与 GD_V3_L0_POST 同口径），故在子进程中以不同 env 启动真实
-// v3 模块：覆盖 decideTribute() 与 decide() 的 TRIBUTE 分支两条贡还路径，并验证默认关
-// 逐字节等价、还贡复用 v2 共享策略、进贡语义不变、零时钟确定性。
+// readTiming=per-decision：decideTribute() 与 decide() 的 TRIBUTE 分支每次实时读
+// process.env。子进程探针覆盖两条贡还路径，验证默认关逐字节等价、还贡复用 v2 共享策略、
+// 进贡语义不变、零时钟确定性；另在同一进程内切 env 验证不是模块级死开关。
 const C4_PROBE_SCRIPT = `
   import { createGame, submitTribute, aiTributeCard } from './game.js';
   import { chooseTributeAction } from './tribute.js';
@@ -799,6 +800,54 @@ test('C4 GD_V3_TRIBUTE_REUSE=1：仅还贡复用共享策略，选牌与 v2 一�
     assert.notEqual(r.decide.card.id, r.fallback.id, `还贡 seed=${r.seed} 确有策略差异（非最小合规牌兜底）`);
     assert.equal(r.submitStrategyOk, true, `还贡 seed=${r.seed} 策略选牌经 submitTribute 合法`);
     assert.notEqual(r.decide.card.id, off.returns[i].decide.card.id, 'OFF/ON 还贡选牌确有差异');
+  }
+});
+
+test('C4 per-decision：同一进程内切换 GD_V3_TRIBUTE_REUSE 让 decideTribute 真实翻转', () => {
+  // 死开关回归：模块加载时缓存 env 会让同进程切值无效（两臂同配置）。
+  const env = { ...process.env };
+  const saved = env.GD_V3_TRIBUTE_REUSE;
+  const restore = () => {
+    if (saved === undefined) delete process.env.GD_V3_TRIBUTE_REUSE;
+    else process.env.GD_V3_TRIBUTE_REUSE = saved;
+  };
+  // 以 OFF 加载模块并检查初始状态
+  delete process.env.GD_V3_TRIBUTE_REUSE;
+  assert.equal(resolveV3TributeReuse(), false);
+  try {
+    let found = 0;
+    for (let seed = 0; seed < 120 && found < 5; seed++) {
+      const players = [0, 1, 2, 3].map((seat) => ({ seat, isAI: true }));
+      const g = createGame({ seed, level: '2', dealerSeat: 0, players,
+        lastResult: { ranks: { 0: 1, 1: 2, 2: 3, 3: 4 } } });
+      if (!g.tributeTask || g.tributeTask.kind !== 'tribute' || g.tributeTask.from !== 3) continue;
+      if (!submitTribute(g, 3, aiTributeCard(g, 3).id).ok) continue;
+      const rt = g.tributeTask;
+      if (!rt || rt.kind !== 'return') continue;
+      const seat = rt.from;
+      const beforeG = JSON.stringify({ phase: g.phase, task: rt, hands: g.hands });
+      process.env.GD_V3_TRIBUTE_REUSE = '0';
+      const rOff = decideTribute(g, seat);
+      const dOff = decide(g, seat, 5, {});
+      process.env.GD_V3_TRIBUTE_REUSE = '1';
+      const rOn = decideTribute(g, seat);
+      const dOn = decide(g, seat, 5, {});
+      assert.equal(JSON.stringify({ phase: g.phase, task: rt, hands: g.hands }), beforeG,
+        '决策不得修改 game 状态');
+      assert.equal(rOff, null, `seed=${seed} OFF 下 decideTribute 恒 null`);
+      assert.deepEqual(rOn, chooseTributeAction(g, seat), `seed=${seed} ON 下 decideTribute 走共享策略`);
+      assert.deepEqual(dOff, {
+        action: 'tribute', card: aiTributeCard(g, seat),
+        reason: '进贡强制交最大牌（v3 不接贡还策略）', v3Fallback: 'tribute',
+      }, `seed=${seed} OFF 下 decide() 逐字节等价 aiTributeCard 兜底`);
+      assert.deepEqual(dOn, { action: 'tribute', card: rOn.card, reason: rOn.reason },
+        `seed=${seed} ON 下 decide() 走共享策略`);
+      assert.notEqual(rOn.card.id, dOff.card.id, `seed=${seed} ON/OFF 对同一 game/seat 产出不同选牌`);
+      found++;
+    }
+    assert.equal(found, 5, '同进程覆盖 5 个真实还贡局面');
+  } finally {
+    restore();
   }
 });
 
