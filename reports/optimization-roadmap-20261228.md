@@ -1,5 +1,7 @@
 # 掼蛋引擎层诊断与实战优化路线图（2026-12-28）
 
+> **后续状态（2026-12-29）**：本表 C1/C4 的原计划默认值与验收口径已被真 ON/OFF 复核与用户决策更新——C1、C4 双 flag 均改 `per-decision` 并补齐对打台真贡还链路；400 对 `v3@v3` 真 ON/OFF 复核 C4 51.5%（412:388）统计中性、C1 49.25%（394:406）中性略负（旧 89.75% 为 `v3@v2` 无 OFF 臂非开关证据）。用户按「还贡策略对整体牌局有助益、效应不明显」决定 **C4 `GD_V3_TRIBUTE_REUSE` 生产默认开并部署（`57dcb9c`，`=0` 显式关）**；C1 生产默认开暂维持待用户决定。权威口径以 `docs/guandan-l0-governance.md` §十与 `reports/{c4-tribute-ab-reeval,c1-l0-post-onoff-reeval}-20261229.md` 为准，下文保留 12-28 原始计划文字。
+
 > 性质：**只读诊断报告**，不改任何生产代码/数据库、不重启服务、不跑集群跑分。
 > 取证范围：开发库 `/root/workspace/MUSE/guandan/muse-games`（HEAD `78e94e2`）、`/root/workspace/dsh-cluster`、`/root/workspace/life/muse-games/tools/gpu_similar.mjs`（GPU 封装所在）、`/root/ops/docs/{asus-gpu-plan,dsh-cluster,system-changelog}.md`，以及 HCX `~/guandan-rl/src/{py.rs,features.rs}` 只读核对。
 > 权威口径：`docs/L1-HANDOFF.md` §5/§6/§7、`docs/guandan-l0-governance.md` §九/§10.3/§11、`docs/guanlan-03-axes.md` §六、`docs/ai-optimization-1210.md`、`reports/mcts-optimization-roadmap-1216.md`、`reports/engine-ab-v3-vs-v2-20261226.md`、`reports/b-class-closeout-1215.md`、`reports/v3-a4-bridge-fuse-1217.md`、`reports/v3-bomb-finish-pass-plan-1218.md`。

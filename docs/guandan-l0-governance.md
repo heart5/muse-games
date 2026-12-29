@@ -337,7 +337,7 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 > 排除工具脚本占位符 `GD_X` 和一次性工具开关。**数字口径（以此为准，不再沿用旧自述）**：
 > - 下表首扫为 2026-12-08 的 **20 组**（C1~C4 合并成 1 组行），随阶段推进持续增补与退役；
 > - 门禁 `tools/check_experiments.mjs` 的权威清单 `AUTHORITATIVE_FLAGS` 现为 **43 个独立 flag**
->   （含 C1~C4 四个独立 flag、EG_MAX4，以及本轮新增的 `GD_ENDGAME_SUIT_KEY`/`GD_MCTS_PASS_SAME_WORLD`/`GD_MCTS_FIXED_BUDGET`/`GD_V3_HISTORY`/`GD_V3_FUSE` 与本轮前已入列的 `GD_MCTS_LEAD_TOPK`）；2026-12-28 再补 `GD_V3_L0_POST`（C1 采纳后默认开）、2026-12-29 再补 `GD_V3_TRIBUTE_REUSE`（C4 统计中性但用户决定生产默认开）；
+>   （含 C1~C4 四个独立 flag、EG_MAX4，以及本轮新增的 `GD_ENDGAME_SUIT_KEY`/`GD_MCTS_PASS_SAME_WORLD`/`GD_MCTS_FIXED_BUDGET`/`GD_V3_HISTORY`/`GD_V3_FUSE` 与本轮前已入列的 `GD_MCTS_LEAD_TOPK`）；2026-12-28 再补 `GD_V3_L0_POST`（C1 原采纳后默认开，真 ON/OFF 复核中性待用户决定）、2026-12-29 再补 `GD_V3_TRIBUTE_REUSE`（C4 统计中性但用户决定生产默认开）；
 > - 账本 `dsh.experiments.json` 共 **48 条**（37 active + 11 retired），其中 5 个为清单外补充登记
 >   （`GD_V2_WORLDS`/`GD_STYLE_ROLLOUT`/`GD_MCTS_BLOCK_AT`/`GD_V2_YIELD_V2`/`GD_MCTS_TRIBUTE_PINS`，门禁 NOTE 提示）。
 > 旧文档/脚本里的「22 flag / 23 组 / 25 flag / 33 flag / 34 flag / 39 条 / 42 条」均为不同阶段自述，已统一到上述实测值。
