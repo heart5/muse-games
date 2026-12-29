@@ -13,7 +13,7 @@
 //
 // 关键约束（变更 B 灰度的安全边界）：
 //   - 只处理「出牌阶段」决策；进贡/还贡阶段回退内置 aiTributeCard
-//     （C4 起仅还贡在 GD_V3_TRIBUTE_REUSE=1 时接入共享策略，进贡仍强制最大牌）
+//     （C4 起仅还贡接入共享策略，GD_V3_TRIBUTE_REUSE=0 显式关；进贡仍强制最大牌）
 //   - 跟牌场景传 last_move（服务端用 classify_cards 反推 kind/key，零手写映射）
 //   - 规则差异 2（纯百搭对三带二）在本层用 identify() 校验拦截，非法即回退
 //   - HTTP 失败/超时一律回退 v2（兜底，绝不因网络问题让 AI 卡死或出错）
@@ -360,7 +360,7 @@ function resolveV3L0Post(env = process.env) {
 }
 export { resolveV3L0Post };
 
-// ── C4 · v3 还贡接入共享策略（2026-12-29，默认关；GD_V3_TRIBUTE_REUSE=1 开）──
+// ── C4 · v3 还贡接入共享策略（2026-12-29；用户决定生产默认开，GD_V3_TRIBUTE_REUSE=0 显式关）──
 // 复用 L0 共享贡还入口 decideTributeFor(game, seat, true) → chooseTributeAction →
 // chooseReturn（三原则/双模式：同队投桃报李 / 对手拆桥断后），与 v2 同一实现，
 // 不复制策略、不内联牌力字面量、零时钟。
@@ -370,9 +370,11 @@ export { resolveV3L0Post };
 //   - 策略无解时仍回退 aiTributeCard 兜底，不死锁；
 //   - readTiming=per-decision（每次贡还决策实时读 process.env，禁止模块级常量缓存；
 //     否则同进程按座位切 env 的 mirror-seed A/B 会退化成死开关、两臂同配置）；
-//   - flag 关（默认/未设或 '0'）时两条贡还路径逐字节等价旧路径。
+//   - 400 对 v3@v3 镜像 A/B 51.5%（412:388，CI95[48.04,54.95]）判中性；2026-12-29 用户按机制判断
+//     「还得好对整体牌局有助益、效应不会明显」，决定生产默认开并部署，GD_V3_TRIBUTE_REUSE=0 显式关闭
+//     回逐字节等价旧路径；证据与处置见 reports/c4-tribute-ab-reeval-20261229.md。
 function resolveV3TributeReuse(env = process.env) {
-  return env.GD_V3_TRIBUTE_REUSE === '1';
+  return env.GD_V3_TRIBUTE_REUSE !== '0';
 }
 export { resolveV3TributeReuse };
 
@@ -466,8 +468,8 @@ export function decide(game, seat, tier = 2, styleKnobs) {
   return withFallback(v2Decide(game, seat, tier, styleKnobs), 'transport');
 }
 
-// 贡还阶段专用口：默认关返回 null → ws.js / arena_core.mjs 走内置 aiTributeCard；
-// GD_V3_TRIBUTE_REUSE=1 时仅还贡复用共享策略（进贡恒 null，由规则强制交最大牌）。
+// 贡还阶段专用口：GD_V3_TRIBUTE_REUSE=0 返回 null → ws.js / arena_core.mjs 走内置 aiTributeCard；
+// 默认开时仅还贡复用共享策略（进贡恒 null，由规则强制交最大牌）。
 export function decideTribute(game, seat) {
   return resolveV3TributeReuse() ? decideTributeFor(game, seat, true) : null;
 }

@@ -988,7 +988,7 @@
       },
       "v3-tribute-reuse": {
         "flag": "GD_V3_TRIBUTE_REUSE",
-        "default": "0",
+        "default": "1",
         "on": "1",
         "engine": "v3",
         "readTiming": "per-decision",

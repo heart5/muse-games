@@ -737,19 +737,26 @@ test('A4 边界护栏：真实对局 passes 恒 0 / buildHistory 丢 pass / deci
   assert.deepEqual(payload.history[0][0], g.history[0].seat);
   assert.equal(payload.played.reduce((n, a) => n + a.length, 0), 1, 'played 同样只累计 play');
 
-  // 3) V3-4：默认关下贡还专用口恒 null（C4 仅 GD_V3_TRIBUTE_REUSE=1 才开放还贡）
-  assert.equal(decideTribute(g, g.currentSeat), null);
-  assert.equal(decideTribute(mkGame({ phase: PHASE.TRIBUTE, tributeTask: { from: 0 } }), 0), null);
+  // 3) V3-4：GD_V3_TRIBUTE_REUSE=0 显式关下贡还专用口恒 null（生产默认开，关需显式 =0）
+  const savedC4 = process.env.GD_V3_TRIBUTE_REUSE;
+  process.env.GD_V3_TRIBUTE_REUSE = '0';
+  try {
+    assert.equal(decideTribute(g, g.currentSeat), null);
+    assert.equal(decideTribute(mkGame({ phase: PHASE.TRIBUTE, tributeTask: { from: 0 } }), 0), null);
+  } finally {
+    if (savedC4 === undefined) delete process.env.GD_V3_TRIBUTE_REUSE;
+    else process.env.GD_V3_TRIBUTE_REUSE = savedC4;
+  }
 
   // 4) V3-5：风格轴与 MCTS profile 对 RL 主路径无效（单一真源断言）
   assert.equal(V3_CAPABILITIES.styleKnobsConsumed, false);
   assert.equal(V3_CAPABILITIES.mctsProfileConsumed, false);
 });
 
-// ── 11. C4 · GD_V3_TRIBUTE_REUSE（2026-12-29 新增，默认关；=1 仅还贡接共享策略）──
+// ── 11. C4 · GD_V3_TRIBUTE_REUSE（2026-12-29；用户决定生产默认开，=0 显式关）──
 // readTiming=per-decision：decideTribute() 与 decide() 的 TRIBUTE 分支每次实时读
-// process.env。子进程探针覆盖两条贡还路径，验证默认关逐字节等价、还贡复用 v2 共享策略、
-// 进贡语义不变、零时钟确定性；另在同一进程内切 env 验证不是模块级死开关。
+// process.env。子进程探针覆盖两条贡还路径，验证 =0 逐字节等价旧路径、默认开与 =1 一致、
+// 还贡复用 v2 共享策略、进贡语义不变、零时钟确定性；另在同一进程内切 env 验证不是模块级死开关。
 const C4_PROBE_SCRIPT = `
   import { createGame, submitTribute, aiTributeCard } from './game.js';
   import { chooseTributeAction } from './tribute.js';
@@ -801,11 +808,9 @@ function runC4Probe(flagValue) {
   return JSON.parse(r.stdout.trim());
 }
 
-test('C4 默认关 / =0：decideTribute 恒 null，decide() TRIBUTE 分支逐字节等价内置兜底', () => {
-  const unset = runC4Probe(undefined);
+test('C4 GD_V3_TRIBUTE_REUSE=0：decideTribute 恒 null，decide() TRIBUTE 分支逐字节等价内置兜底', () => {
   const off = runC4Probe('0');
-  assert.equal(unset.returns.length, 5, '探针覆盖 5 个真实还贡局面');
-  assert.equal(JSON.stringify(unset), JSON.stringify(off), '未设 env 与 =0 逐字节一致');
+  assert.equal(off.returns.length, 5, '探针覆盖 5 个真实还贡局面');
   const t = off.tribute;
   assert.equal(t.decideTribute, null, '进贡阶段 decideTribute 恒 null');
   assert.deepEqual(t.decide, {
@@ -840,6 +845,17 @@ test('C4 GD_V3_TRIBUTE_REUSE=1：仅还贡复用共享策略，选牌与 v2 一�
   }
 });
 
+test('C4 生产默认开（用户 2026-12-29 决定）：未设 env 与 =1 逐字节一致，=0 显式关闭', () => {
+  const unset = runC4Probe(undefined);
+  const on = runC4Probe('1');
+  const off = runC4Probe('0');
+  assert.equal(unset.returns.length, 5, '探针覆盖 5 个真实还贡局面');
+  assert.equal(JSON.stringify(unset), JSON.stringify(on), '未设 env 默认开，与 =1 逐字节一致');
+  assert.notEqual(JSON.stringify(unset), JSON.stringify(off), '默认开与 =0 显式关确有还贡选牌差异');
+  assert.equal(resolveV3TributeReuse({}), true, '未设 env 默认开');
+  assert.equal(resolveV3TributeReuse({ GD_V3_TRIBUTE_REUSE: '0' }), false, '=0 显式关');
+});
+
 test('C4 per-decision：同一进程内切换 GD_V3_TRIBUTE_REUSE 让 decideTribute 真实翻转', () => {
   // 死开关回归：模块加载时缓存 env 会让同进程切值无效（两臂同配置）。
   const env = { ...process.env };
@@ -848,9 +864,9 @@ test('C4 per-decision：同一进程内切换 GD_V3_TRIBUTE_REUSE 让 decideTrib
     if (saved === undefined) delete process.env.GD_V3_TRIBUTE_REUSE;
     else process.env.GD_V3_TRIBUTE_REUSE = saved;
   };
-  // 以 OFF 加载模块并检查初始状态
+  // 以未设 env（默认开）加载模块并检查初始状态
   delete process.env.GD_V3_TRIBUTE_REUSE;
-  assert.equal(resolveV3TributeReuse(), false);
+  assert.equal(resolveV3TributeReuse(), true);
   try {
     let found = 0;
     for (let seed = 0; seed < 120 && found < 5; seed++) {

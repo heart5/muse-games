@@ -337,7 +337,7 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 > 排除工具脚本占位符 `GD_X` 和一次性工具开关。**数字口径（以此为准，不再沿用旧自述）**：
 > - 下表首扫为 2026-12-08 的 **20 组**（C1~C4 合并成 1 组行），随阶段推进持续增补与退役；
 > - 门禁 `tools/check_experiments.mjs` 的权威清单 `AUTHORITATIVE_FLAGS` 现为 **43 个独立 flag**
->   （含 C1~C4 四个独立 flag、EG_MAX4，以及本轮新增的 `GD_ENDGAME_SUIT_KEY`/`GD_MCTS_PASS_SAME_WORLD`/`GD_MCTS_FIXED_BUDGET`/`GD_V3_HISTORY`/`GD_V3_FUSE` 与本轮前已入列的 `GD_MCTS_LEAD_TOPK`）；2026-12-28 再补 `GD_V3_L0_POST`（C1 采纳后默认开）、2026-12-29 再补 `GD_V3_TRIBUTE_REUSE`（C4 默认关）；
+>   （含 C1~C4 四个独立 flag、EG_MAX4，以及本轮新增的 `GD_ENDGAME_SUIT_KEY`/`GD_MCTS_PASS_SAME_WORLD`/`GD_MCTS_FIXED_BUDGET`/`GD_V3_HISTORY`/`GD_V3_FUSE` 与本轮前已入列的 `GD_MCTS_LEAD_TOPK`）；2026-12-28 再补 `GD_V3_L0_POST`（C1 采纳后默认开）、2026-12-29 再补 `GD_V3_TRIBUTE_REUSE`（C4 统计中性但用户决定生产默认开）；
 > - 账本 `dsh.experiments.json` 共 **48 条**（37 active + 11 retired），其中 5 个为清单外补充登记
 >   （`GD_V2_WORLDS`/`GD_STYLE_ROLLOUT`/`GD_MCTS_BLOCK_AT`/`GD_V2_YIELD_V2`/`GD_MCTS_TRIBUTE_PINS`，门禁 NOTE 提示）。
 > 旧文档/脚本里的「22 flag / 23 组 / 25 flag / 33 flag / 34 flag / 39 条 / 42 条」均为不同阶段自述，已统一到上述实测值。
@@ -369,7 +369,7 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | | `GD_MCTS_FIXED_BUDGET` | `'0'`（旧行为逐字节等价） | `engines/shared/mcts.js` | P1-1 墙钟预算破坏确定性修复；400 对中性/inconclusive、默认关不启用（`reports/mcts-time-budget-p1-1216.md`，账本 active） |
 | | `GD_V3_HISTORY` | `'1'`（**默认开**；`=0` 显式关闭回空历史等价） | `engines/v3.js` | v3 潜渊阶段2：`gameToPayload` 追加 history/played/lastPlayer/passes/finished 喂给 RL；400 对 v3@v1 92.3%（369:31，CI[89.6,94.9]）采纳（`reports/v3-stage2-ab-result-1216.md`，账本 active） |
 | | `GD_V3_L0_POST` | `'1'`（**生产默认开，待用户决定是否回退**；`=0` 显式关闭回逐字节等价旧路径） | `engines/v3.js` | C1 · v3 纳管 B3 L0 候选复评（P0/P1/P2，per-decision）；真 ON/OFF 400 对 `v3@v3` 49.25%（394:406，CI[45.80,52.71]，err=0）中性略负，原 89.75% 是 v3+C1 vs v2 无 OFF 臂非开关证据，结论 `reports/c1-l0-post-onoff-reeval-20261229.md`（账本 active，生产暂不动） |
-| | `GD_V3_TRIBUTE_REUSE` | `'0'`（**默认关**；`=1` 仅还贡复用共享策略，进贡语义不变） | `engines/v3.js` | C4 · v3 还贡接入共享三原则/双模式策略（`decideTributeFor(...,true)`，与 v2 同一实现；per-decision 读取、零时钟）；修死开关与对打台真贡还后，400 对 `v3@v3` 镜像重测 51.5%（412:388，CI95[48.04,54.95]，err=0）判中性，维持默认关、不部署生产，结论 `reports/c4-tribute-ab-reeval-20261229.md`（旧 49.9% 评估无效仅留反例；账本 active） |
+| | `GD_V3_TRIBUTE_REUSE` | `'1'`（**生产默认开**，用户 2026-12-29 决定；`=0` 显式关闭回旧路径） | `engines/v3.js` | C4 · v3 还贡接入共享三原则/双模式策略（`decideTributeFor(...,true)`，与 v2 同一实现；per-decision 读取、零时钟；进贡语义不变）；修死开关与对打台真贡还后，400 对 `v3@v3` 镜像重测 51.5%（412:388，CI95[48.04,54.95]，err=0）统计判中性，但用户按机制判断还得好对整体牌局有助益、效应不会明显，明确要求开开关部署生产，结论 `reports/c4-tribute-ab-reeval-20261229.md`（旧 49.9% 评估无效仅留反例；账本 active） |
 | | `GD_V3_FUSE` | `'1'`（**默认开**；`=0` 显式关闭回每次硬试 6s） | `engines/v3.js` | A4 配套（2026-12-17）：v3 决策服务故障熔断器（连续 2 次传输失败→快速回退 v2，每 10 次半开探测；纯计数零时钟） |
 | **诊断兜底** | `GD_STYLE_DEBUG` | `'0'` | `ai.js:63` | 风格调试日志 |
 | | `GD_EG_NODE_BUDGET` | `6000` | `endgame.js:27` | 残局节点预算覆盖（测试调参） |

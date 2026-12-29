@@ -1,5 +1,7 @@
 # C4 · `GD_V3_TRIBUTE_REUSE` 还贡接入共享策略 A/B 计划（2026-12-29）
 
+> **后续状态（2026-12-29 21:xx）**：400 对真贡还 `v3@v3` 镜像重测统计中性（51.5%），但用户按机制判断决定**生产默认开并部署**，现默认 `'1'`、`=0` 显式关闭；详见 `reports/c4-tribute-ab-reeval-20261229.md` §0。下文保留实施当时的 A/B 计划原文。
+
 ## 1. 背景与范围
 
 `reports/optimization-roadmap-20261228.md` V3-4 指出：v3 的 `decideTribute()` 恒返回 `null`，`decide()` 的 `TRIBUTE` 分支调 `aiTributeCard`（进贡最大牌、还贡**最小合规牌**）；而 v2 经 `decideTributeFor(game, seat, true)` → `chooseTributeAction` → `chooseReturn`（三原则/双模式：同队投桃报李、对手拆桥断后）选还贡牌。还贡是 v3 明确弱于 v2 的能力点，也违反「共享底座」总纲的可复用性。
