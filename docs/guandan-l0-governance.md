@@ -336,9 +336,9 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 > 来源：`grep -rhoP 'GD_[A-Z0-9_]+' --include='*.js' --include='*.mjs' . | sort -u`
 > 排除工具脚本占位符 `GD_X` 和一次性工具开关。**数字口径（以此为准，不再沿用旧自述）**：
 > - 下表首扫为 2026-12-08 的 **20 组**（C1~C4 合并成 1 组行），随阶段推进持续增补与退役；
-> - 门禁 `tools/check_experiments.mjs` 的权威清单 `AUTHORITATIVE_FLAGS` 现为 **43 个独立 flag**
->   （含 C1~C4 四个独立 flag、EG_MAX4，以及本轮新增的 `GD_ENDGAME_SUIT_KEY`/`GD_MCTS_PASS_SAME_WORLD`/`GD_MCTS_FIXED_BUDGET`/`GD_V3_HISTORY`/`GD_V3_FUSE` 与本轮前已入列的 `GD_MCTS_LEAD_TOPK`）；2026-12-28 再补 `GD_V3_L0_POST`（C1 原采纳后默认开，真 ON/OFF 复核中性待用户决定）、2026-12-29 再补 `GD_V3_TRIBUTE_REUSE`（C4 统计中性但用户决定生产默认开）；
-> - 账本 `dsh.experiments.json` 共 **48 条**（37 active + 11 retired），其中 5 个为清单外补充登记
+> - 门禁 `tools/check_experiments.mjs` 的权威清单 `AUTHORITATIVE_FLAGS` 现为 **44 个独立 flag**
+>   （含 C1~C4 四个独立 flag、EG_MAX4，以及本轮新增的 `GD_ENDGAME_SUIT_KEY`/`GD_MCTS_PASS_SAME_WORLD`/`GD_MCTS_FIXED_BUDGET`/`GD_V3_HISTORY`/`GD_V3_FUSE` 与本轮前已入列的 `GD_MCTS_LEAD_TOPK`）；2026-12-28 再补 `GD_V3_L0_POST`（C1 原采纳后默认开，真 ON/OFF 复核中性待用户决定）、2026-12-29 再补 `GD_V3_TRIBUTE_REUSE`（C4 统计中性但用户决定生产默认开）与 `GD_V3_OVERBOMB_SUPPRESS`（E5 非收官过炸弹抑制，默认关待 A/B）；
+> - 账本 `dsh.experiments.json` 共 **49 条**（38 active + 11 retired），其中 5 个为清单外补充登记
 >   （`GD_V2_WORLDS`/`GD_STYLE_ROLLOUT`/`GD_MCTS_BLOCK_AT`/`GD_V2_YIELD_V2`/`GD_MCTS_TRIBUTE_PINS`，门禁 NOTE 提示）。
 > 旧文档/脚本里的「22 flag / 23 组 / 25 flag / 33 flag / 34 flag / 39 条 / 42 条」均为不同阶段自述，已统一到上述实测值。
 > 本文件为治理规则的单一来源；**新增/退役 flag 的登记状态以 `dsh.experiments.json` 为单一来源**（本表只指向、不复制全文）。
@@ -370,6 +370,7 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 | | `GD_V3_HISTORY` | `'1'`（**默认开**；`=0` 显式关闭回空历史等价） | `engines/v3.js` | v3 潜渊阶段2：`gameToPayload` 追加 history/played/lastPlayer/passes/finished 喂给 RL；400 对 v3@v1 92.3%（369:31，CI[89.6,94.9]）采纳（`reports/v3-stage2-ab-result-1216.md`，账本 active） |
 | | `GD_V3_L0_POST` | `'1'`（**生产默认开，待用户决定是否回退**；`=0` 显式关闭回逐字节等价旧路径） | `engines/v3.js` | C1 · v3 纳管 B3 L0 候选复评（P0/P1/P2，per-decision）；真 ON/OFF 400 对 `v3@v3` 49.25%（394:406，CI[45.80,52.71]，err=0）中性略负，原 89.75% 是 v3+C1 vs v2 无 OFF 臂非开关证据，结论 `reports/c1-l0-post-onoff-reeval-20261229.md`（账本 active，生产暂不动） |
 | | `GD_V3_TRIBUTE_REUSE` | `'1'`（**生产默认开**，用户 2026-12-29 决定；`=0` 显式关闭回旧路径） | `engines/v3.js` | C4 · v3 还贡接入共享三原则/双模式策略（`decideTributeFor(...,true)`，与 v2 同一实现；per-decision 读取、零时钟；进贡语义不变）；修死开关与对打台真贡还后，400 对 `v3@v3` 镜像重测 51.5%（412:388，CI95[48.04,54.95]，err=0）统计判中性，但用户按机制判断还得好对整体牌局有助益、效应不会明显，明确要求开开关部署生产，结论 `reports/c4-tribute-ab-reeval-20261229.md`（旧 49.9% 评估无效仅留反例；账本 active） |
+| | `GD_V3_OVERBOMB_SUPPRESS` | `'0'`（**默认关**，未部署；仅 `=1` 显式开启） | `engines/v3.js` | E5 · v3 非收官过炸弹抑制（postprocessL0 P2 之后 P3，per-decision、零时钟）：post-C4 真人对局 652 手 6/652=0.92% 有非炸可压却甩炸弹，flag=1 时在非领出、非一把走完、`oppMin>2` 且 `isBombPlay(mv)` 下枚举 `canBeat` 非炸弹替代并改出；依据 `reports/realgame-audit-20261229.md` §3/§4，400 对 `v3@v3` 镜像 A/B 待验证，不达正向门槛不改默认（账本 active） |
 | | `GD_V3_FUSE` | `'1'`（**默认开**；`=0` 显式关闭回每次硬试 6s） | `engines/v3.js` | A4 配套（2026-12-17）：v3 决策服务故障熔断器（连续 2 次传输失败→快速回退 v2，每 10 次半开探测；纯计数零时钟） |
 | **诊断兜底** | `GD_STYLE_DEBUG` | `'0'` | `ai.js:63` | 风格调试日志 |
 | | `GD_EG_NODE_BUDGET` | `6000` | `endgame.js:27` | 残局节点预算覆盖（测试调参） |
@@ -382,6 +383,6 @@ A/B 判定为**中性**（胜率落在基线 ±3.5 带内）或**负收益**的�
 
 **分类说明（口径：下表为 2026-12-08 首扫分类；实际账本状态以 `dsh.experiments.json` 为准）**：
 - 首扫表内分类：已退役 3 条（`GD_ROLLOUT_MULTI` 中性 / `GD_BOMB_TIMING` 负收益 / `GD_EG_MAX4` 中性，2026-12-09 A4 三清理完成）、活跃研究 13 开关 + 4 子开关 = 17 条、诊断兜底 6 条、机制必需 2 条。
-- 后续批次（2026-12-10～12-29）陆续新增/退役后，**账本实际为 48 条 = 37 active + 11 retired**（门禁 `--list` 可查）。active 中含新增研究（`GD_MCTS_LEAD_TOPK`、`GD_ENDGAME_SUIT_KEY`、`GD_MCTS_PASS_SAME_WORLD`、`GD_MCTS_FIXED_BUDGET`、`GD_V3_HISTORY`、`GD_V3_FUSE`、`GD_V3_L0_POST`、`GD_V3_TRIBUTE_REUSE` 等）与诊断/机制型项；retired 11 条均按 §11.2 三清理、结论与证据见账本 `evidence` 字段。
+- 后续批次（2026-12-10～12-29）陆续新增/退役后，**账本实际为 49 条 = 38 active + 11 retired**（门禁 `--list` 可查）。active 中含新增研究（`GD_MCTS_LEAD_TOPK`、`GD_ENDGAME_SUIT_KEY`、`GD_MCTS_PASS_SAME_WORLD`、`GD_MCTS_FIXED_BUDGET`、`GD_V3_HISTORY`、`GD_V3_FUSE`、`GD_V3_L0_POST`、`GD_V3_TRIBUTE_REUSE`、`GD_V3_OVERBOMB_SUPPRESS` 等）与诊断/机制型项；retired 11 条均按 §11.2 三清理、结论与证据见账本 `evidence` 字段。
 - `dsh-cluster` 源头 `config/tasks.json` 已清 4 个 retired flag、补 `GD_MCTS_LEAD_TOPK`；生成物 `dsh.cluster.json` 已同步（含本轮 2 个新 flag 手动加）。flag 登记状态以账本与权威清单为准，本表不复制全文。
 - 新增生产 env（`GD_DECIDE_*` v3 连接配置、`GD_MCTS_ADMIN*` 本地管理钩子）属**非实验配置**，不进账本，由 `check_experiments.mjs` 反向扫描白名单排除，不占上述分类数。

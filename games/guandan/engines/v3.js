@@ -378,6 +378,19 @@ function resolveV3TributeReuse(env = process.env) {
 }
 export { resolveV3TributeReuse };
 
+// ── E5 · 非收官过炸弹抑制（2026-12-29；默认关，GD_V3_OVERBOMB_SUPPRESS=1 显式开）──
+// 真人对局复盘 post-C4 652 手发现 6/652=0.92%「有非炸可压却甩炸弹」（E5，
+// reports/realgame-audit-20261229.md）。仅在 P2 之后做轻量替代：非领出、非一把走完、
+// 活跃对手 >2 张、当前动作是炸弹时，若枚举出可压且非炸弹、非一把走完的替代即改出该替代；
+// 不碰 RL 模型、不内联牌力字面量、零时钟。
+//   - readTiming=per-decision（每次 postprocessL0 实时读 process.env，禁止模块级常量缓存，
+//     配合 arena_core 按座位切值的 mirror-seed 真 ON/OFF A/B）；
+//   - 默认 '0'（OFF）：逐字节保持既有行为，不部署、不改生产默认。
+function resolveV3OverbombSuppress(env = process.env) {
+  return env.GD_V3_OVERBOMB_SUPPRESS === '1';
+}
+export { resolveV3OverbombSuppress };
+
 function isBombPlay(play) {
   // L0 identify() 的炸弹牌型：type='bomb'（含同花顺 isFlush=true，label 为中文）。
   const info = play && play.info;
@@ -414,6 +427,16 @@ export function postprocessL0(game, seat, mv) {
     try { plays = enumeratePlays(hand, game.level, null); } catch { return mv; }
     const alt = plays.find((p) => !isBombPlay(p) && p.cards && p.cards.length < total);
     if (alt) return { action: 'play', cards: alt.cards, info: alt.info, v3L0Post: 'no-lead-bomb' };
+  }
+
+  // P3（E5）：非收官跟牌过炸弹 → 有可压的非炸弹替代则改出非炸（默认关，=1 显式开）
+  if (resolveV3OverbombSuppress() && !isLead && mv.cards.length < total && oppMin > 2 && isBombPlay(mv)
+      && game.lastPlay && game.lastPlay.info) {
+    let plays;
+    try { plays = enumeratePlays(hand, game.level, game.lastPlay.info); } catch { return mv; }
+    const alt = plays.find((p) => !isBombPlay(p) && p.cards && p.cards.length < total
+                             && canBeat(p.info, game.lastPlay.info));
+    if (alt) return { action: 'play', cards: alt.cards, info: alt.info, v3L0Post: 'no-overbomb' };
   }
   return mv;
 }

@@ -13,6 +13,7 @@ import { identify, canBeat } from './identify.js';
 import {
   V3_PROFILE, meta, cardToType, typeToCards, gameToPayload, sanitizeMove, postprocessL0,
   resolveV3Config, decide, decideTribute, resolveV3TributeReuse, resolveV3L0Post,
+  resolveV3OverbombSuppress,
 } from './engines/v3.js';
 import { V1_MCTS_PROFILE } from './engines/v1/decision.js';
 import { V2_MCTS_PROFILE } from './engines/v2/base.js';
@@ -910,4 +911,127 @@ test('C4 确定性：同 env 同种子多次子进程运行逐字节一致（零
   const c = runC4Probe('1');
   assert.equal(JSON.stringify(a), JSON.stringify(b));
   assert.equal(JSON.stringify(b), JSON.stringify(c));
+});
+
+// ── 12. E5 · GD_V3_OVERBOMB_SUPPRESS（2026-12-29；默认关，=1 显式开，per-decision）──
+// 根因：reports/realgame-audit-20261229.md §3 post-C4 652 手 6/652=0.92%「有非炸可压
+// 却甩炸弹」。P3 位于 P2 之后，仅在非领出、非一把走完、oppMin>2、isBombPlay(mv)
+// 且存在 canBeat 的非炸弹替代时改出非炸；flag OFF 逐字节保持既有行为。
+const e5Card = (rank, suit) => ({ id: `${suit}${rank}_0`, rank, suit, isJoker: false });
+
+function mkE5Scene({ altCards = true, oppLeft = 4, lead = false, finish = false } = {}) {
+  const bombCards = ['♠', '♥', '♣', '♦'].map((s) => e5Card('5', s));
+  const hand = bombCards.slice();
+  if (altCards) {
+    hand.push(e5Card('Q', '♠'), e5Card('Q', '♣'));
+    hand.push(e5Card('9', '♠'), e5Card('10', '♣'), e5Card('J', '♦'));
+  } else {
+    // 只有压不过 lastPlay 的单张，无非炸弹可压替代
+    hand.push(e5Card('3', '♠'), e5Card('4', '♣'));
+  }
+  const prevCards = [e5Card('8', '♠'), e5Card('8', '♣')];
+  const prevInfo = identify(prevCards, '2');
+  assert.equal(prevInfo && prevInfo.type, 'pair', '上一手对 8 必须合法识别');
+  const bombInfo = identify(bombCards, '2');
+  assert.equal(bombInfo && bombInfo.type, 'bomb', '5 张 5 炸弹必须合法识别');
+  assert.equal(canBeat(bombInfo, prevInfo), true, '炸弹必须能压上一手');
+  const lp = lead ? null : { seat: 1, cards: prevCards, info: prevInfo };
+  const g = mkGame({
+    hands: [
+      finish ? bombCards.slice() : hand,
+      Array.from({ length: oppLeft }, (_, i) => e5Card(String(i + 3), '♦')),
+      [e5Card('6', '♠'), e5Card('7', '♠')],
+      Array.from({ length: oppLeft }, (_, i) => e5Card(String(i + 4), '♣')),
+    ],
+    lastPlay: lp,
+    lastPlaySeat: lead ? null : 1,
+  });
+  const mv = { action: 'play', cards: bombCards, info: bombInfo };
+  return { g, mv, bombCards };
+}
+
+function withE5Env(fn) {
+  const savedFlag = process.env.GD_V3_OVERBOMB_SUPPRESS;
+  const savedPost = process.env.GD_V3_L0_POST;
+  try {
+    process.env.GD_V3_L0_POST = '1';
+    return fn();
+  } finally {
+    if (savedFlag === undefined) delete process.env.GD_V3_OVERBOMB_SUPPRESS;
+    else process.env.GD_V3_OVERBOMB_SUPPRESS = savedFlag;
+    if (savedPost === undefined) delete process.env.GD_V3_L0_POST;
+    else process.env.GD_V3_L0_POST = savedPost;
+  }
+}
+
+test('E5 resolveV3OverbombSuppress：仅显式 =1 开，默认/未设/=0 均关', () => {
+  assert.equal(resolveV3OverbombSuppress({}), false, '未设 env → 默认 OFF');
+  assert.equal(resolveV3OverbombSuppress({ GD_V3_OVERBOMB_SUPPRESS: '0' }), false);
+  assert.equal(resolveV3OverbombSuppress({ GD_V3_OVERBOMB_SUPPRESS: '1' }), true);
+  assert.equal(resolveV3OverbombSuppress({ GD_V3_OVERBOMB_SUPPRESS: 'true' }), false, '只有 "1" 显式开');
+});
+
+test('E5 主路径：flag=1 把真实过炸弹抑制为可压的非炸弹替代；=0/未设逐字节等价旧行为', () => {
+  withE5Env(() => {
+    const { g, mv } = mkE5Scene();
+    const beforeG = JSON.stringify(g);
+    process.env.GD_V3_OVERBOMB_SUPPRESS = '1';
+    const out = postprocessL0(g, 0, mv);
+    assert.equal(out.action, 'play');
+    assert.equal(out.v3L0Post, 'no-overbomb');
+    assert.equal(out.cards.length, 2, '替代为对 Q（非炸弹）');
+    assert.equal(identify(out.cards, g.level).type, 'pair');
+    assert.equal(canBeat(out.info, g.lastPlay.info), true, '替代经 canBeat 合法可压');
+    assert.equal(isBombPlayLike(out.info), false);
+
+    process.env.GD_V3_OVERBOMB_SUPPRESS = '0';
+    assert.equal(postprocessL0(g, 0, mv), mv, '=0 逐字节返回原动作对象');
+    delete process.env.GD_V3_OVERBOMB_SUPPRESS;
+    assert.equal(postprocessL0(g, 0, mv), mv, '未设 env 逐字节返回原动作对象');
+    assert.equal(JSON.stringify(g), beforeG, '决策不得修改 game 状态');
+  });
+});
+
+function isBombPlayLike(info) {
+  return !!info && (info.type === 'bomb' || Number(info.bombLevel) > 0);
+}
+
+test('E5 per-decision：同进程切换 GD_V3_OVERBOMB_SUPPRESS 立即翻转（非模块加载常量）', () => {
+  withE5Env(() => {
+    const { g, mv } = mkE5Scene();
+    delete process.env.GD_V3_OVERBOMB_SUPPRESS;
+    assert.equal(postprocessL0(g, 0, mv), mv, 'OFF 返回原动作');
+    process.env.GD_V3_OVERBOMB_SUPPRESS = '1';
+    assert.equal(postprocessL0(g, 0, mv).v3L0Post, 'no-overbomb', 'ON 抑制');
+    process.env.GD_V3_OVERBOMB_SUPPRESS = '0';
+    assert.equal(postprocessL0(g, 0, mv), mv, '再 OFF 逐字节返回原动作');
+    process.env.GD_V3_OVERBOMB_SUPPRESS = '1';
+    assert.equal(postprocessL0(g, 0, mv).v3L0Post, 'no-overbomb', '再 ON 再次抑制');
+  });
+});
+
+test('E5 护栏：oppMin<=2 / 领出炸弹（P2 管辖）/ 一把走完 / 无非炸可压替代均不进 P3', () => {
+  withE5Env(() => {
+    process.env.GD_V3_OVERBOMB_SUPPRESS = '1';
+
+    // 1) 对手临门（oppMin=2）不抑制，保留炸弹拦牌
+    const near = mkE5Scene({ oppLeft: 2 });
+    assert.equal(postprocessL0(near.g, 0, near.mv), near.mv, 'oppMin=2 放行原炸弹');
+    const near1 = mkE5Scene({ oppLeft: 1 });
+    assert.equal(postprocessL0(near1.g, 0, near1.mv), near1.mv, 'oppMin=1 放行原炸弹');
+
+    // 2) 领出炸弹由 P2 处理，不产出 no-overbomb
+    const lead = mkE5Scene({ lead: true });
+    const leadOut = postprocessL0(lead.g, 0, lead.mv);
+    assert.equal(leadOut.v3L0Post, 'no-lead-bomb', '领出炸弹命中 P2 而非 P3');
+    assert.notEqual(leadOut.v3L0Post, 'no-overbomb');
+
+    // 3) 一把走完由 P0 放行，不抑制
+    const finish = mkE5Scene({ finish: true });
+    assert.equal(postprocessL0(finish.g, 0, finish.mv), finish.mv, '一把走完直接出，不进 P3');
+
+    // 4) 无 canBeat 非炸弹替代 → 原炸弹放行
+    const noAlt = mkE5Scene({ altCards: false });
+    assert.equal(postprocessL0(noAlt.g, 0, noAlt.mv), noAlt.mv, '无非炸可压则不抑制');
+  });
 });
