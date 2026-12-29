@@ -926,12 +926,23 @@ function scheduleTributeAI(room) {
     // 贡还选牌走引擎知识层（v2 有三原则/双模式；无 decideTribute 的引擎回退内置 aiTributeCard）
     const eng = getEngine(sanitizeEngineId(room.engine));
     let card = null;
+    // C4 贡还决策来源可观测性（纯记录，不触发第二次决策、不改选牌）：
+    // eng.decideTribute 命中即共享策略（v3 内部已按 GD_V3_TRIBUTE_REUSE 开关决定
+    // 是否返回共享策略结果），返回 null 时走内置 aiTributeCard 兜底。
+    let tributeSource = 'aiTributeCard-fallback';
     if (typeof eng.decideTribute === 'function') {
       const r = eng.decideTribute(room.game, seat);
       card = r && r.card ? r.card : null;
+      if (card) tributeSource = 'shared-tribute-strategy';
     }
     if (!card) card = aiTributeCard(room.game, seat);
     if (!card) return;
+    // 贡还行动在 game.history 中的 seq === 此刻 history.length，与 match_actions 对齐。
+    captureDecision(room, seat, {
+      action: room.game.tributeTask?.kind || 'tribute',
+      cards: [card], info: null, suggestion: null, isHuman: false,
+      tributeSource,
+    });
     const res = submitTribute(room.game, seat, card.id);
     if (res.ok) afterTribute(room, res);
   }, delay);
@@ -1216,6 +1227,9 @@ function scheduleAI(room) {
         action: mv.action, cards: mv.cards || [],
         info: mv.action === 'play' ? identify(mv.cards, room.game.level) : null,
         suggestion: null, isHuman: false, v3Fallback,
+        // v3 L0 后处理标签（yield-finish / yield-bomb / no-lead-bomb / no-overbomb），
+        // 仅在 postprocessL0 改判时存在；逐字节保持未改判路径不变。
+        v3L0Post: mv?.v3L0Post ?? null,
       });
       const res = play(room.game, seat, mv.cards, mv.action);
       if (res.ok) afterAction(room, res);
@@ -1278,7 +1292,7 @@ function levelToNum(level) {
  * 绝不调用任何决策函数；只读取 game 并写入 room._decisionContexts[seq]。
  * key = history.length（即本手 seq），与 recordMatch 写库时的 seq 对齐。
  */
-function captureDecision(room, seat, { action, cards, info, suggestion, isHuman, v3Fallback = null }) {
+function captureDecision(room, seat, { action, cards, info, suggestion, isHuman, v3Fallback = null, v3L0Post = null, tributeSource = null }) {
   try {
     const g = room.game;
     if (!g) return;
@@ -1287,7 +1301,7 @@ function captureDecision(room, seat, { action, cards, info, suggestion, isHuman,
     room._decisionContexts[seq] = packDecisionContext(snapshotDecisionContext(g, seat, {
       step: seq, action, cards: cards || [], info: info || null,
       suggestion: suggestion || null, isHuman: !!isHuman,
-      v3Fallback,
+      v3Fallback, v3L0Post, tributeSource,
       meta: {
         roomId: room.id, engine: sanitizeEngineId(room.engine), aiTier: room.aiTier ?? null,
         isAI: !!room.seats?.[seat]?.isAI, userId: room.seats?.[seat]?.userId ?? null,

@@ -103,3 +103,45 @@ test('v3 熔断可观测性：仅熔断回退时落标记，正常决策无此�
   assert.equal(back.meta.v3Fallback, 'fuse', 'pack/unpack 往返保留熔断标记');
   assert.equal(back.meta.v3FuseOpens, 3);
 });
+
+test('P3 可观测性：v3L0Post / tributeSource 仅非 null 时落 meta，无标记路径逐字节等价', () => {
+  const g = fakeGame();
+  const base = snapshotDecisionContext(g, 0, { step: 0, action: 'pass', isHuman: false });
+  assert.ok(!('v3L0Post' in base.meta), '默认无 v3L0Post 键');
+  assert.ok(!('tributeSource' in base.meta), '默认无 tributeSource 键');
+  assert.deepEqual(base.meta, {
+    roomId: null, engine: null, aiTier: null, isAI: false, userId: null,
+  }, '未提供新观测字段时 meta 与旧结构完全一致');
+
+  // 显式 null / undefined 同样不落键
+  const explicitNull = snapshotDecisionContext(g, 0, {
+    step: 0, action: 'pass', isHuman: false, v3L0Post: null, tributeSource: null,
+  });
+  assert.deepEqual(explicitNull.meta, base.meta);
+
+  // L0 后处理标签：P0~P3 四个标签原样落库，pack/unpack 往返保留
+  for (const label of ['yield-finish', 'yield-bomb', 'no-lead-bomb', 'no-overbomb']) {
+    const ctx = snapshotDecisionContext(g, 0, {
+      step: 0, action: 'pass', isHuman: false, v3L0Post: label,
+    });
+    assert.equal(ctx.meta.v3L0Post, label);
+    assert.ok(!('tributeSource' in ctx.meta));
+    const back = unpackDecisionContext(packDecisionContext(ctx), null);
+    assert.equal(back.meta.v3L0Post, label, `pack/unpack 保留 ${label}`);
+  }
+
+  // 贡还决策来源：两种来源原样落库，且与 v3Fallback 共存互不干扰
+  const shared = snapshotDecisionContext(g, 0, {
+    step: 0, action: 'return', isHuman: false, tributeSource: 'shared-tribute-strategy',
+  });
+  assert.equal(shared.meta.tributeSource, 'shared-tribute-strategy');
+  assert.ok(!('v3L0Post' in shared.meta));
+  assert.equal(unpackDecisionContext(packDecisionContext(shared), null).meta.tributeSource, 'shared-tribute-strategy');
+
+  const fallback = snapshotDecisionContext(g, 0, {
+    step: 0, action: 'tribute', isHuman: false,
+    v3Fallback: { kind: 'tribute' }, tributeSource: 'aiTributeCard-fallback',
+  });
+  assert.equal(fallback.meta.tributeSource, 'aiTributeCard-fallback');
+  assert.equal(fallback.meta.v3Fallback, 'tribute');
+});
