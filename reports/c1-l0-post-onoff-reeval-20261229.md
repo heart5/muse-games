@@ -22,7 +22,7 @@
 
 ## 4. 正式 A/B 口径
 
-- 集群任务 `20261229-1957xx`（bundle `49391ec477be`，耗时 2179.5s，`task.end` 20:58:20Z），7 节点。
+- 集群任务 `20261229-202137-027064cf`（bundle `49391ec477be`，耗时 2179.5s，`task.end` 2026-12-29T12:58:20Z），7 节点。
 - 命令：`DSH_CLUSTER_LAN=0 GD_DECIDE_HOST=149.30.242.156 GD_V3_L0_POST=1 node /root/workspace/dsh-cluster/bin/cluster.mjs --root /root/workspace/MUSE/guandan/muse-games --task ab --games 400 --tier 5 --engine v3@v3 --flag GD_V3_L0_POST --on 1 --chunk 8 --shard-timeout 1800000`
 
 ## 5. 解读与建议
