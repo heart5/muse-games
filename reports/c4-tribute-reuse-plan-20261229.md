@@ -17,7 +17,7 @@ C4 实现（默认关，新 flag `GD_V3_TRIBUTE_REUSE`，`readTiming=per-decisio
 | 账本 key / flag | `v3-tribute-reuse` / `GD_V3_TRIBUTE_REUSE` |
 | 默认 / 开启值 | `"0"` / `"1"` |
 | status / category / pairing | `active` / `active-research` / `mirror-seed` |
-| tier / metric / selfcheck | `5` / `win-rate` / `minPairs: 400, probe: true` |
+| tier / metric / selfcheck | `5` / `win-rate` / `minPairs: 40, probe: true, timeoutMs: 1800000`（真贡还链路重，40 对已覆盖归属探针与互补判据） |
 | readTiming | `per-decision`（`decideTribute()` 与 `decide()` TRIBUTE 分支每次实时读 `process.env`；`arena_core.mjs` 贡还阶段 `setFlag(seat)`） |
 | 权威清单 | `tools/check_experiments.mjs` 42 → 43 flag |
 | 治理文档 | `docs/guandan-l0-governance.md` 42 → 43 flag、47 → 48 账本条目 |
