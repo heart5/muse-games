@@ -634,4 +634,35 @@ router.get('/events', (req, res) => {
   res.json({ events, total, limit, offset });
 });
 
+// 维护日志只读代理：Joplin 公开分享页禁 iframe 且 CORS 仅放行 joplinapp.org，
+// 由服务端代取并只提取 .note-body 正文，前端同源读取，随后台主题渲染（仅管理员可用）。
+const MAINT_LOG_URL = 'https://joplin.qingxd.com/shares/5nTybg3gWQwNIKrg2746jy';
+router.get('/maintenance-log', async (req, res) => {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    let r;
+    try {
+      r = await fetch(MAINT_LOG_URL, { signal: controller.signal, headers: { 'User-Agent': 'muse-games-admin/1.0' } });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!r.ok) return res.status(502).json({ error: '维护日志源站返回 ' + r.status });
+    const html = await r.text();
+    const m = html.match(/<div class="note-body">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/);
+    const raw = m ? m[1] : (html.match(/<div class="note-body">([\s\S]*)/) || [])[1] || '';
+    if (!raw) return res.status(502).json({ error: '维护日志正文为空' });
+    // 只保留标签与文本，剔除 <style>/<script> 及一切属性，避免带入外部 CSS/脚本
+    const body = raw
+      .replace(/<\s*(script|style|iframe|object|embed|form)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
+      .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+      .replace(/<\s*\/\s*(p|div|li|h[1-6]|blockquote|pre|tr)\s*>/gi, '\n')
+      .replace(/<\s*(hr)\s*\/?\s*>/gi, '<hr>')
+      .replace(/<[^>]+>/g, '');
+    res.json({ html: body, url: MAINT_LOG_URL, updatedAt: Date.now() });
+  } catch (e) {
+    res.status(502).json({ error: '维护日志拉取失败：' + (e.message || '网络错误') });
+  }
+});
+
 export default router;

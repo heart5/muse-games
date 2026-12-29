@@ -41,6 +41,7 @@
       <button class="ad-tab" data-panel="activity">动态</button>
       <button class="ad-tab" data-panel="announce">公告</button>
       <button class="ad-tab" data-panel="audit">日志</button>
+      <button class="ad-tab" data-panel="maint">维护日志</button>
     </nav>
     <main class="ad-content">
       <section id="ad-panel-overview" class="ad-panel active">
@@ -127,6 +128,15 @@
         <div class="ad-meta-line"><span id="ad-audit-count"></span></div>
         <div id="ad-audit" class="ad-list"></div>
         <div class="ad-more"><button id="ad-audit-more" class="ghost">加载更多</button></div>
+      </section>
+      <section id="ad-panel-maint" class="ad-panel">
+        <p class="ad-note">掼蛋项目维护日志（从系统维护日志抽出，含历史月份；权威源 /root/ops/docs/guandan-maintenance-log.md，只读）。</p>
+        <div class="ad-bar">
+          <button id="ad-maint-refresh" class="ghost">刷新维护日志</button>
+          <a class="ghost ad-maint-link" href="https://joplin.qingxd.com/shares/5nTybg3gWQwNIKrg2746jy" target="_blank" rel="noopener">在 Joplin 打开 ↗</a>
+          <span id="ad-maint-updated" class="ad-updated"></span>
+        </div>
+        <div id="ad-maint-body" class="ad-maint-body">加载中…</div>
       </section>
     </main>
   </section>

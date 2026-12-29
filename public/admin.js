@@ -639,6 +639,7 @@
   });
   $('#ad-audit-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadAudit(true); });
   $('#ad-announce-save').addEventListener('click', saveAnnouncement);
+  $('#ad-maint-refresh').addEventListener('click', loadMaint);
 
   document.querySelectorAll('.ad-tab').forEach(function (t) {
     t.addEventListener('click', function () {
@@ -655,6 +656,7 @@
       else if (p === 'rooms') loadRooms(true);
       else if (p === 'activity') loadActivity(true);
       else if (p === 'audit') loadAudit(true);
+      else if (p === 'maint') loadMaint();
     });
   });
 
@@ -686,6 +688,21 @@
     try { await api(path, { method: 'POST', body: body }); toast('已' + actName); loadPlayers(true); }
     catch (err) { toast(err.message, true); }
   });
+
+  // 维护日志只读视图：同源代理拉取 Joplin 公开笔记正文，随后台主题渲染（仅管理员可用）
+  async function loadMaint() {
+    var box = $('#ad-maint-body');
+    if (!box) return;
+    box.textContent = '加载中…';
+    try {
+      var data = await api('/maintenance-log');
+      box.textContent = data.html || '暂无内容';
+      $('#ad-maint-updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
+    } catch (e) {
+      box.innerHTML = '<p>维护日志加载失败，请点上方「在 Joplin 打开 ↗」查看完整维护日志。</p>';
+      toast('维护日志加载失败：' + (e.message || '网络错误'), true);
+    }
+  }
 
   // 30s 自动刷新：仅当前 tab 且勾选自动刷新、页面可见时触发
   var AUTO = {

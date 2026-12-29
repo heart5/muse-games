@@ -183,3 +183,23 @@
   .ad-ops { justify-content: flex-start; margin-top: 4px; }
   .ad-funnel-step { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 6px; padding: 8px; }
 }
+
+/* 维护日志只读视图（与后台同主题，直接渲染 Joplin 公开笔记正文） */
+.ad-maint-link { display: inline-block; text-decoration: none; line-height: 1; }
+.ad-maint-body {
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  padding: 16px 22px; font-size: 13.5px; line-height: 1.75; color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ad-maint-body h1, .ad-maint-body h2 { color: var(--gold); font-size: 18px; margin: 14px 0 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.ad-maint-body h3 { color: var(--gold-light); font-size: 15px; margin: 18px 0 8px; }
+.ad-maint-body h4 { color: var(--text); font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
+.ad-maint-body p, .ad-maint-body ul, .ad-maint-body ol { margin: 6px 0; }
+.ad-maint-body ul, .ad-maint-body ol { padding-left: 22px; }
+.ad-maint-body li { margin: 3px 0; }
+.ad-maint-body blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--gold); background: var(--surface-2); color: var(--muted); }
+.ad-maint-body code, .ad-maint-body pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.ad-maint-body code { background: var(--surface-2); padding: 1px 4px; border-radius: 3px; }
+.ad-maint-body pre { background: var(--surface-2); padding: 10px; border-radius: 6px; overflow-x: auto; }
+.ad-maint-body a { color: var(--gold); }
+.ad-maint-body hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
