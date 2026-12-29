@@ -12,7 +12,7 @@ import { chooseTributeAction } from './tribute.js';
 import { identify, canBeat } from './identify.js';
 import {
   V3_PROFILE, meta, cardToType, typeToCards, gameToPayload, sanitizeMove, postprocessL0,
-  resolveV3Config, decide, decideTribute, resolveV3TributeReuse,
+  resolveV3Config, decide, decideTribute, resolveV3TributeReuse, resolveV3L0Post,
 } from './engines/v3.js';
 import { V1_MCTS_PROFILE } from './engines/v1/decision.js';
 import { V2_MCTS_PROFILE } from './engines/v2/base.js';
@@ -529,6 +529,9 @@ test('回退动作语义不变：v3Fallback 仅附加观测键，其余字段与
 });
 
 // ── 9. C1 · GD_V3_L0_POST（2026-12-28 采纳后默认开；=0 逐字节等价旧路径）──────
+// readTiming=per-decision（2026-12-29 订正）：postprocessL0 每次实时读 process.env，
+// 禁止模块级常量缓存；子进程探针覆盖默认开 / =0 逐字节等价，另在同进程切 env
+// 验证不是死开关（mirror-seed 按座位切值有效）。
 test('GD_V3_L0_POST=0：postprocessL0 逐字节返回原动作', () => {
   const script = `
     import { postprocessL0 } from ${JSON.stringify(new URL('./engines/v3.js', import.meta.url).href)};
@@ -613,6 +616,40 @@ test('P1/P2 识别 type=bomb（中文在 label）', () => {
   assert.equal(lines[1].action, 'play');
   assert.equal(lines[1].v3L0Post, 'no-lead-bomb');
   assert.equal(lines[1].info.type, 'single');
+});
+
+test('C1 per-decision：同一进程内切换 GD_V3_L0_POST 让 postprocessL0 真实翻转', () => {
+  // 死开关回归：模块加载时缓存 env 会让同进程切值无效（两臂同配置）。
+  const saved = process.env.GD_V3_L0_POST;
+  const restore = () => {
+    if (saved === undefined) delete process.env.GD_V3_L0_POST;
+    else process.env.GD_V3_L0_POST = saved;
+  };
+  const c = (id, rank, suit) => ({ id, rank, suit, isJoker: false });
+  const a = c('♠4_0', '4', '♠'), b = c('♣4_0', '4', '♣');
+  const many = [c('♠5_0', '5', '♠'), c('♠6_0', '6', '♠'), c('♠7_0', '7', '♠'), c('♠8_0', '8', '♠')];
+  const mv = { action: 'play', cards: [a, b], info: { type: 'pair' } };
+  // 队友 seat2 剩 1 张且领牌 → C1 开时 P0 不抢，改为 pass
+  const g = {
+    seed: 1, level: '2', hands: [[a, b], many, [c('♣3_0', '3', '♣')], many.slice()],
+    history: [], lastPlay: { seat: 2, cards: [c('♣3_0', '3', '♣')], info: { type: 'single' } },
+    lastPlaySeat: 2, currentSeat: 0, phase: PHASE.PLAYING,
+  };
+  const beforeG = JSON.stringify(g);
+  try {
+    delete process.env.GD_V3_L0_POST;
+    assert.equal(resolveV3L0Post(), true, '未设 env 默认开');
+    assert.deepEqual(postprocessL0(g, 0, mv), { action: 'pass', v3L0Post: 'yield-finish' });
+    process.env.GD_V3_L0_POST = '0';
+    assert.equal(resolveV3L0Post(), false);
+    assert.equal(postprocessL0(g, 0, mv), mv, 'OFF 逐字节返回原动作对象');
+    process.env.GD_V3_L0_POST = '1';
+    assert.equal(resolveV3L0Post(), true);
+    assert.deepEqual(postprocessL0(g, 0, mv), { action: 'pass', v3L0Post: 'yield-finish' });
+    assert.equal(JSON.stringify(g), beforeG, '决策不得修改 game 状态');
+  } finally {
+    restore();
+  }
 });
 
 // ── 10. A3 防御回归 + A4 v3 已知边界机器护栏（2026-12-29）──────────────────

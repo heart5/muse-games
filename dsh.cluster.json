@@ -967,6 +967,25 @@
           "probe": false
         }
       },
+      "v3-l0-post": {
+        "flag": "GD_V3_L0_POST",
+        "default": "1",
+        "on": "1",
+        "engine": "v3",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": "5",
+        "arms": {
+          "on": "l0-postprocess",
+          "off": "rl-raw"
+        },
+        "control": false,
+        "selfcheck": {
+          "minPairs": 40,
+          "probe": true,
+          "timeoutMs": 900000
+        }
+      },
       "v3-tribute-reuse": {
         "flag": "GD_V3_TRIBUTE_REUSE",
         "default": "0",

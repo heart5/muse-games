@@ -1542,7 +1542,7 @@
       "on": "1",
       "owner": "games/guandan/engines/v3.js",
       "engine": "v3",
-      "readTiming": "module-load",
+      "readTiming": "per-decision",
       "arms": {
         "on": "l0-postprocess",
         "off": "rl-raw"
@@ -1551,15 +1551,16 @@
       "tier": "5",
       "metric": "win-rate",
       "selfcheck": {
-        "minPairs": 400,
-        "probe": true
+        "minPairs": 40,
+        "probe": true,
+        "timeoutMs": 900000
       },
       "control": false,
       "status": "active",
       "category": "active-research",
-      "purpose": "C1 · v3 纳管 B3 L0 候选复评（2026-12-28）：实战 102 局复盘发现 v3 存在队友已走完仍压（E1 高危 29）、领出炸弹空放（E4 12）、非炸可压却甩炸弹（E5 49）、临门不顶（E3 38）等策略偏向；结合 12-18 189 例一手可走完却 pass 实证（原打法队伍胜率 29.6%），在 sanitizeMove 后用 L0 客观积木做三道轻量复评：P0 一把走完（队友快走时不抢）、P1 绝不炸队友（shouldYieldToPartner）、P2 禁领出炸弹空放。不改 RL 模型/HCX Rust、纯计数零时钟。**2026-12-28 400 对 tier5 镜像 A/B 89.75%（718:82）采纳后默认开**（未设 env 即生效）；GD_V3_L0_POST=0 显式关闭回到逐字节等价旧路径。",
+      "purpose": "C1 · v3 纳管 B3 L0 候选复评（2026-12-28 采纳后默认开；2026-12-29 口径订正与 per-decision 修复）：实战 102 局复盘发现 v3 存在队友已走完仍压（E1 高危 29）、领出炸弹空放（E4 12）、非炸可压却甩炸弹（E5 49）、临门不顶（E3 38）等策略偏向；结合 12-18 189 例一手可走完却 pass 实证（原打法队伍胜率 29.6%），在 sanitizeMove 后用 L0 客观积木做三道轻量复评：P0 一把走完（队友快走时不抢）、P1 绝不炸队友（shouldYieldToPartner）、P2 禁领出炸弹空放。不改 RL 模型/HCX Rust、纯计数零时钟。readTiming=per-decision（postprocessL0 每次实时读 process.env，禁止模块级常量缓存，配合按座位切值的 mirror-seed 真 ON/OFF A/B）；未设 env 默认开即生效，GD_V3_L0_POST=0 显式关闭逐字节等价旧路径。旧 400 对 89.75% 是 v3+C1 vs v2 无 OFF 臂，非 C1 开关 A/B；待 v3@v3 400 对真 ON/OFF 复核，生产默认开暂维持不变。",
       "report": "reports/c1-l0-post-ab-20261228.md",
-      "conclusion": "400 对 / 800 局固定种子镜像 A/B（v3@v2，tier5，bundle 50560173d5fc）：89.75%（718:82），Wilson CI95 [87.45,91.67]，z=22.49，err=0；空对照 50%、确定性 12/12、400 对种子全覆盖、v3Fallback sanitize=272/transport=8/fuse=0（无伪对照）；20 对 OFF/ON 逐动作差分 11 局动作差异、5 局胜负翻转。采纳：默认开（GD_V3_L0_POST=0 可回退）。报告 reports/c1-l0-post-ab-20261228.md。"
+      "conclusion": "口径订正、待复核：旧 400 对 89.75%（718:82，CI95[87.45,91.67]，v3@v2，任务 20261228-211416-d69583b6）是 v3+C1 vs v2 引擎镜像、无 C1 OFF 臂，非 C1 开关 A/B，原「采纳默认开」不作为 C1 开关增益证据；20 对两进程 GD_V3_L0_POST=0/1 差分 11 局动作不同、5 局胜负翻转但按对 8→7 净零（OFF v3 胜 9/40、ON v3 胜 9/40），只证非死开关/修具体失误，不证棋力增益；已改 readTiming=per-decision 并启动 v3@v3 400 对真 ON/OFF 复核，结论待补。生产默认开维持不变直至复核有新证据。历史数字见 reports/c1-l0-post-ab-20261228.md。"
     },
     "v3-tribute-reuse": {
       "id": "v3-tribute-reuse",

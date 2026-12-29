@@ -351,11 +351,14 @@ function withFallback(mv, reason, extra) {
 //   P2 领出炸弹且手有余牌 → 禁止空放（有非炸弹领出时优先）
 // 2026-12-28 400 对 tier5 镜像 A/B（v3@v2）：89.75%（718:82），CI95[87.45,91.67]
 // → **采纳默认开**（未设 env 即生效）；GD_V3_L0_POST=0 显式关闭回到逐字节等价旧路径。
+// 口径订正（2026-12-29）：该 89.75%（718:82）是 v3+C1 vs v2 引擎镜像、无 C1 OFF 臂，
+// 非 C1 开关 A/B；已改 per-decision，待 v3@v3 真 ON/OFF 复核。
+//   - readTiming=per-decision（每次 postprocessL0 实时读 process.env，禁止模块级常量缓存；
+//     否则同进程按座位切 env 的 mirror-seed A/B 会退化成死开关、两臂同配置）；
 function resolveV3L0Post(env = process.env) {
   return env.GD_V3_L0_POST !== '0';
 }
 export { resolveV3L0Post };
-const V3_L0_POST = resolveV3L0Post();
 
 // ── C4 · v3 还贡接入共享策略（2026-12-29，默认关；GD_V3_TRIBUTE_REUSE=1 开）──
 // 复用 L0 共享贡还入口 decideTributeFor(game, seat, true) → chooseTributeAction →
@@ -380,7 +383,7 @@ function isBombPlay(play) {
 }
 
 export function postprocessL0(game, seat, mv) {
-  if (!mv || !V3_L0_POST || mv.action !== 'play' || !Array.isArray(mv.cards)) return mv;
+  if (!mv || !resolveV3L0Post() || mv.action !== 'play' || !Array.isArray(mv.cards)) return mv;
   const hand = game.hands[seat] || [];
   const total = hand.length;
   if (total === 0) return mv;
