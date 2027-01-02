@@ -47,3 +47,9 @@ AI 队（seat 1,3）胜 **14/18 = 77.8%**，Wilson 95% CI [54.8%, 91.0%]；按�
 - C4 生产默认开的机制级收益持续成立（还贡不再送 2，19/19 双模式），胜率层面仍小样本不显著，与 400 对镜像 A/B 中性一致。
 - C1 护栏 P0/P1/P2 在 1098 个 AI 决策里零失误，P2 标签 4 次都与回放一致。
 - **下一步性价比最高的是 P1 非炸压队友抑制**（1.37%，15 例），其次 P3 sanitize 观测（低成本），E3 做切片归因。
+
+## 7. 追加（2027-01-03 02:5x）：sanitize 拒绝原因可观测性 `v3SanitizeReject`
+
+- 实现（`c9b3d23`，纯观测零决策变化）：`v3.js:sanitizeMove(game, seat, move, reject)` 对 6 类拒绝给出 `rejectKind`：`malformed` / `empty-cards` / `pass-on-lead` / `card-map` / `identify-throw` / `unidentified` / `cannot-beat`；`decide()` 在 sanitize 回退时以 `withFallback(..., 'sanitize', { v3SanitizeReject })` 附带，`ws.js` → `decision_context.meta.v3SanitizeReject` 落库（仅 sanitize 回退时落键）；`arena_core` `diag.v3SanitizeReject` 直方图供 A/B 诊断。
+- 复现排查：对 m148 s63（level5 领出 ♦2♥2）按本平台 `sanitizeMove([2,1,[3,1]])` 实测**通过**（identify=pair），`typeToCards` 对两不同花色同点数映射正常（card_type=rank*4+suit 不同）；`/decide` 对一对 3 返回 `[2,1,[4,7]]` 也是两不同类型。故 2 例误拒的原因不是牌型或映射，而是 **guandan-rl 当时返回的 `move` 具体内容异常**（如 key/编码不一致等），下一步靠 `v3SanitizeReject` 真实落库定位。
+- 门禁：`npm test` 357/357（新增 2 测试：6 类 rejectKind 归因 + meta 仅非 null 落键）、`check_experiments` 0、`check_determinism` 12/12；生产 `c9b3d23` 重启 + `verify_deploy` 27/27 PASS。
