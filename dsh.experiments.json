@@ -1641,8 +1641,8 @@
       "status": "active",
       "category": "active-research",
       "purpose": "P1 · v3 非炸压活跃队友抑制（2027-01-03；默认关，未部署生产）。真人对局复盘 m147–164 / 1098 AI 决策：非炸压活跃队友 15 例=1.37%（C1 P1 只拦炸弹，不拦单张/对子等非炸；reports/realgame-audit-20270103.md §3）。GD_V3_STEAL_PARTNER_SUPPRESS=1 时在 postprocessL0() P2/P3 之后加分支：队友领出且活跃（剩牌>0）、对手未临门（oppMin>2）、我是非炸弹跟牌、非一把走完时改为 pass（v3L0Post='yield-partner-nonbomb'）。不碰 RL 模型与 HCX Rust、零时钟、不内联牌力字面量；readTiming=per-decision（每次 postprocessL0 实时读 process.env，配合 arena_core 按座位切值的 mirror-seed 真 ON/OFF A/B）。默认 '0'（OFF）逐字节保持既有行为；须用 15 例回放切片 + 400 对 v3@v3 镜像 A/B 验证，不达正向门槛不改默认。",
-      "report": "reports/realgame-audit-20270103.md",
-      "conclusion": "待验证：机制实现与单测（v3.test.js 43/43），400 对 v3@v3 真 ON/OFF 镜像 A/B 与 15 例回放切片待执行；默认 '0' 关、未部署生产。"
+      "report": "reports/p1-steal-partner-suppress-ab-20270103.md",
+      "conclusion": "统计中性略负，维持默认 '0' 关、不部署生产：400 对 / 800 局 v3@v3 tier5 真 ON/OFF 镜像 A/B（HCX 同 bundle 93fd848cd6d8 40 对归属自检通过，互补 95.0%、探针 1697/1713 条；50 段覆盖 [0,400) 0 缺口 0 重叠 err=0，6 节点 808.1s）：ON 390 : OFF 410 = 48.8%，Wilson CI95 [45.30%,52.21%]，z=-0.71，未达预注册正向门槛（≥53% 且下界>50%）。真实回放切片 7/7 非炸压活跃队友候选改为 pass 证机制生效；保留分支与证据，见 reports/p1-steal-partner-suppress-ab-20270103.md（计划 reports/p1-steal-partner-suppress-plan-20270103.md）。"
     }
   }
 }
