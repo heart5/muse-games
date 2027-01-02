@@ -58,7 +58,8 @@
         "GD_V3_HISTORY",
         "GD_V3_L0_POST",
         "GD_V3_TRIBUTE_REUSE",
-        "GD_V3_OVERBOMB_SUPPRESS"
+        "GD_V3_OVERBOMB_SUPPRESS",
+        "GD_V3_STEAL_PARTNER_SUPPRESS"
       ],
       "resultSchema": {
         "games": "number",
@@ -150,7 +151,8 @@
         "GD_V3_HISTORY",
         "GD_V3_L0_POST",
         "GD_V3_TRIBUTE_REUSE",
-        "GD_V3_OVERBOMB_SUPPRESS"
+        "GD_V3_OVERBOMB_SUPPRESS",
+        "GD_V3_STEAL_PARTNER_SUPPRESS"
       ],
       "bundle": [
         "games/guandan",
@@ -246,7 +248,8 @@
         "GD_V3_HISTORY",
         "GD_V3_L0_POST",
         "GD_V3_TRIBUTE_REUSE",
-        "GD_V3_OVERBOMB_SUPPRESS"
+        "GD_V3_OVERBOMB_SUPPRESS",
+        "GD_V3_STEAL_PARTNER_SUPPRESS"
       ],
       "bundle": [
         "games/guandan",
@@ -338,7 +341,8 @@
         "GD_V3_HISTORY",
         "GD_V3_L0_POST",
         "GD_V3_TRIBUTE_REUSE",
-        "GD_V3_OVERBOMB_SUPPRESS"
+        "GD_V3_OVERBOMB_SUPPRESS",
+        "GD_V3_STEAL_PARTNER_SUPPRESS"
       ],
       "bundle": [
         "games/guandan",
@@ -400,7 +404,8 @@
         "GD_V3_HISTORY",
         "GD_V3_L0_POST",
         "GD_V3_TRIBUTE_REUSE",
-        "GD_V3_OVERBOMB_SUPPRESS"
+        "GD_V3_OVERBOMB_SUPPRESS",
+        "GD_V3_STEAL_PARTNER_SUPPRESS"
       ],
       "outFile": "{{workdir}}/gen_part_tmp.jsonl",
       "doneFile": "{{workdir}}/gen_part_done.jsonl",
@@ -474,7 +479,8 @@
         "GD_V3_HISTORY",
         "GD_V3_L0_POST",
         "GD_V3_TRIBUTE_REUSE",
-        "GD_V3_OVERBOMB_SUPPRESS"
+        "GD_V3_OVERBOMB_SUPPRESS",
+        "GD_V3_STEAL_PARTNER_SUPPRESS"
       ],
       "bundle": [
         "games/guandan",
@@ -1029,6 +1035,25 @@
           "probe": true,
           "timeoutMs": 1800000
         }
+      },
+      "v3-steal-partner-suppress": {
+        "flag": "GD_V3_STEAL_PARTNER_SUPPRESS",
+        "default": "0",
+        "on": "1",
+        "engine": "v3",
+        "readTiming": "per-decision",
+        "pairing": "mirror-seed",
+        "tier": "5",
+        "arms": {
+          "on": "yield-partner-nonbomb",
+          "off": "rl-raw"
+        },
+        "control": false,
+        "selfcheck": {
+          "minPairs": 40,
+          "probe": true,
+          "timeoutMs": 1800000
+        }
       }
     },
     "diagnostic": [
@@ -1156,7 +1181,8 @@
       "GD_V2_TOPK_UP",
       "GD_V2_WORLDS",
       "GD_V3_TRIBUTE_REUSE",
-      "GD_V3_OVERBOMB_SUPPRESS"
+      "GD_V3_OVERBOMB_SUPPRESS",
+      "GD_V3_STEAL_PARTNER_SUPPRESS"
     ],
     "retiredFlags": [
       "GD_ROLLOUT_MULTI",

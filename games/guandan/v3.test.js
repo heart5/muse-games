@@ -13,7 +13,7 @@ import { identify, canBeat } from './identify.js';
 import {
   V3_PROFILE, meta, cardToType, typeToCards, gameToPayload, sanitizeMove, postprocessL0,
   resolveV3Config, decide, decideTribute, resolveV3TributeReuse, resolveV3L0Post,
-  resolveV3OverbombSuppress,
+  resolveV3OverbombSuppress, resolveV3StealPartnerSuppress,
 } from './engines/v3.js';
 import { V1_MCTS_PROFILE } from './engines/v1/decision.js';
 import { V2_MCTS_PROFILE } from './engines/v2/base.js';
@@ -1033,5 +1033,100 @@ test('E5 护栏：oppMin<=2 / 领出炸弹（P2 管辖）/ 一把走完 / 无非
     // 4) 无 canBeat 非炸弹替代 → 原炸弹放行
     const noAlt = mkE5Scene({ altCards: false });
     assert.equal(postprocessL0(noAlt.g, 0, noAlt.mv), noAlt.mv, '无非炸可压则不抑制');
+  });
+});
+
+// ── 13. P1 · GD_V3_STEAL_PARTNER_SUPPRESS（2027-01-03；默认关，=1 显式开，per-decision）──
+// 根因：reports/realgame-audit-20270103.md §3 非炸压活跃队友 15 例 = 1.37%。
+const p1Card = (rank, suit) => ({ id: `${suit}${rank}_0`, rank, suit, isJoker: false });
+
+function mkP1Scene({ partnerLeft = 8, oppLeft = 6, sameTurn = false, bomb = false } = {}) {
+  // seat 0 的队友是 seat 2；队友领出单张 3，我压单张 A（非炸）。
+  const prev = [p1Card('3', '♠')];
+  const prevInfo = identify(prev, '2');
+  assert.equal(prevInfo && prevInfo.type, 'single');
+  const myCards = bomb
+    ? ['♠', '♥', '♣', '♦'].map((s) => p1Card('7', s))
+    : [p1Card('A', '♠')];
+  const myInfo = identify(myCards, '2');
+  const g = mkGame({
+    hands: [
+      [p1Card('5', '♦'), p1Card('6', '♦'), ...myCards],
+      Array.from({ length: oppLeft }, (_, i) => p1Card(String(i + 4), '♥')),
+      sameTurn ? [] : Array.from({ length: partnerLeft }, () => p1Card('8', '♣')),
+      Array.from({ length: oppLeft }, (_, i) => p1Card(String(i + 4), '♣')),
+    ],
+    lastPlay: { seat: 2, cards: prev, info: prevInfo },
+    lastPlaySeat: 2,
+  });
+  return { g, mv: { action: 'play', cards: myCards, info: myInfo } };
+}
+
+function withP1Env(fn) {
+  const saved = process.env.GD_V3_STEAL_PARTNER_SUPPRESS;
+  const savedPost = process.env.GD_V3_L0_POST;
+  const savedL0 = process.env.GD_V3_L0_POST;
+  try {
+    process.env.GD_V3_L0_POST = '1';
+    return fn();
+  } finally {
+    if (saved === undefined) delete process.env.GD_V3_STEAL_PARTNER_SUPPRESS;
+    else process.env.GD_V3_STEAL_PARTNER_SUPPRESS = saved;
+    if (savedPost === undefined) delete process.env.GD_V3_L0_POST;
+    else process.env.GD_V3_L0_POST = savedPost;
+  }
+}
+
+test('P1 resolveV3StealPartnerSuppress：仅显式 =1 开，默认/未设/=0 均关', () => {
+  assert.equal(resolveV3StealPartnerSuppress({}), false);
+  assert.equal(resolveV3StealPartnerSuppress({ GD_V3_STEAL_PARTNER_SUPPRESS: '0' }), false);
+  assert.equal(resolveV3StealPartnerSuppress({ GD_V3_STEAL_PARTNER_SUPPRESS: '1' }), true);
+  assert.equal(resolveV3StealPartnerSuppress({ GD_V3_STEAL_PARTNER_SUPPRESS: 'true' }), false);
+});
+
+test('P1 主路径：flag=1 非炸压活跃队友改 pass；=0/未设逐字节等价旧行为', () => {
+  withP1Env(() => {
+    const { g, mv } = mkP1Scene();
+    const beforeG = JSON.stringify(g);
+    process.env.GD_V3_STEAL_PARTNER_SUPPRESS = '1';
+    const out = postprocessL0(g, 0, mv);
+    assert.equal(out.action, 'pass');
+    assert.equal(out.v3L0Post, 'yield-partner-nonbomb');
+
+    process.env.GD_V3_STEAL_PARTNER_SUPPRESS = '0';
+    assert.equal(postprocessL0(g, 0, mv), mv, '=0 逐字节返回原动作对象');
+    delete process.env.GD_V3_STEAL_PARTNER_SUPPRESS;
+    assert.equal(postprocessL0(g, 0, mv), mv, '未设 env 逐字节返回原动作对象');
+    assert.equal(JSON.stringify(g), beforeG, '决策不得修改 game 状态');
+  });
+});
+
+test('P1 per-decision：同进程切换 GD_V3_STEAL_PARTNER_SUPPRESS 立即翻转', () => {
+  withP1Env(() => {
+    const { g, mv } = mkP1Scene();
+    delete process.env.GD_V3_STEAL_PARTNER_SUPPRESS;
+    assert.equal(postprocessL0(g, 0, mv), mv);
+    process.env.GD_V3_STEAL_PARTNER_SUPPRESS = '1';
+    assert.equal(postprocessL0(g, 0, mv).v3L0Post, 'yield-partner-nonbomb');
+    process.env.GD_V3_STEAL_PARTNER_SUPPRESS = '0';
+    assert.equal(postprocessL0(g, 0, mv), mv);
+    process.env.GD_V3_STEAL_PARTNER_SUPPRESS = '1';
+    assert.equal(postprocessL0(g, 0, mv).v3L0Post, 'yield-partner-nonbomb');
+  });
+});
+
+test('P1 护栏：队友已走完 / 对手临门 / 自己是炸弹（C1 P1 管）/ 一把走完均不进分支', () => {
+  withP1Env(() => {
+    process.env.GD_V3_STEAL_PARTNER_SUPPRESS = '1';
+    // 1) 队友已走完（partnerLeft=0）
+    const done = mkP1Scene({ partnerLeft: 0, sameTurn: true });
+    assert.equal(postprocessL0(done.g, 0, done.mv), done.mv, '队友已走完不适用');
+    // 2) 对手临门（oppMin<=2）
+    const near = mkP1Scene({ oppLeft: 2 });
+    assert.equal(postprocessL0(near.g, 0, near.mv), near.mv, '对手临门必须拦');
+    // 3) 炸弹（由 C1 P1 shouldYieldToPartner 管）
+    const bomb = mkP1Scene({ bomb: true });
+    const bombOut = postprocessL0(bomb.g, 0, bomb.mv);
+    assert.notEqual(bombOut.v3L0Post, 'yield-partner-nonbomb', '炸弹不走该分支');
   });
 });

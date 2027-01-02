@@ -391,6 +391,20 @@ function resolveV3OverbombSuppress(env = process.env) {
 }
 export { resolveV3OverbombSuppress };
 
+// ── P1 · 非炸压活跃队友抑制（2027-01-03；默认关，GD_V3_STEAL_PARTNER_SUPPRESS=1 显式开）──
+// 真人对局复盘 m147–164 / 1098 AI 决策：非炸压活跃队友 15 例 = 1.37%（C1 P1 只拦炸弹，
+// 不拦单张/对子等非炸压队友，见 reports/realgame-audit-20270103.md §3）。仅在 P2/P3 之后
+// 做轻量让权：队友领出、队友仍活跃（剩牌>0）、对手未临门（oppMin>2）、我是非炸弹跟牌、
+// 非一把走完时，若不会把对手放走（没有更优顶牌压力）则改为 pass；不碰 RL 模型、
+// 不内联牌力字面量、零时钟。
+//   - readTiming=per-decision（每次 postprocessL0 实时读 process.env，禁止模块级常量缓存，
+//     配合 arena_core 按座位切值的 mirror-seed 真 ON/OFF A/B）；
+//   - 默认 '0'（OFF）：逐字节保持既有行为，不部署、不改生产默认。
+function resolveV3StealPartnerSuppress(env = process.env) {
+  return env.GD_V3_STEAL_PARTNER_SUPPRESS === '1';
+}
+export { resolveV3StealPartnerSuppress };
+
 function isBombPlay(play) {
   // L0 identify() 的炸弹牌型：type='bomb'（含同花顺 isFlush=true，label 为中文）。
   const info = play && play.info;
@@ -437,6 +451,12 @@ export function postprocessL0(game, seat, mv) {
     const alt = plays.find((p) => !isBombPlay(p) && p.cards && p.cards.length < total
                              && canBeat(p.info, game.lastPlay.info));
     if (alt) return { action: 'play', cards: alt.cards, info: alt.info, v3L0Post: 'no-overbomb' };
+  }
+
+  // P1-新（非炸压队友）：队友领出且活跃、对手未临门时，非炸弹跟牌改为 pass
+  if (resolveV3StealPartnerSuppress() && !isLead && !isBombPlay(mv) && mv.cards.length < total
+      && game.lastPlay && game.lastPlay.seat === partner && partnerLeft > 0 && oppMin > 2) {
+    return { action: 'pass', v3L0Post: 'yield-partner-nonbomb' };
   }
   return mv;
 }
