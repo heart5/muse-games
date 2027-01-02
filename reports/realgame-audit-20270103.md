@@ -53,3 +53,22 @@ AI 队（seat 1,3）胜 **14/18 = 77.8%**，Wilson 95% CI [54.8%, 91.0%]；按�
 - 实现（`c9b3d23`，纯观测零决策变化）：`v3.js:sanitizeMove(game, seat, move, reject)` 对 6 类拒绝给出 `rejectKind`：`malformed` / `empty-cards` / `pass-on-lead` / `card-map` / `identify-throw` / `unidentified` / `cannot-beat`；`decide()` 在 sanitize 回退时以 `withFallback(..., 'sanitize', { v3SanitizeReject })` 附带，`ws.js` → `decision_context.meta.v3SanitizeReject` 落库（仅 sanitize 回退时落键）；`arena_core` `diag.v3SanitizeReject` 直方图供 A/B 诊断。
 - 复现排查：对 m148 s63（level5 领出 ♦2♥2）按本平台 `sanitizeMove([2,1,[3,1]])` 实测**通过**（identify=pair），`typeToCards` 对两不同花色同点数映射正常（card_type=rank*4+suit 不同）；`/decide` 对一对 3 返回 `[2,1,[4,7]]` 也是两不同类型。故 2 例误拒的原因不是牌型或映射，而是 **guandan-rl 当时返回的 `move` 具体内容异常**（如 key/编码不一致等），下一步靠 `v3SanitizeReject` 真实落库定位。
 - 门禁：`npm test` 357/357（新增 2 测试：6 类 rejectKind 归因 + meta 仅非 null 落键）、`check_experiments` 0、`check_determinism` 12/12；生产 `c9b3d23` 重启 + `verify_deploy` 27/27 PASS。
+
+## 8. E3 临门顶牌切片归因（2027-01-03 03:0x）
+
+对 m147–164 按「对手领出、对手剩 ≤2 张、AI 有牌可压却 pass」筛选得 44 个场景，其中「确实能压（enumeratePlays + canBeat 至少 1 解）」15 个，与审计口径一致。再按对手在出牌后剩余手牌拆分：
+
+| prevLeft（出牌后对手剩牌） | 数量 | 说明 |
+|---|---|---|
+| 0 | **9** | 对手已走完，压牌已无法改变其名次，pass 多为合理（争牌权而已） |
+| 1 | 5 | 真·临门（152:69、153:47、155:49、155:62、164:43） |
+| 2 | 1 | 真·临门（164:55） |
+
+- 真·临门仅 **6 例 / 1098 = 0.55%**，其中可用非炸弹压的仅 **1 例**（152:69 有 ♥A，对手单 K），其余 5 例都只能靠炸弹压（153:47 需炸 9、155:49 有 2 个解但非炸不可、155:62 需炸、164:43 需炸 12、164:55 需炸 900 级牌）。
+- 结论：E3「临门不顶」实际是真·高风险面很小的边角（0.55%，且多为需动炸弹的权衡），**不建议做硬规则**；若要做应先由 RL 奖励/切片评估（用炸弹拦 vs 留炸的期望），性价比低。本项仅归因，不立项实现。
+
+## 9. 下一步建议（按性价比）
+
+1. 等 P3 新埋点（`v3SanitizeReject`）在后续真实对局落库，确认 2 例误拒原因；若为 guandan-rl 输出格式兼容问题可修 sanitize 适配（规则兼容非决策改变）。
+2. partnerSteal 的 15 例已由 P1 实验覆盖（400 对 48.8% 中性、维持默认关）；若要再战，需更精准触发（如仅当自己不是接牌必要位/仅当队友为大牌型）并做 ≥1000 对。
+3. E5/E3 均不动；当前默认配置（C1 开、C4 开、E5/P1 关）维持。
