@@ -15,7 +15,7 @@
 - **新近真人对局只读审计**（m147–164，2026-12-30 6 场 + 2027-01-02 12 场；18 场 / 1558 手 / 1098 AI 决策，v3 tier5 room_16）：P3 埋点首度落库且完整——`tributeSource` 36/36（`shared-tribute-strategy` 19 全为 AI 还贡、`aiTributeCard-fallback` 17 全为 AI 进贡）、`v3L0Post` 4 条全为 `no-lead-bomb`（与回放重算一致）、`v3Fallback` 5 条全为 `sanitize`；C4 还贡不再送 2（0/19，19/19 吻合 `chooseReturn` 双模式，均值 naturalValue 7.05）；C1 P0/P2/P1 零失误。仍存：E5 非收官过炸弹 4/1098=0.36%（默认关，未改）、E3 临门 15/44 个场景 pass、**partnerSteal 非炸压活跃队友 15 例=1.37%（当前最大可做）**、sanitize 误拒领出对子 2 例。AI 队胜 14/18=77.8%（小样本不显著）。报告 `reports/realgame-audit-20270103.md`（commit `2854712`）。
 - **P1 实现**（`6ca767e`）：新 per-decision flag `GD_V3_STEAL_PARTNER_SUPPRESS` 默认 `"0"`，在 `v3.js:postprocessL0()` P2/P3 之后：非领出、非炸弹、非一把走完、队友领出且剩牌>0、`oppMin>2` → pass（`v3L0Post="yield-partner-nonbomb"`）。账本 `v3-steal-partner-suppress` active（账本 50 条 / 45 flag）；单测 4 项、`npm test` 355/355、`check_experiments` 0、`check_determinism` 12/12；真实回放切片 7/7 非炸压队友候选改 pass。
 - **400 对真 ON/OFF A/B**（任务 `ab`，6 节点：本机proot/WSL(i7)/Pixel6Pro/恒创云HCX/腾讯云Win/腾讯云TC；P50Pro 与华硕离线跳过）：HCX 同 bundle `93fd848cd6d8` 40 对归属自检通过（ON恒偶 60.0% / ON恒奇 35.0%，互补 95.0%，探针 1697/1713）；50 段覆盖 `[0,400)` 0 缺口 0 重叠 err=0、808.1s：ON **390 : 410** OFF = **48.8%**，Wilson CI95 **[45.30%,52.21%]**，z=-0.71 → **统计中性略负、未达预注册正向门槛，维持默认关不部署生产**，保留分支与证据 `reports/p1-steal-partner-suppress-ab-20270103.md`（计划 `reports/p1-steal-partner-suppress-plan-20270103.md`）。
-- 生产未动：HCX 生产仍 `2319a09`（P3 可观测性已上线），P1 代码/文档已 push `b65db78` 默认关。
+- 生产同步：HCX `~/work/muse-games` 与 `/data/work/muse-games` 同一 inode（工作副本即生产仓库）；维护日志落库 pull 后生产 HEAD 到 `892af31`，重启 `muse-games.service` 对齐（`verify_deploy` **27/27 PASS**，线上 `P1=false / E5=false / C4=true / C1=true`，行为未变）。P1 分支默认关留证据。
 
 ---
 
