@@ -121,6 +121,10 @@ export function runGame(seed, tiers, engine = 'v1', teamFlag = null, swapEngines
       const r = mv.v3Fallback;
       diag.v3Fallback[r] = (diag.v3Fallback[r] || 0) + 1;
       diag.v3FallbackTotal = (diag.v3FallbackTotal || 0) + 1;
+      if (r === 'sanitize' && mv.v3SanitizeReject) {
+        diag.v3SanitizeReject = diag.v3SanitizeReject || {};
+        diag.v3SanitizeReject[mv.v3SanitizeReject] = (diag.v3SanitizeReject[mv.v3SanitizeReject] || 0) + 1;
+      }
     }
     const res = play(game, seat, mv.cards, mv.action);
     if (!res.ok) return { err: `seat=${seat} ${mv.action} ${res.error}` };

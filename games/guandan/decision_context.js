@@ -23,7 +23,7 @@ const cardId = (c) => (typeof c === 'string' ? c : c && typeof c === 'object' ? 
  * @param {object|null} opts.suggestion 服务端当时给真人的建议 {seat, action, cards:[id]}
  * @param {boolean} opts.isHuman 是否真人（托管/AI 为 false）
  * @param {object} opts.meta 房间元数据 {roomId, engine, aiTier, isAI, userId, ...}
- * @param {object|null} opts.v3Fallback v3 引擎观测标记 {kind, opens?, decideMs?}，仅回退时传入；正常决策为 null
+ * @param {object|null} opts.v3Fallback v3 引擎观测标记 {kind, opens?, decideMs?, sanitizeReject?}，仅回退时传入；正常决策为 null
  * @param {string|null} opts.v3L0Post v3 L0 后处理标签（P0~P3），仅发生改判时传入；否则 null
  * @param {string|null} opts.tributeSource 贡还选牌来源（共享策略 / 内置兜底），仅 AI 贡还代选时传入；否则 null
  */
@@ -61,6 +61,7 @@ export function snapshotDecisionContext(g, seat, { step, action, cards = [], inf
         v3Fallback: v3Fallback.kind ?? null,
         ...(v3Fallback.opens != null ? { v3FuseOpens: v3Fallback.opens } : {}),
         ...(v3Fallback.decideMs != null ? { decideMs: v3Fallback.decideMs } : {}),
+        ...(v3Fallback.sanitizeReject != null ? { v3SanitizeReject: v3Fallback.sanitizeReject } : {}),
       } : {}),
       // P3 生产可观测性：L0 后处理标签与 C4 贡还决策来源，仅非 null 时落键（零行为变化）。
       ...(v3L0Post != null ? { v3L0Post } : {}),

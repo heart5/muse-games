@@ -1221,7 +1221,8 @@ function scheduleAI(room) {
       // 随决策上下文落库，用于回答"玩家是否遇到 AI 熔断/传输/规则回退"。
       // 正常决策无此标记，逐字节等价。
       const v3Fallback = mv && mv.v3Fallback
-        ? { kind: mv.v3Fallback, opens: mv.v3FuseOpens ?? null, decideMs: mv.decideMs ?? null }
+        ? { kind: mv.v3Fallback, opens: mv.v3FuseOpens ?? null, decideMs: mv.decideMs ?? null,
+            sanitizeReject: mv.v3SanitizeReject ?? null }
         : null;
       captureDecision(room, seat, {
         action: mv.action, cards: mv.cards || [],

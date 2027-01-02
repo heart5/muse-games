@@ -145,3 +145,18 @@ test('P3 可观测性：v3L0Post / tributeSource 仅非 null 时落 meta，无�
   assert.equal(fallback.meta.tributeSource, 'aiTributeCard-fallback');
   assert.equal(fallback.meta.v3Fallback, 'tribute');
 });
+
+test('v3SanitizeReject 仅 sanitize 回退且有 rejectKind 时落 meta（纯观测）', () => {
+  const g = fakeGame();
+  const noKey = snapshotDecisionContext(g, 0, { step: 0, action: 'pass', isHuman: false });
+  assert.ok(!('v3SanitizeReject' in noKey.meta), '默认无 v3SanitizeReject 键');
+  const withReject = snapshotDecisionContext(g, 0, {
+    step: 0, action: 'pass', isHuman: false,
+    v3Fallback: { kind: 'sanitize', sanitizeReject: 'cannot-beat' },
+  });
+  assert.equal(withReject.meta.v3Fallback, 'sanitize');
+  assert.equal(withReject.meta.v3SanitizeReject, 'cannot-beat');
+  const packed = packDecisionContext(withReject);
+  const back = unpackDecisionContext(packed, null);
+  assert.equal(back.meta.v3SanitizeReject, 'cannot-beat');
+});

@@ -1130,3 +1130,30 @@ test('P1 护栏：队友已走完 / 对手临门 / 自己是炸弹（C1 P1 管�
     assert.notEqual(bombOut.v3L0Post, 'yield-partner-nonbomb', '炸弹不走该分支');
   });
 });
+
+// ── 14. sanitize rejectKind 观测（2027-01-03，纯观测不进决策分支）──
+test('sanitizeMove rejectKind：畸形/空牌/编码映射失败/压不过/pass-on-lead 各归因', () => {
+  const g = mkGame({ lastPlay: { cards: [baseHands[1][0]], info: { type: 'single', power: 3 } }, lastPlaySeat: 1 });
+  const r1 = {}; assert.equal(sanitizeMove(g, 0, null, r1), null); assert.equal(r1.kind, 'malformed');
+  const r2 = {}; assert.equal(sanitizeMove(g, 0, [1, 0], r2), null); assert.equal(r2.kind, 'malformed');
+  const r3 = {}; assert.equal(sanitizeMove(g, 0, [1, 0, []], r3), null); assert.equal(r3.kind, 'empty-cards');
+  const r4 = {}; assert.equal(sanitizeMove(g, 0, [1, 0, [999]], r4), null); assert.equal(r4.kind, 'card-map');
+
+  // pass-on-lead：领出方不能 pass
+  const gLead = mkGame();
+  const r5 = {}; assert.equal(sanitizeMove(gLead, 0, [0, 0, []], r5), null); assert.equal(r5.kind, 'pass-on-lead');
+
+  // cannot-beat：上一手 A 单张，我出 2 单张压不过
+  const big = { rank: 'A', suit: '♠', isJoker: false, id: '♠A_x' };
+  const gBeat = mkGame({
+    hands: [[g.hands[0][0]], [big], [], []],
+    lastPlay: { cards: [big], info: { type: 'single', power: 14 } },
+    lastPlaySeat: 1,
+  });
+  const t = cardToType(g.hands[0][0], g.level);
+  const r6 = {}; assert.equal(sanitizeMove(gBeat, 0, [1, 0, [t]], r6), null); assert.equal(r6.kind, 'cannot-beat');
+
+  // 合法动作不写 reject.kind，且无 reject 参数时行为不变
+  const rOk = {}; assert.equal(sanitizeMove(g, 0, [0, 0, []], rOk)?.action, 'pass'); assert.equal(rOk.kind, undefined);
+  assert.equal(sanitizeMove(g, 0, [0, 0, []]).action, 'pass');
+});

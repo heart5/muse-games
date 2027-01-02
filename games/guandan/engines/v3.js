@@ -289,30 +289,31 @@ function buildPlayed(game) {
 // ── 规则适配：校验 guandan-rl 返回的牌在本平台是否合法 ────────────────────
 // 差异 2：guandan-rl 允许「三同张 + 两张红桃级牌(百搭)」作三带二，本平台不支持。
 // 这里用本平台 identify() 校验：返回的牌必须能被识别、且与上一手同型/压得过。
-function sanitizeMove(game, seat, move) {
-  if (!move || !Array.isArray(move) || move.length < 3) return null;
+function sanitizeMove(game, seat, move, reject = null) {
+  const fail = (reason) => { if (reject && !reject.kind) reject.kind = reason; return null; };
+  if (!move || !Array.isArray(move) || move.length < 3) return fail('malformed');
   const [kind, key, cards] = move;
   // kind=0 是 pass（过牌）：与 game.js:195-199 对齐，领出方不能过
   //（game.lastPlay 不存在或 lastPlaySeat === seat 即领出；否则 play() 会报错）
   if (kind === 0) {
-    if (!game.lastPlay || game.lastPlaySeat === seat) return null;
+    if (!game.lastPlay || game.lastPlaySeat === seat) return fail('pass-on-lead');
     return { action: 'pass' };
   }
-  if (!Array.isArray(cards) || cards.length === 0) return null;
+  if (!Array.isArray(cards) || cards.length === 0) return fail('empty-cards');
 
   const hand = game.hands[seat] || [];
   const myCards = typeToCards(cards, hand);
   // 找不回的牌（编码映射失败）→ 回退
-  if (myCards.length !== cards.length) return null;
+  if (myCards.length !== cards.length) return fail('card-map');
 
   // 本平台 identify 校验
   let info;
   try {
     info = identify(myCards, game.level);
   } catch {
-    return null;
+    return fail('identify-throw');
   }
-  if (!info) return null; // 本平台不认这个牌型（含纯百搭对三带二）→ 回退
+  if (!info) return fail('unidentified'); // 本平台不认这个牌型（含纯百搭对三带二）→ 回退
 
   // 跟牌校验：必须能压过上一手（防御性兜底，guandan-rl 正常不会给出压不过的牌）
   let prevInfo = game.lastPlay && game.lastPlaySeat !== seat ? game.lastPlay.info : null;
@@ -325,7 +326,7 @@ function sanitizeMove(game, seat, move) {
     // 候选恢复逻辑，按能压过上一手的候选成立；无候选才回退。
     const alt = (info.alts || []).find((a) => canBeat(a, prevInfo));
     if (alt) return { action: 'play', cards: myCards, info: alt };
-    return null; // 压不过 → 回退
+    return fail('cannot-beat'); // 压不过 → 回退
   }
 
   return { action: 'play', cards: myCards, info };
@@ -501,10 +502,11 @@ export function decide(game, seat, tier = 2, styleKnobs) {
   fuseRecord(!!(result && result.move));
 
   if (result && result.move) {
-    const mv = sanitizeMove(game, seat, result.move);
+    const reject = {};
+    const mv = sanitizeMove(game, seat, result.move, reject);
     if (mv) return postprocessL0(game, seat, mv); // 合法动作（play/pass）+ C1 可选复评
-    // 非法动作（规则差异 2 等）→ 回退 v2
-    return withFallback(v2Decide(game, seat, tier, styleKnobs), 'sanitize');
+    // 非法动作（规则差异 2 等）→ 回退 v2；rejectKind 纯观测
+    return withFallback(v2Decide(game, seat, tier, styleKnobs), 'sanitize', { v3SanitizeReject: reject.kind || 'unknown' });
   }
 
   // 4) HTTP 失败/超时 → 回退 v2（兜底）
